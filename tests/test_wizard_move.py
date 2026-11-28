@@ -28,7 +28,8 @@ def test_criteria_roundtrip(tmp_path):
     assert raw["preferences"]["work_mode"] == "any"
     assert raw["profile"]["min_salary_eur"] == 30000 and raw["preferences"]["onsite_min_salary_eur"] == 30000
     assert raw["targets"]["seniority"] == ["mid"]
-    assert raw["sources"]["himalayas"]["country"] == "Spain"
+    assert raw["profile"]["country"] == "ES" and raw["targets"]["relocation_countries"] == []  # from "Spain, EU"
+    assert raw["source_selection"]["version"] >= 1
     assert raw["sources"]["jooble"]["locations"] == ["Valencia", "Spain"]
     assert criteria.done(raw)
 

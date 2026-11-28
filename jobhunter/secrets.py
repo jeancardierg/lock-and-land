@@ -23,7 +23,8 @@ SERVICE = "jobhunter"
 CHUNK = 900  # characters per entry; Windows stores UTF-16, 900 chars stays well under 2560 bytes
 KNOWN = ["ADZUNA_APP_ID", "ADZUNA_APP_KEY", "GMAIL_CLIENT", "GMAIL_TOKEN", "GMAIL_APP_PASSWORD",
          "TELEGRAM_BOT_TOKEN", "ANTHROPIC_API_KEY", "DB_KEY", "JOOBLE_API_KEY",
-         "CAREERJET_API_KEY", "FINDWORK_API_KEY", "MUSE_API_KEY"]
+         "CAREERJET_API_KEY", "FINDWORK_API_KEY", "MUSE_API_KEY", "USAJOBS_API_KEY", "USAJOBS_EMAIL",
+         "NAV_API_TOKEN", "TMT_API_KEY"]
 _cache: dict[str, str | None] = {}
 
 

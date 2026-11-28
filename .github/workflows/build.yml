@@ -48,6 +48,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: LockAndLand-windows
+          retention-days: 7   # installers are big; the artifact storage quota filled up in Nov 2026
           path: |
             dist/LockAndLand-setup-*.exe
             dist/SHA256SUMS-windows.txt
@@ -78,6 +79,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: LockAndLand-macos-apple-silicon
+          retention-days: 7   # installers are big; the artifact storage quota filled up in Nov 2026
           path: |
             dist/*.dmg
             dist/SHA256SUMS-macos.txt

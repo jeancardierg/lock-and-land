@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from . import llm, master, validate
 from .master import Fact, Profile
+from .i18n import ai_note
 from .schemas import (ENTAIL_SCHEMA, EXTRACT_SYSTEM, JobFacts, Letter, Sentence, letter_schema)
 from .vectors import Store
 
@@ -174,7 +175,7 @@ def entailment(cfg: dict, prof: Profile, sentences: list[Sentence], rep: validat
     body = "\n\n".join(f"{i}. SENTENCE: {s.text}\n   FACTS: " + " | ".join(facts[f].text for f in s.fact_ids if f in facts)
                        for i, s in claims)
     try:
-        out = llm.structured(cfg, ENTAIL_SYSTEM, body, ENTAIL_SCHEMA, task="checker")
+        out = llm.structured(cfg, ENTAIL_SYSTEM + ai_note("why"), body, ENTAIL_SCHEMA, task="checker")
     except Exception as e:  # a checker failure must not block a draft; the deterministic checks already ran
         rep.soft.append(f"(second-opinion check not run: {e})")
         return

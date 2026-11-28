@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lock &amp; Land</title>
+<!--jh:theme-->
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--muted:#6b6b66;--line:#e3e2dc;--ok:#1a7f37;--warn:#9a5b00;--bad:#c8261d;--acc:#c2410c;--claim:#eaf1ff;--chip:#efeee9}
-@media (prefers-color-scheme:dark){:root{--bg:#161614;--card:#1f1f1c;--ink:#ecebe6;--muted:#a3a29b;--line:#34332e;--ok:#4cc26e;--warn:#e0a643;--bad:#ff6b5f;--acc:#f26b2a;--claim:#1d2a44;--chip:#2c2b27}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 header{display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;flex-wrap:wrap}
 header h1{font-size:17px;margin:0}nav button{background:none;border:0;color:var(--muted);font:inherit;padding:6px 10px;border-radius:8px;cursor:pointer}
@@ -17,13 +16,13 @@ h2{font-size:20px;margin:0 0 6px}.pills{display:flex;gap:6px;flex-wrap:wrap;marg
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:720px){.grid{grid-template-columns:1fr}}
 .letter{white-space:pre-wrap;border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
 .s-claim{background:var(--claim);border-radius:4px;cursor:help}.muted{color:var(--muted)}small{font-size:12.5px}
-textarea{width:100%;min-height:320px;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+textarea{width:100%;min-height:320px;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--field-line);background:var(--field);color:var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
 .src{font-size:11.5px;padding:1px 7px;border-radius:999px;background:var(--chip)}.src.jean{color:var(--bad)}
-input[type=text]{width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+input[type=text]{width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--field-line);background:var(--field);color:var(--ink);font:inherit}
 .bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-.bar button,.btn{font:inherit;padding:9px 16px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-.bar .go{background:var(--acc);color:#fff;border-color:var(--acc)}kbd{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;opacity:.75}
+.bar button,.btn{font:inherit;padding:9px 16px;border-radius:9px;border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer}
+.bar .go{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}kbd{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;opacity:.75}
 .issues li{margin:2px 0}.bad{color:var(--bad)}.warn{color:var(--warn)}.ok{color:var(--ok)}
 #toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:9px;display:none;z-index:5;max-width:90vw}
 .reasons{display:none;gap:6px;flex-wrap:wrap;justify-content:center}.reasons.on{display:flex}
@@ -32,13 +31,13 @@ input[type=text]{width:100%;padding:6px 8px;border-radius:6px;border:1px solid v
 .kw{display:inline-block;border-radius:999px;padding:1px 9px;margin:2px 3px 2px 0;font-size:12.5px;background:var(--chip)}.kw.ok{color:var(--ok)}.kw.nokw{color:var(--muted);text-decoration:line-through}
 .addf label{display:block;margin:10px 0 4px;font-size:14px}.addf textarea{min-height:260px}.addf .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:720px){.addf .row{grid-template-columns:1fr}}
 main.wide{max-width:1280px}.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-.filters input[type=search],.filters select,.filters input[type=number]{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.filters input[type=search],.filters select,.filters input[type=number]{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--field-line);background:var(--field);color:var(--ink)}
 .filters input[type=search]{flex:1 1 220px}.filters input[type=number]{width:90px}.filters label{font-size:13.5px;color:var(--muted);display:flex;gap:4px;align-items:center}
-.chipf{border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;cursor:pointer;background:var(--card);color:var(--muted)}.chipf.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.chipf{border:1px solid var(--field-line);border-radius:999px;padding:3px 11px;font-size:13px;cursor:pointer;background:var(--card);color:var(--muted)}.chipf.on{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 .jl{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .jr{display:grid;grid-template-columns:52px minmax(0,1fr) 130px 110px 120px;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
 .jr.tr{grid-template-columns:130px minmax(0,1fr) 180px 100px 60px}
-.stg{font:inherit;font-size:13.5px;padding:4px 6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.stg{font:inherit;font-size:13.5px;padding:4px 6px;border-radius:8px;border:1px solid var(--field-line);background:var(--field);color:var(--ink);width:100%}
 .stg.interview{color:var(--warn)}.stg.offer{color:var(--ok);font-weight:600}.stg.rejected,.stg.withdrawn{color:var(--muted)}
 .jr:hover{background:var(--chip)}.jr .t{font-weight:600}.jr .sub{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc{font-weight:700;text-align:center;border-radius:8px;padding:4px 0;background:var(--chip)}.sc.hi{color:var(--ok)}.sc.mid{color:var(--warn)}.sc.lo{color:var(--muted)}
@@ -75,14 +74,15 @@ main{animation:jh-in .22s var(--ease) both}
 <body>
 <header>
   <h1>Lock &amp; Land</h1>
-  <nav><button id="t-review" class="on" onclick="tab('review')">To review</button><button id="t-all" onclick="tab('all')">All jobs</button><button id="t-waiting" onclick="tab('waiting')">Waiting for you</button><button id="t-tracker" onclick="tab('tracker')">Tracker</button><button id="t-add" onclick="tab('add')">Add a job</button><button onclick="jhGo('/setup')">Job criteria</button><button onclick="jhGo('/configuration')">Configuration</button></nav>
+  <nav><button id="t-review" class="on" onclick="tab('review')">⟦To review⟧</button><button id="t-all" onclick="tab('all')">⟦All jobs⟧</button><button id="t-waiting" onclick="tab('waiting')">⟦Waiting for you⟧</button><button id="t-tracker" onclick="tab('tracker')">⟦Tracker⟧</button><button id="t-add" onclick="tab('add')">⟦Add a job⟧</button><button onclick="jhGo('/setup')">⟦Job criteria⟧</button><button onclick="jhGo('/configuration')">⟦Configuration⟧</button></nav>
   <span class="stat" id="stat"></span>
+  <button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button>
 </header>
 <div id="toast" role="status" aria-live="polite"></div><div id="busy" aria-hidden="true"></div>
-<main id="main"><div class="empty">Loading…</div></main>
+<main id="main"><div class="empty">⟦Loading…⟧</div></main>
 <div class="bar" id="bar"></div>
 <script>
-const copyText=t=>window.jhCopy?window.jhCopy(t):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('Copy is not available here: select the text and press Ctrl+C'));
+const copyText=t=>window.jhCopy?window.jhCopy(t):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('⟦Copy is not available here: select the text and press Ctrl+C⟧'));
 window.jhGo=window.jhGo||(p=>{location.href=p});  // in the app window, pages load through the app
 let Q={review:[],waiting:[]},i=0,view='review',editing=false,pending=null;
 const $=s=>document.querySelector(s), esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
@@ -91,79 +91,83 @@ function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('s
 const busy={n:0,t:0,go(){if(!this.n++)this.t=setTimeout(()=>$('#busy').classList.add('on'),150)},done(){if(!--this.n){clearTimeout(this.t);$('#busy').classList.remove('on')}}};
 async function api(path,body){busy.go();try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}finally{busy.done()}}
 async function load(keep){const d=await api('/api/queue');Q=d;if(!keep)i=0;i=Math.min(i,Math.max(0,Q.review.length-1));
-  $('#stat').textContent=`${d.review.length} to review · ${d.waiting.length} waiting · ${d.submitted_today}/${d.daily_cap} sent today`+(d.profile_missing?' · ⚠ facts profile missing: nothing can be scored (see Configuration)':d.profile_approved?'':' · profile not approved yet')+(d.workers_alive?'':' · ⚠ background work stopped: quit Lock & Land from its icon and open it again');
-  $('#t-waiting').textContent=`Waiting for you (${d.waiting.length})`;render()}
+  $('#stat').textContent=`⟦${d.review.length} to review · ${d.waiting.length} waiting · ${d.submitted_today}/${d.daily_cap} sent today⟧`+(d.profile_missing?' ⟦· ⚠ facts profile missing: nothing can be scored (see Configuration)⟧':d.profile_approved?'':' ⟦· profile not approved yet⟧')+(d.workers_alive?'':' ⟦· ⚠ background work stopped: quit Lock & Land from its icon and open it again⟧');
+  $('#t-waiting').textContent=`⟦Waiting for you (${d.waiting.length})⟧`;render();
+  clearTimeout(load._t);if(d.review.some(c=>c.translating))load._t=setTimeout(()=>{if(!editing&&view==='review')load(true)},8000)}  // translated notes show up as they are ready
 function tab(v){view=v;editing=false;for(const t of ['review','all','waiting','tracker','add'])$('#t-'+t).classList.toggle('on',v===t);$('#main').classList.toggle('wide',v==='all'||v==='tracker');history.replaceState(null,'','#'+v);if(v==='all'){if(!J)loadJobs();else renderAll()}else if(v==='tracker'){renderTracker();loadTracker()}else if(v==='add')renderAdd();else render()}
 function letterHtml(c){if(!c.sentences.length)return esc(c.letter);let html=esc(c.letter);
   for(const s of c.sentences){if(s.kind!=='claim')continue;const t=esc(s.text.trim());const tip=esc(s.fact_ids.join(', ')+': '+s.facts.join(' | '));html=html.replace(t,`<span class="s-claim" title="${tip}">${t}</span>`)}return html}
-function issues(v){if(!v)return'';const h=(v.hard||[]).map(x=>`<li class="bad">${esc(x)}</li>`).join(''),s=(v.soft||[]).map(x=>`<li class="warn">${esc(x)}</li>`).join('');return h||s?`<ul class="issues">${h}${s}</ul>`:'<p class="ok"><small>All claims match your facts.</small></p>'}
-function answers(c){if(!c.answers||!c.answers.length)return'';return `<h3>Screening answers</h3><table><tr><th>Question</th><th>Answer</th><th></th></tr>`+c.answers.map((a,k)=>`<tr><td>${esc(a.question)}</td><td>${a.needs_jean?`<input type="text" id="ans${k}" placeholder="${esc(a.note||'your answer')}"><label><small><input type="checkbox" id="save${k}" checked> remember</small></label> <button class="btn" onclick="saveAns(${k})">Save</button>`:esc(a.answer)}</td><td><span class="src ${a.source}">${esc(a.source)}</span></td></tr>`).join('')+'</table>'}
+function issues(v){if(!v)return'';const h=(v.hard||[]).map(x=>`<li class="bad">${esc(x)}</li>`).join(''),s=(v.soft||[]).map(x=>`<li class="warn">${esc(x)}</li>`).join('');return h||s?`<ul class="issues">${h}${s}</ul>`:'⟦<p class="ok"><small>All claims match your facts.</small></p>⟧'}
+function answers(c){if(!c.answers||!c.answers.length)return'';return `<h3>⟦Screening answers⟧</h3><table><tr><th>⟦Question⟧</th><th>⟦Answer⟧</th><th></th></tr>`+c.answers.map((a,k)=>`<tr><td>${esc(a.question)}</td><td>${a.needs_jean?`<input type="text" id="ans${k}" placeholder="${esc(a.note||'⟦your answer⟧')}"><label><small><input type="checkbox" id="save${k}" checked> ⟦remember⟧</small></label> <button class="btn" onclick="saveAns(${k})">⟦Save⟧</button>`:esc(a.answer)}</td><td><span class="src ${a.source}">${esc(SRC[a.source]||a.source)}</span></td></tr>`).join('')+'</table>'}
 function cvBox(c){const t=c.tailored_cv;
-  if(!t)return `<div class="cvbox"><b>Tailored CV</b> <small class="muted">${c.tailored_cv_error?'last try failed: '+esc(c.tailored_cv_error):'a one-page ATS CV for this ad, made only from your facts'}</small><div><button class="btn" onclick="cvAct(${c.id},'build')">Tailor CV</button></div></div>`;
-  const k=t.keywords||{},share=k.share!=null?` · ${Math.round(k.share*100)}% of the ad's keywords`:'',ch=t.checks||{};
-  const chips=(k.covered||[]).map(x=>`<span class="kw ok" title="on your CV">${esc(x)}</span>`).join('')+(k.missing||[]).map(x=>`<span class="kw nokw" title="in the ad, not on your CV (never added)">${esc(x)}</span>`).join('');
-  return `<div class="cvbox"><b>Tailored CV</b> <small class="muted">${esc(t.pdf_name)} · ${t.lang==='es'?'Spanish':'English'} · summary ${t.summary_source==='ai'?'by the local AI, checked against your facts':'made of your facts'}${share}</small>
+  if(!t)return `<div class="cvbox">⟦<b>Tailored CV</b>⟧ <small class="muted">${c.tailored_cv_error?'⟦last try failed:⟧ '+esc(c.tailored_cv_error):'⟦a one-page ATS CV for this ad, made only from your facts⟧'}</small><div><button class="btn" onclick="cvAct(${c.id},'build')">⟦Tailor CV⟧</button></div></div>`;
+  const k=t.keywords||{},share=k.share!=null?` ⟦· ${Math.round(k.share*100)}% of the ad's keywords⟧`:'',ch=t.checks||{};
+  const chips=(k.covered||[]).map(x=>`<span class="kw ok" title="⟦on your CV⟧">${esc(x)}</span>`).join('')+(k.missing||[]).map(x=>`<span class="kw nokw" title="⟦in the ad, not on your CV (never added)⟧">${esc(x)}</span>`).join('');
+  return `<div class="cvbox">⟦<b>Tailored CV</b>⟧ <small class="muted">${esc(t.pdf_name)} · ${t.lang==='es'?'⟦Spanish⟧':'⟦English⟧'} · ⟦summary⟧ ${t.summary_source==='ai'?'⟦by the local AI, checked against your facts⟧':'⟦made of your facts⟧'}${share}</small>
    ${chips?`<div style="margin-top:6px">${chips}</div>`:''}
    ${(ch.hard||[]).length||(t.notes||[]).length?`<ul class="issues">${(ch.hard||[]).map(x=>`<li class="bad">${esc(x)}</li>`).join('')}${(t.notes||[]).map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul>`:''}
    <p style="margin:8px 0 4px"><small><b>${esc(t.headline)}</b><br>${esc((t.summary||[]).join(' '))}</small></p>
-   <div><button class="btn" onclick="cvAct(${c.id},'open',{what:'pdf'})">Open CV</button><button class="btn" onclick="cvAct(${c.id},'open',{what:'docx'})">Open in Word</button><button class="btn" onclick="cvAct(${c.id},'open',{what:'folder'})">Show folder</button><button class="btn" onclick="cvAct(${c.id},'build')">Build again</button></div>
-   ${c.route==='email'?`<p style="margin:8px 0 0"><small>Email attaches: <label><input type="radio" name="cvc" ${c.attachment_kind==='tailored'?'checked':''} onchange="cvAct(${c.id},'choice',{use:'tailored'})"> tailored CV</label> <label><input type="radio" name="cvc" ${c.attachment_kind==='standard'?'checked':''} onchange="cvAct(${c.id},'choice',{use:'standard'})"> my standard CV</label></small></p>`:''}</div>`}
-async function cvAct(id,what,body={}){try{const d=await api(`/api/jobs/${id}/cv/${what}`,body);toast(d.done||'Done');if(what!=='open')await load(true)}catch(e){toast(e.message,6000)}}
+   <div><button class="btn" onclick="cvAct(${c.id},'open',{what:'pdf'})">⟦Open CV⟧</button><button class="btn" onclick="cvAct(${c.id},'open',{what:'docx'})">⟦Open in Word⟧</button><button class="btn" onclick="cvAct(${c.id},'open',{what:'folder'})">⟦Show folder⟧</button><button class="btn" onclick="cvAct(${c.id},'build')">⟦Build again⟧</button></div>
+   ${c.route==='email'?`<p style="margin:8px 0 0"><small>⟦Email attaches:⟧ <label><input type="radio" name="cvc" ${c.attachment_kind==='tailored'?'checked':''} onchange="cvAct(${c.id},'choice',{use:'tailored'})"> ⟦tailored CV⟧</label> <label><input type="radio" name="cvc" ${c.attachment_kind==='standard'?'checked':''} onchange="cvAct(${c.id},'choice',{use:'standard'})"> ⟦my standard CV⟧</label></small></p>`:''}</div>`}
+async function cvAct(id,what,body={}){try{const d=await api(`/api/jobs/${id}/cv/${what}`,body);toast(d.done||'⟦Done⟧');if(what!=='open')await load(true)}catch(e){toast(e.message,6000)}}
 function renderAdd(){const m=$('#main');$('#bar').innerHTML='';
-  m.innerHTML=`<div class="card addf"><h2>Add a job from its ad</h2><p class="muted"><small>For ads Lock &amp; Land can't fetch: sites behind a sign-up wall (Jobleads and similar), a recruiter's message, a PDF. Paste the whole ad. It is scored, then a letter is written for it whatever the score, and it shows under To review.</small></p>
-   <div class="row"><div><label for="a-title">Job title *</label><input type="text" id="a-title"></div><div><label for="a-company">Company</label><input type="text" id="a-company"></div></div>
-   <div class="row"><div><label for="a-loc">Location</label><input type="text" id="a-loc" placeholder="e.g. Barcelona, hybrid"></div><div><label for="a-url">Link to the ad</label><input type="text" id="a-url" placeholder="https://…"></div></div>
-   <label for="a-email">Apply by email to (only if the ad says so)</label><input type="text" id="a-email">
-   <label><input type="checkbox" id="a-cv" checked> Tailor my CV too</label>
-   <label for="a-text">The ad text *</label><textarea id="a-text" placeholder="Paste the full ad: duties, requirements, nice to have…"></textarea>
-   <p><button class="btn go" style="background:var(--acc);color:#fff;border-color:var(--acc)" onclick="addJob()">Add and write the letter</button></p></div>`}
+  m.innerHTML=`<div class="card addf"><h2>⟦Add a job from its ad⟧</h2><p class="muted"><small>⟦For ads Lock &amp; Land can't fetch: sites behind a sign-up wall (Jobleads and similar), a recruiter's message, a PDF. Paste the whole ad. It is scored, then a letter is written for it whatever the score, and it shows under To review.⟧</small></p>
+   <div class="row"><div><label for="a-title">⟦Job title *⟧</label><input type="text" id="a-title"></div><div><label for="a-company">⟦Company⟧</label><input type="text" id="a-company"></div></div>
+   <div class="row"><div><label for="a-loc">⟦Location⟧</label><input type="text" id="a-loc" placeholder="⟦e.g. Barcelona, hybrid⟧"></div><div><label for="a-url">⟦Link to the ad⟧</label><input type="text" id="a-url" placeholder="https://…"></div></div>
+   <label for="a-email">⟦Apply by email to (only if the ad says so)⟧</label><input type="text" id="a-email">
+   <label><input type="checkbox" id="a-cv" checked> ⟦Tailor my CV too⟧</label>
+   <label for="a-text">⟦The ad text *⟧</label><textarea id="a-text" placeholder="⟦Paste the full ad: duties, requirements, nice to have…⟧"></textarea>
+   <p><button class="btn go" onclick="addJob()">⟦Add and write the letter⟧</button></p></div>`}
 async function addJob(){const v=id=>$(id).value.trim();try{const d=await api('/api/jobs/add',{title:v('#a-title'),company:v('#a-company'),location:v('#a-loc'),url:v('#a-url'),apply_email:v('#a-email'),tailor_cv:$('#a-cv').checked,text:$('#a-text').value});toast(d.done,7000);renderAdd();J=null}catch(e){toast(e.message,6000)}}
 function render(){const m=$('#main'),bar=$('#bar');if(view==='all'||view==='add'||view==='tracker')return;  // Add a job keeps what you typed through the 30 s refresh
-  if(view==='waiting'){bar.innerHTML='';if(!Q.waiting.length){m.innerHTML='<div class="empty">Nothing is waiting for you.</div>';return}
-    m.innerHTML=Q.waiting.map(c=>{const msg=c.route==='email'?'Approved, but the email was not sent. Open Configuration to check Gmail, or apply on the site instead.':c.url?'Apply on the site in your usual browser: paste the letter (and any screening answers), send it there, then press I applied.':'Apply the way the ad says, then press I applied.';
-      return `<div class="card"><h2>${esc(c.title)}</h2><div class="pills"><span class="pill">${esc(c.company||'—')}</span><span class="pill">${esc(c.ats||(c.route==='web'?'apply on the site':c.route))}</span><span class="pill warn">apply now</span></div><p>${msg}</p>
-      ${c.url?`<button class="btn go" onclick="window.open(${jsq(c.url)},'_blank')">Open in my usual browser</button> `:''}<button class="btn" onclick="copyLetter(${c.id})">Copy letter${c.answers&&c.answers.length?' and answers':''}</button> ${c.tailored_cv?`<button class="btn" onclick="cvAct(${c.id},'open',{what:'pdf'})">Open CV</button> <button class="btn" onclick="cvAct(${c.id},'open',{what:'folder'})">Show CV folder</button> `:`<button class="btn" onclick="cvAct(${c.id},'build')">Tailor CV</button> `} <button class="btn" onclick="act(${c.id},'submitted')">I applied</button> <button class="btn" onclick="act(${c.id},'reject',{reason:'gave up'})">Drop it</button></div>`}).join('')+'<div id="accts"></div>';loadAccounts();return}
-  if(!Q.review.length){m.innerHTML='<div class="empty">Nothing to review. New letters arrive after each run.</div>';bar.innerHTML='';return}
+  if(view==='waiting'){bar.innerHTML='';if(!Q.waiting.length){m.innerHTML='⟦<div class="empty">Nothing is waiting for you.</div>⟧';return}
+    m.innerHTML=Q.waiting.map(c=>{const msg=c.route==='email'?'⟦Approved, but the email was not sent. Open Configuration to check Gmail, or apply on the site instead.⟧':c.url?'⟦Apply on the site in your usual browser: paste the letter (and any screening answers), send it there, then press I applied.⟧':'⟦Apply the way the ad says, then press I applied.⟧';
+      return `<div class="card"><h2>${esc(c.title)}</h2><div class="pills"><span class="pill">${esc(c.company||'—')}</span><span class="pill">${esc(howTo(c))}</span><span class="pill warn">⟦apply now⟧</span></div><p>${msg}</p>
+      ${c.url?`<button class="btn go" onclick="window.open(${jsq(c.url)},'_blank')">⟦Open in my usual browser⟧</button> `:''}<button class="btn" onclick="copyLetter(${c.id})">⟦Copy letter⟧${c.answers&&c.answers.length?' ⟦and answers⟧':''}</button> ${c.tailored_cv?`<button class="btn" onclick="cvAct(${c.id},'open',{what:'pdf'})">⟦Open CV⟧</button> <button class="btn" onclick="cvAct(${c.id},'open',{what:'folder'})">⟦Show CV folder⟧</button> `:`<button class="btn" onclick="cvAct(${c.id},'build')">⟦Tailor CV⟧</button> `} <button class="btn" onclick="act(${c.id},'submitted')">⟦I applied⟧</button> <button class="btn" onclick="act(${c.id},'reject',{reason:'gave up'})">⟦Drop it⟧</button></div>`}).join('')+'<div id="accts"></div>';loadAccounts();return}
+  if(!Q.review.length){m.innerHTML='⟦<div class="empty">Nothing to review. New letters arrive after each run.</div>⟧';bar.innerHTML='';return}
   const c=Q.review[i],v=c.validation||{},sc=v.score??'—';
-  m.innerHTML=`<div class="card"><div class="muted"><small>${i+1} of ${Q.review.length}</small></div><h2>${esc(c.title)}</h2>
-   <div class="pills"><span class="pill">${esc(c.company||'—')}</span><span class="pill">${esc(c.location||'')}${c.remote?' · remote':''}</span><span class="pill">fit ${c.score??'—'}</span><span class="pill">${c.coverage!=null?Math.round(c.coverage*100)+'% of must-haves':''}</span><span class="pill ${sc>=85?'ok':sc>=70?'warn':'bad'}">checks ${sc}</span><span class="pill">${esc(c.route==='web'?(c.ats||'apply on the site'):c.route)}</span>${c.edited?'<span class="pill warn">edited</span>':''}</div>
-   <div class="grid"><div><b>Why it fits</b><ul>${(c.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('')||'<li class="muted">—</li>'}</ul>${c.gaps.length?`<b>You don't have</b><ul>${c.gaps.map(g=>`<li class="muted">${esc(g)}</li>`).join('')}</ul>`:''}</div>
-   <div><b>Checks</b>${issues(v)}${c.route==='email'?`<p><small>To <b>${esc(c.recipient||c.recipient_problem)}</b> · ${esc(c.attachment)}${c.attachment_kind==='tailored'?' (tailored)':''}${c.attachment_problem?` <span class="bad">${esc(c.attachment_problem)}</span>`:''}</small></p>`:''}${c.url?`<p><small><a href="${esc(c.url)}" target="_blank" rel="noopener">Open the ad</a></small></p>`:''}</div></div>
+  m.innerHTML=`<div class="card"><div class="muted"><small>⟦${i+1} of ${Q.review.length}⟧</small></div><h2>${esc(c.title)}</h2>
+   <div class="pills"><span class="pill">${esc(c.company||'—')}</span><span class="pill">${esc(c.location||'')}${c.remote?' · ⟦remote⟧':''}</span><span class="pill">⟦fit⟧ ${c.score??'—'}</span><span class="pill">${c.coverage!=null?Math.round(c.coverage*100)+'⟦% of must-haves⟧':''}</span><span class="pill ${sc>=85?'ok':sc>=70?'warn':'bad'}">⟦checks⟧ ${sc}</span><span class="pill">${esc(howTo(c))}</span>${c.edited?'<span class="pill warn">⟦edited⟧</span>':''}</div>
+   <div class="grid"><div>⟦<b>Why it fits</b>⟧<ul>${(c.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('')||'<li class="muted">—</li>'}</ul>${c.translating?'<p class="muted"><small>⟦Translating the AI notes into your language…⟧</small></p>':''}${c.gaps.length?`⟦<b>You don't have</b>⟧<ul>${c.gaps.map(g=>`<li class="muted">${esc(g)}</li>`).join('')}</ul>`:''}</div>
+   <div>⟦<b>Checks</b>⟧${issues(v)}${c.route==='email'?`<p><small>⟦To⟧ <b>${esc(c.recipient||c.recipient_problem)}</b> · ${esc(c.attachment)}${c.attachment_kind==='tailored'?' ⟦(tailored)⟧':''}${c.attachment_problem?` <span class="bad">${esc(c.attachment_problem)}</span>`:''}</small></p>`:''}${c.url?`<p><small><a href="${esc(c.url)}" target="_blank" rel="noopener">⟦Open the ad⟧</a></small></p>`:''}</div></div>
    ${editing?`<textarea id="ed">${esc(c.letter)}</textarea>`:`<div class="letter">${letterHtml(c)}</div>`}
    ${cvBox(c)}${answers(c)}</div>`;
   if(c.id!==shownId){m.firstElementChild.classList.add('enter');shownId=c.id}
-  bar.innerHTML=editing?`<button class="go" onclick="saveEdit()">Save and recheck<kbd>Ctrl+Enter</kbd></button><button onclick="editing=false;render()">Cancel<kbd>Esc</kbd></button>`:
-   `<button class="go" onclick="approve()">${c.route==='email'?'Approve &amp; send':'Approve &amp; apply'}<kbd>A</kbd></button><button onclick="editing=true;render();$('#ed').focus()">Edit<kbd>E</kbd></button><button onclick="showReasons()">Reject<kbd>R</kbd></button><button onclick="act(c_id(),'redraft')">Redraft<kbd>D</kbd></button><button onclick="move(-1)">Prev<kbd>K</kbd></button><button onclick="move(1)">Next<kbd>J</kbd></button>
-   <div class="reasons" id="reasons">${Q.reasons.map((r,k)=>`<button onclick="reject('${r}')">${r}<kbd>${k+1}</kbd></button>`).join('')}</div>`}
+  bar.innerHTML=editing?`<button class="go" onclick="saveEdit()">⟦Save and recheck<kbd>Ctrl+Enter</kbd>⟧</button><button onclick="editing=false;render()">⟦Cancel<kbd>Esc</kbd>⟧</button>`:
+   `<button class="go" onclick="approve()">${c.route==='email'?'⟦Approve &amp; send⟧':'⟦Approve &amp; apply⟧'}<kbd>A</kbd></button><button onclick="editing=true;render();$('#ed').focus()">⟦Edit<kbd>E</kbd>⟧</button><button onclick="showReasons()">⟦Reject<kbd>R</kbd>⟧</button><button onclick="act(c_id(),'redraft')">⟦Redraft<kbd>D</kbd>⟧</button><button onclick="move(-1)">⟦Prev<kbd>K</kbd>⟧</button><button onclick="move(1)">⟦Next<kbd>J</kbd>⟧</button>
+   <div class="reasons" id="reasons">${Q.reasons.map((r,k)=>`<button onclick="reject('${r}')">${esc((Q.reason_labels||[])[k]||r)}<kbd>${k+1}</kbd></button>`).join('')}</div>`}
 let shownId=null;
 const RETICLE='<svg class="reticle" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="34" fill="none" stroke="var(--acc)" stroke-width="3"/><circle cx="50" cy="50" r="22" fill="none" stroke="var(--acc)" stroke-width="1.5" stroke-dasharray="4 4"/><g stroke="var(--acc)" stroke-width="3" stroke-linecap="round"><line x1="50" y1="6" x2="50" y2="30"/><line x1="50" y1="70" x2="50" y2="94"/><line x1="6" y1="50" x2="30" y2="50"/><line x1="70" y1="50" x2="94" y2="50"/></g><circle class="dot" cx="50" cy="50" r="6" fill="#ff3b30"/></svg>';
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,wait=ms=>new Promise(r=>setTimeout(r,calm?0:ms));
 // approve: the scope locks onto the card, then it zips away; reject: the card wobbles and misses
 async function leave(kind='hit'){const el=$('#main .card');if(!el)return;shownId=null;if(kind==='hit'){el.insertAdjacentHTML('beforeend',RETICLE);await wait(400)}el.classList.add(kind);await wait(kind==='hit'?320:420)}
+// how you apply: by email, on the site (its system's name when known), or the way the ad says
+const howTo=c=>c.route==='email'?'⟦by email⟧':c.route==='web'?(c.ats&&c.ats!=='other'?c.ats:'⟦apply on the site⟧'):'⟦apply as the ad says⟧';
+const SRC={derived:'⟦from your facts⟧',bank:'⟦saved answer⟧',written:'⟦written by the AI⟧',jean:'⟦needs you⟧'};
 const c_id=()=>Q.review[i]&&Q.review[i].id;
 function move(d){i=Math.max(0,Math.min(Q.review.length-1,i+d));render()}
 function showReasons(){const r=$('#reasons');if(r)r.classList.toggle('on')}
 let ACCTS=null;
-async function copyLetter(id){try{const d=await api(`/api/jobs/${id}/handoff`);await copyText(d.copy);toast('Copied. Paste it into the application.')}catch(e){toast(e.message||'Copy failed',6000)}}
+async function copyLetter(id){try{const d=await api(`/api/jobs/${id}/handoff`);await copyText(d.copy);toast('⟦Copied. Paste it into the application.⟧')}catch(e){toast(e.message||'⟦Copy failed⟧',6000)}}
 async function loadAccounts(){const el=$('#accts');if(!el)return;try{if(ACCTS===null)ACCTS=(await api('/api/accounts')).accounts||[];}catch(e){ACCTS=[]}
   if(!ACCTS.length){el.innerHTML='';return}
-  el.innerHTML=`<div class="card"><h2>Saved job site passwords</h2><p class="muted"><small>Passwords an earlier version of Lock &amp; Land made for job site accounts. They are kept in your keychain only. Copying or forgetting one asks on this computer first.</small></p><table><tr><th>Site</th><th>Email</th><th></th></tr>${ACCTS.map((a,k)=>`<tr><td>${esc(a.site)}</td><td>${esc(a.email||'')}</td><td><button class="btn" onclick="acctPw(${k})">Copy password</button> <button class="btn" onclick="acctForget(${k})">Forget</button></td></tr>`).join('')}</table></div>`}
+  el.innerHTML=`<div class="card"><h2>⟦Saved job site passwords⟧</h2><p class="muted"><small>⟦Passwords an earlier version of Lock &amp; Land made for job site accounts. They are kept in your keychain only. Copying or forgetting one asks on this computer first.⟧</small></p><table><tr><th>⟦Site⟧</th><th>⟦Email⟧</th><th></th></tr>${ACCTS.map((a,k)=>`<tr><td>${esc(a.site)}</td><td>${esc(a.email||'')}</td><td><button class="btn" onclick="acctPw(${k})">⟦Copy password⟧</button> <button class="btn" onclick="acctForget(${k})">⟦Forget⟧</button></td></tr>`).join('')}</table></div>`}
 async function acctPw(k){try{const d=await api('/api/accounts/reveal',{site:ACCTS[k].site});await copyText(d.password);toast(d.done)}catch(e){toast(e.message,6000)}}
-async function acctForget(k){if(!confirm(`Forget the saved account for ${ACCTS[k].site}?`))return;try{const d=await api('/api/accounts/forget',{site:ACCTS[k].site});ACCTS=null;toast(d.done);await load(true)}catch(e){toast(e.message,6000)}}
-async function act(id,what,body={}){try{const d=await api(`/api/jobs/${id}/${what}`,body);toast(d.done||'Done');await load(true)}catch(e){render();toast(e.message,6000)}}
+async function acctForget(k){if(!confirm(`⟦Forget the saved account for ${ACCTS[k].site}?⟧`))return;try{const d=await api('/api/accounts/forget',{site:ACCTS[k].site});ACCTS=null;toast(d.done);await load(true)}catch(e){toast(e.message,6000)}}
+async function act(id,what,body={}){try{const d=await api(`/api/jobs/${id}/${what}`,body);toast(d.done||'⟦Done⟧');await load(true)}catch(e){render();toast(e.message,6000)}}
 async function approve(extra={}){const c=Q.review[i];if(!c)return;try{const d=await api(`/api/jobs/${c.id}/approve`,extra);
   if(d.confirm){if(confirm(d.confirm)){const nx={...extra};if(d.confirm_email)nx.confirm_email=true;if(d.override)nx.override=true;return approve(nx)}return}
-  let note=d.done||'Locked in! Approved';if(d.copy){try{await copyText(d.copy)}catch(e){note='Approved, but copying failed: use Copy letter on the Waiting tab. '+(e.message||'')}}if(d.open)window.open(d.open,'_blank');await leave();toast(note,7000);await load(true)}catch(e){toast(e.message,6000)}}
+  let note=d.done||'⟦Locked in! Approved⟧';if(d.copy){try{await copyText(d.copy)}catch(e){note='⟦Approved, but copying failed: use Copy letter on the Waiting tab.⟧ '+(e.message||'')}}if(d.open)window.open(d.open,'_blank');await leave();toast(note,7000);await load(true)}catch(e){toast(e.message,6000)}}
 async function reject(reason){const id=c_id();await leave('miss');await act(id,'reject',{reason})}
-async function saveEdit(){const c=Q.review[i];try{const d=await api(`/api/jobs/${c.id}/edit`,{letter:$('#ed').value});editing=false;await load(true);toast(d.validation.ok?'Saved. Checks pass.':'Saved, but some checks fail (red).',5000)}catch(e){toast(e.message,6000)}}
-async function saveAns(k){const c=Q.review[i],a=c.answers[k];try{await api(`/api/jobs/${c.id}/answer`,{question:a.question,answer:$('#ans'+k).value,save:$('#save'+k).checked});toast('Answer saved');await load(true)}catch(e){toast(e.message)}}
+async function saveEdit(){const c=Q.review[i];try{const d=await api(`/api/jobs/${c.id}/edit`,{letter:$('#ed').value});editing=false;await load(true);toast(d.validation.ok?'⟦Saved. Checks pass.⟧':'⟦Saved, but some checks fail (red).⟧',5000)}catch(e){toast(e.message,6000)}}
+async function saveAns(k){const c=Q.review[i],a=c.answers[k];try{await api(`/api/jobs/${c.id}/answer`,{question:a.question,answer:$('#ans'+k).value,save:$('#save'+k).checked});toast('⟦Answer saved⟧');await load(true)}catch(e){toast(e.message)}}
 
 /* ---------- All jobs ---------- */
 let J=null,P={},open_=null;
 const GROUPS={active:['queued','extracted','scored','generated','needs_review','approved','submitting','awaiting_click','needs_human','relocation','failed'],
   review:['needs_review'],applied:['submitted'],relocation:['relocation'],filtered:['filtered'],skipped:['rejected'],all:null};
-const GL={active:'Open (not applied, not filtered)',review:'Letter ready',applied:'Applied',relocation:'Relocation needed',filtered:'Filtered out',skipped:'Skipped',all:'Everything'};
-const MODES={remote:'Remote',hybrid:'Hybrid BCN',onsite:'On-site',unknown:'Not stated'};
+const GL={active:'⟦Open (not applied, not filtered)⟧',review:'⟦Letter ready⟧',applied:'⟦Applied⟧',relocation:'⟦Relocation needed⟧',filtered:'⟦Filtered out⟧',skipped:'⟦Skipped⟧',all:'⟦Everything⟧'};
+const MODES={remote:'⟦Remote⟧',hybrid:'⟦Hybrid BCN⟧',onsite:'⟦On-site⟧',unknown:'⟦Not stated⟧'};
 let F={q:'',group:'active',modes:['remote','hybrid','onsite','unknown'],min:0,pay:0,src:'',sort:'best'};
 try{Object.assign(F,JSON.parse(localStorage.getItem('jh_filters')||'{}'))}catch(e){}
 const saveF=()=>{try{localStorage.setItem('jh_filters',JSON.stringify(F))}catch(e){}};
@@ -177,54 +181,56 @@ function filtered(){const q=F.q.trim().toLowerCase(),g=GROUPS[F.group];
   else if(F.sort==='pay')r.sort((a,b)=>(b.salary||0)-(a.salary||0));
   else if(F.sort==='mode')r.sort((a,b)=>rank[a.mode]-rank[b.mode]||(b.score??-1)-(a.score??-1));
   else r.sort((a,b)=>(b.score??-1)-(a.score??-1));return r}
-function renderAll(){const m=$('#main');$('#bar').innerHTML='';if(!J){m.innerHTML='<div class="empty">Loading…</div>';return}
+function renderAll(){const m=$('#main');$('#bar').innerHTML='';if(!J){m.innerHTML='<div class="empty">⟦Loading…⟧</div>';return}
   const srcs=[...new Set(J.map(j=>j.source))].sort(),cnt={};for(const j of J)for(const [g,st] of Object.entries(GROUPS))if(!st||st.includes(j.state))cnt[g]=(cnt[g]||0)+1;
-  m.innerHTML=`<div class="filters"><input type="search" id="fq" placeholder="Search title, company, place, text…" value="${esc(F.q)}">
+  m.innerHTML=`<div class="filters"><input type="search" id="fq" placeholder="⟦Search title, company, place, text…⟧" value="${esc(F.q)}">
    <select id="fg">${Object.keys(GROUPS).map(g=>`<option value="${g}"${F.group===g?' selected':''}>${GL[g]} (${cnt[g]||0})</option>`).join('')}</select>
-   <select id="fs"><option value="best"${F.sort==='best'?' selected':''}>Best fit first</option><option value="mode"${F.sort==='mode'?' selected':''}>Remote first</option><option value="new"${F.sort==='new'?' selected':''}>Newest first</option><option value="pay"${F.sort==='pay'?' selected':''}>Highest pay first</option></select></div>
+   <select id="fs"><option value="best"${F.sort==='best'?' selected':''}>⟦Best fit first⟧</option><option value="mode"${F.sort==='mode'?' selected':''}>⟦Remote first⟧</option><option value="new"${F.sort==='new'?' selected':''}>⟦Newest first⟧</option><option value="pay"${F.sort==='pay'?' selected':''}>⟦Highest pay first⟧</option></select></div>
    <div class="filters">${Object.entries(MODES).map(([k,l])=>`<span class="chipf${F.modes.includes(k)?' on':''}" data-m="${k}">${l}</span>`).join('')}
-   <label>Min score <input type="number" id="fmin" min="0" max="100" step="5" value="${F.min}"></label>
-   <label>Min pay € <input type="number" id="fpay" min="0" step="5000" value="${F.pay||''}" placeholder="any"></label>
-   <select id="fsrc"><option value="">All sources</option>${srcs.map(x=>`<option${F.src===x?' selected':''}>${esc(x)}</option>`).join('')}</select>
-   <button class="btn" onclick="F={q:'',group:'active',modes:['remote','hybrid','onsite','unknown'],min:0,pay:0,src:'',sort:'best'};saveF();renderAll()">Reset</button></div>
+   <label>⟦Min score⟧ <input type="number" id="fmin" min="0" max="100" step="5" value="${F.min}"></label>
+   <label>⟦Min pay €⟧ <input type="number" id="fpay" min="0" step="5000" value="${F.pay||''}" placeholder="⟦any⟧"></label>
+   <select id="fsrc"><option value="">⟦All sources⟧</option>${srcs.map(x=>`<option${F.src===x?' selected':''}>${esc(x)}</option>`).join('')}</select>
+   <button class="btn" onclick="F={q:'',group:'active',modes:['remote','hybrid','onsite','unknown'],min:0,pay:0,src:'',sort:'best'};saveF();renderAll()">⟦Reset⟧</button></div>
    <div class="muted" id="fcount" style="margin-bottom:8px"><small></small></div><div class="jl" id="jl"></div>
-   <p class="muted"><small>Remote gets +5 (your first choice). Hybrid in Barcelona is neutral. Fully on-site needs pay of ${k$(P.onsite_min_salary_eur)} or more: below that it's filtered out, and with no pay stated it stays here but gets no automatic letter.</small></p>`;
+   <p class="muted"><small>⟦Remote gets +5 (your first choice). Hybrid in Barcelona is neutral. Fully on-site needs pay of ${k$(P.onsite_min_salary_eur)} or more: below that it's filtered out, and with no pay stated it stays here but gets no automatic letter.⟧</small></p>`;
   const on=(id,ev,f)=>$(id).addEventListener(ev,f);
   on('#fq','input',e=>{F.q=e.target.value;saveF();list()});on('#fg','change',e=>{F.group=e.target.value;saveF();list()});on('#fs','change',e=>{F.sort=e.target.value;saveF();list()});
   on('#fmin','input',e=>{F.min=+e.target.value||0;saveF();list()});on('#fpay','input',e=>{F.pay=+e.target.value||0;saveF();list()});on('#fsrc','change',e=>{F.src=e.target.value;saveF();list()});
   document.querySelectorAll('.chipf').forEach(c=>c.onclick=()=>{const k=c.dataset.m;F.modes=F.modes.includes(k)?F.modes.filter(x=>x!==k):[...F.modes,k];c.classList.toggle('on');saveF();list()});
   list()}
-function list(){const r=filtered(),box=$('#jl');$('#fcount small').textContent=`${r.length} of ${J.length} jobs`;
-  if(!r.length){box.innerHTML='<div class="empty">No jobs match these filters.</div>';return}
+function list(){const r=filtered(),box=$('#jl');$('#fcount small').textContent=`⟦${r.length} of ${J.length} jobs⟧`;
+  if(!r.length){box.innerHTML='⟦<div class="empty">No jobs match these filters.</div>⟧';return}
   box.innerHTML=r.slice(0,400).map(j=>{const sc=j.score,cl=sc==null?'lo':sc>=P.draft_score?'hi':sc>=60?'mid':'lo';
    return `<div class="jr" onclick="toggleJ(${j.id})"><div class="sc ${cl}">${sc??'–'}</div><div><div class="t">${esc(j.title)}</div><div class="sub">${esc(j.company||'—')} · ${esc(j.location)}${j.posted?' · '+esc(j.posted):''}</div></div>
-   <div><span class="mode ${j.mode}">${MODES[j.mode]}</span></div><div class="hide-s">${j.salary?k$(j.salary):'<span class="muted">pay ?</span>'}</div><div class="hide-s"><small>${esc(j.stage)}</small></div></div>${open_===j.id?detail(j):''}`}).join('')+(r.length>400?`<div class="empty">Showing the first 400. Narrow the filters to see more.</div>`:'')}
+   <div><span class="mode ${j.mode}">${MODES[j.mode]}</span></div><div class="hide-s">${j.salary?k$(j.salary):'<span class="muted">⟦pay ?⟧</span>'}</div><div class="hide-s"><small>${esc(j.stage)}</small></div></div>${open_===j.id?detail(j):''}`}).join('')+(r.length>400?`<div class="empty">⟦Showing the first 400. Narrow the filters to see more.⟧</div>`:'')}
 function detail(j){const st=j.state,canDraft=['scored','failed','relocation','queued','extracted','filtered','rejected'].includes(st),canSkip=['scored','relocation','needs_review','failed'].includes(st),canApplied=!['submitted','queued','extracted','generated','rejected'].includes(st);
-  return `<div class="det"><p><b>${esc(j.fit)}</b>${j.coverage!=null?` · ${Math.round(j.coverage*100)}% of must-haves match`:''} · ${esc(j.source)} · ${esc(j.stage)}</p>
+  return `<div class="det"><p><b>${esc(j.fit)}</b>${j.coverage!=null?` ⟦· ${Math.round(j.coverage*100)}% of must-haves match⟧`:''} · ${esc(j.source)} · ${esc(j.stage)}</p>
   ${j.why?`<p class="warn">${esc(j.why)}</p>`:''}${j.reasons.length?`<ul>${j.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${j.red_flags.length?`<ul>${j.red_flags.map(x=>`<li class="bad">${esc(x)}</li>`).join('')}</ul>`:''}
-  ${j.gaps.length?`<p class="muted"><small>You don't have: ${j.gaps.map(esc).join(' · ')}</small></p>`:''}${j.snippet?`<p class="muted"><small>${esc(j.snippet)}…</small></p>`:''}
-  <div>${j.url?`<button class="btn" onclick="event.stopPropagation();window.open(${jsq(j.url)},'_blank')">Open the ad</button>`:''}
-  ${st==='needs_review'?`<button class="btn" onclick="event.stopPropagation();goReview(${j.id})">Review the letter</button>`:''}
-  ${canDraft?`<button class="btn" onclick="event.stopPropagation();jact(${j.id},'redraft')">Write letter</button>`:''}
-  ${['filtered','rejected'].includes(st)?`<button class="btn" onclick="event.stopPropagation();jact(${j.id},'restore')">Bring back</button>`:''}
-  ${canSkip?`<button class="btn" onclick="event.stopPropagation();jact(${j.id},'reject',{reason:'skipped from list'})">Skip</button>`:''}
-  ${canApplied?`<button class="btn" onclick="event.stopPropagation();if(confirm('Mark as applied?'))jact(${j.id},'submitted')">I applied</button>`:''}</div></div>`}
-function toggleJ(id){open_=open_===id?null:id;list();const d=$('#jl .det');if(d)d.classList.add('enter')}
-async function jact(id,what,body={}){try{const d=await api(`/api/jobs/${id}/${what}`,body);toast(d.done||'Done');await loadJobs();if(T)loadTracker();load(true)}catch(e){toast(e.message,6000)}}
+  ${j.gaps.length?`<p class="muted"><small>⟦You don't have:⟧ ${j.gaps.map(esc).join(' · ')}</small></p>`:''}${j.snippet?`<p class="muted"><small>${esc(j.snippet)}…</small></p>`:''}
+  <div>${j.url?`<button class="btn" onclick="event.stopPropagation();window.open(${jsq(j.url)},'_blank')">⟦Open the ad⟧</button>`:''}
+  ${st==='needs_review'?`<button class="btn" onclick="event.stopPropagation();goReview(${j.id})">⟦Review the letter⟧</button>`:''}
+  ${canDraft?`<button class="btn" onclick="event.stopPropagation();jact(${j.id},'redraft')">⟦Write letter⟧</button>`:''}
+  ${['filtered','rejected'].includes(st)?`<button class="btn" onclick="event.stopPropagation();jact(${j.id},'restore')">⟦Bring back⟧</button>`:''}
+  ${canSkip?`<button class="btn" onclick="event.stopPropagation();jact(${j.id},'reject',{reason:'skipped from list'})">⟦Skip⟧</button>`:''}
+  ${canApplied?`<button class="btn" onclick="event.stopPropagation();if(confirm('⟦Mark as applied?⟧'))jact(${j.id},'submitted')">⟦I applied⟧</button>`:''}</div></div>`}
+function toggleJ(id){open_=open_===id?null:id;list();const d=$('#jl .det');if(d)d.classList.add('enter');if(open_)notesFor(id)}
+// the job's AI notes in the app's language (the local AI translates them the first time)
+async function notesFor(id){const j=(view==='tracker'?T&&T.jobs:J||[]).find(x=>x.id===id);if(!j||j._notes)return;try{Object.assign(j,await api(`/api/jobs/${id}/notes`),{_notes:true});if(view==='all'&&open_===id)list();else if(view==='tracker'&&topen===id)renderTracker()}catch(e){}}
+async function jact(id,what,body={}){try{const d=await api(`/api/jobs/${id}/${what}`,body);toast(d.done||'⟦Done⟧');await loadJobs();if(T)loadTracker();load(true)}catch(e){toast(e.message,6000)}}
 
 /* ---------- Tracker: every job you applied to, and where it stands ---------- */
 let T=null,topen=null;
-const TL={applied:'Applied',interview:'Interview',offer:'Offer',rejected:'Rejected',withdrawn:'Withdrawn'};
+const TL={applied:'⟦Applied⟧',interview:'⟦Interview⟧',offer:'⟦Offer⟧',rejected:'⟦Rejected⟧',withdrawn:'⟦Withdrawn⟧'};
 async function loadTracker(){try{T=await api('/api/tracker');if(view==='tracker')renderTracker()}catch(e){toast(e.message,6000)}}
-function renderTracker(){const m=$('#main');$('#bar').innerHTML='';if(!T){m.innerHTML='<div class="empty">Loading…</div>';return}
-  if(!T.jobs.length){m.innerHTML='<div class="empty">No applications yet. Jobs you send, or mark with I applied, show up here.</div>';return}
+function renderTracker(){const m=$('#main');$('#bar').innerHTML='';if(!T){m.innerHTML='<div class="empty">⟦Loading…⟧</div>';return}
+  if(!T.jobs.length){m.innerHTML='⟦<div class="empty">No applications yet. Jobs you send, or mark with I applied, show up here.</div>⟧';return}
   const sum=T.stages.map(s=>`${T.counts[s]||0} ${TL[s].toLowerCase()}`).join(' · ');
-  m.innerHTML=`<div class="muted" style="margin-bottom:8px"><small>${T.jobs.length} applications: ${sum}. Change the stage as things move; it saves straight away.</small></div>
-   <div class="jl" id="tl">${T.jobs.map(j=>`<div class="jr tr" onclick="toggleT(${j.id})"><div><select class="stg ${j.track}" aria-label="Stage" onclick="event.stopPropagation()" onchange="setStage(${j.id},this.value)">${T.stages.map(s=>`<option value="${s}"${j.track===s?' selected':''}>${TL[s]}</option>`).join('')}</select></div>
+  m.innerHTML=`<div class="muted" style="margin-bottom:8px"><small>⟦${T.jobs.length} applications: ${sum}. Change the stage as things move; it saves straight away.⟧</small></div>
+   <div class="jl" id="tl">${T.jobs.map(j=>`<div class="jr tr" onclick="toggleT(${j.id})"><div><select class="stg ${j.track}" aria-label="⟦Stage⟧" onclick="event.stopPropagation()" onchange="setStage(${j.id},this.value)">${T.stages.map(s=>`<option value="${s}"${j.track===s?' selected':''}>${TL[s]}</option>`).join('')}</select></div>
    <div><div class="t">${esc(j.title)}</div><div class="sub">${esc(j.company||'—')}</div></div><div class="hide-s"><small>${esc(j.location)}</small></div><div><small>${esc(j.changed)}</small></div>
-   <div>${j.url?`<button class="btn" onclick="event.stopPropagation();window.open(${jsq(j.url)},'_blank')">Ad</button>`:''}</div></div>${topen===j.id?detail(j):''}`).join('')}</div>`}
-function toggleT(id){topen=topen===id?null:id;renderTracker();const d=$('#tl .det');if(d)d.classList.add('enter')}
-async function setStage(id,stage){try{const d=await api(`/api/jobs/${id}/stage`,{stage});toast(d.done||'Saved');await loadTracker()}catch(e){toast(e.message,6000);loadTracker()}}
+   <div>${j.url?`<button class="btn" onclick="event.stopPropagation();window.open(${jsq(j.url)},'_blank')">⟦Ad⟧</button>`:''}</div></div>${topen===j.id?detail(j):''}`).join('')}</div>`}
+function toggleT(id){topen=topen===id?null:id;renderTracker();const d=$('#tl .det');if(d)d.classList.add('enter');if(topen)notesFor(id)}
+async function setStage(id,stage){try{const d=await api(`/api/jobs/${id}/stage`,{stage});toast(d.done||'⟦Saved⟧');await loadTracker()}catch(e){toast(e.message,6000);loadTracker()}}
 async function goReview(id){  // show the letter at once from what's loaded; refresh quietly behind it
   const pick=()=>{const k=Q?Q.review.findIndex(c=>c.id===id):-1;if(k>=0)i=k;return k>=0};
   if(pick()){tab('review');await load(true);pick();render();return}

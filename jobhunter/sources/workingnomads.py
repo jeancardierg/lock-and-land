@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
+from ..regions import remote_words_for
 from .base import Job, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
 
 URL = "https://www.workingnomads.com/api/exposed_jobs/"
@@ -23,5 +24,5 @@ def fetch(cfg: dict) -> Iterator[Job]:
     data = get_json(URL)
     for j in data if isinstance(data, list) else data.get("jobs", []):
         job = parse_job(j)
-        if title_ok(job["title"], cfg) and location_ok(j.get("location") or "") and is_recent(job["posted_at"], days):
+        if title_ok(job["title"], cfg) and location_ok(j.get("location") or "", remote_words_for(cfg)) and is_recent(job["posted_at"], days):
             yield job

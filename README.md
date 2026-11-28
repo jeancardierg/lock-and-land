@@ -1,5 +1,7 @@
 # Lock & Land
 
+**English** · [Español](README.es.md)
+
 A free desktop app that helps you job hunt. It finds jobs that fit your CV, scores them, writes a draft cover letter
 for each good match and waits for you. **Nothing is ever sent or submitted unless you approve it.**
 
@@ -71,7 +73,9 @@ xattr -cr "/Applications/Lock & Land.app"
 
 ## 2. First run
 
-The **Configuration** page has a **Getting started** list that ticks each step off when it's done.
+The **Configuration** page has a **Getting started** list that ticks each step off when it's done. The buttons at the
+top right of every page switch the app between English and Spanish (**EN | ES**) and between light and dark mode
+(Ctrl+Shift+L, or **Dark mode** in the tray menu).
 
 1. **Your CV and job criteria (5 min).** The first page is **Job criteria**. Choose your CV file at the top and the
    app fills in most fields: roles, title words, skills, salary floor, home city, work mode, remote regions and
@@ -183,6 +187,8 @@ python -m venv .venv
   `v*` tag (for example `v0.4.1`) makes the same workflow attach both installers and their checksums to it.
 - Config reference: [`config.example.yaml`](config.example.yaml). The app writes your own `config.yaml` in the data folder.
 - Desktop internals: [DESKTOP.md](DESKTOP.md). History: [CHANGES.md](CHANGES.md).
+- App text lives in `jobhunter/i18n/es.json` (English → Spanish). Pages mark translatable text `⟦like this⟧`;
+  `tests/test_i18n.py` checks a translation can't break anything.
 - Personal files are never committed: `.gitignore` excludes `config.yaml`, `.env`, `cv/`, `facts/`, `data/` and databases.
 
 ## Security

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Iterator
 
+from ..regions import remote_words_for
 from .base import Job, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
 
 URL = "https://himalayas.app/jobs/api/search"
@@ -39,13 +40,18 @@ def fetch(cfg: dict) -> Iterator[Job]:
     seen: set[str] = set()
     for q in scfg.get("queries") or cfg["search"]["queries"]:
         params = {"q": q, "sort": "recent"}
-        if scfg.get("country"):
-            params["country"] = scfg["country"]  # jobs open to this country (worldwide ones included)
+        from .. import regions
+        home = regions.residence(cfg)
+        country = scfg.get("country") or regions.name(home)
+        if home and regions.code(country) not in ("", home) and not regions.relocation(cfg):
+            country = regions.name(home)  # e.g. the old example's "Spain" for someone living elsewhere
+        if country:
+            params["country"] = country  # jobs open to this country (worldwide ones included)
         for j in get_json(URL, params=params).get("jobs", []):
             job = parse_job(j)
             if job["external_id"] in seen:
                 continue
             seen.add(job["external_id"])
             locs = _locs(j)
-            if title_ok(job["title"], cfg) and location_ok(locs) and is_recent(job["posted_at"], days):
+            if title_ok(job["title"], cfg) and location_ok(locs, remote_words_for(cfg)) and is_recent(job["posted_at"], days):
                 yield job

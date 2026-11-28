@@ -205,7 +205,8 @@ def prefs(cfg: dict) -> dict:
     events = {}
     for k, (label, d_desk, d_tg) in EVENTS.items():
         e = ev.get(k) if isinstance(ev.get(k), dict) else {}
-        events[k] = {"label": label}
+        from jobhunter.i18n import t
+        events[k] = {"label": t(label)}
         for ch, d in (("desktop", d_desk), ("telegram", d_tg)):
             m = e.get(ch, d)
             m = "instant" if m is True else "off" if m is False else m

@@ -1,0 +1,38 @@
+/* Lock & Land colours: one set of tokens for every page, in light and dark.
+   Every text/background pair and every input border is checked against WCAG AA by tests/test_contrast.py:
+   4.5:1 for text, 3:1 for the edges of text boxes, buttons and the focus ring. Change a colour here, run that test. */
+:root,:root[data-theme=light]{color-scheme:light;
+  --bg:#f7f7f5;--card:#ffffff;--chip:#efeee9;--ink:#1d1d1b;--muted:#66655f;--line:#e3e2dc;
+  --field:#ffffff;--field-line:#8c8b84;--focus:#c2410c;
+  --ok:#17732f;--warn:#8f5500;--bad:#c0241b;--acc:#c2410c;--on-acc:#ffffff;--claim:#eaf1ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+  --bg:#161614;--card:#1f1f1c;--chip:#2c2b27;--ink:#ecebe6;--muted:#a8a79f;--line:#34332e;
+  --field:#121210;--field-line:#807f77;--focus:#f26b2a;
+  --ok:#4cc26e;--warn:#e0a643;--bad:#ff6b5f;--acc:#f26b2a;--on-acc:#161614;--claim:#1d2a44}}
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#161614;--card:#1f1f1c;--chip:#2c2b27;--ink:#ecebe6;--muted:#a8a79f;--line:#34332e;
+  --field:#121210;--field-line:#807f77;--focus:#f26b2a;
+  --ok:#4cc26e;--warn:#e0a643;--bad:#ff6b5f;--acc:#f26b2a;--on-acc:#161614;--claim:#1d2a44}
+/* text boxes never blend into the card they sit on */
+/* (fallback for any field a page doesn't style itself; zero specificity so page rules win) */
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),textarea,select){border:1px solid var(--field-line);
+  background-color:var(--field);color:var(--ink);border-color:var(--field-line)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+input[type=checkbox],input[type=radio]{accent-color:var(--acc)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline-offset:0;border-color:var(--focus)}
+/* the one-click light/dark button, in every page's header */
+.jh-theme{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;
+  border-radius:50%;border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer;
+  transition:background-color .14s ease,transform .12s ease}
+.jh-theme:hover{background:var(--chip)}.jh-theme:active{transform:scale(.92)}.jh-theme svg{width:18px;height:18px}
+body,header,.card,.bar{transition:background-color .18s ease,color .18s ease,border-color .18s ease}
+/* the EN | ES switch, next to the light/dark button */
+.jh-lang{flex:0 0 auto;height:34px;min-width:40px;padding:0 10px;border-radius:999px;border:1px solid var(--field-line);
+  background:var(--card);color:var(--ink);font:600 13px/1 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.04em;cursor:pointer}
+.jh-lang:hover{background:var(--chip)}
+/* the floating note on the language switch */
+.jh-hint{position:fixed;z-index:50;padding:9px 12px;border-radius:10px;background:var(--ink);color:var(--bg);
+  font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25);
+  opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .15s ease,transform .15s ease,visibility .15s;pointer-events:none}
+.jh-hint.on{opacity:1;visibility:visible;transform:none}

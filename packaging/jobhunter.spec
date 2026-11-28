@@ -7,7 +7,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 ASSETS = ROOT / "build" / "assets"
-APP_VERSION = "0.4.1"
+APP_VERSION = "0.5.2"
 
 datas = [
     (str(ROOT / "config.example.yaml"), "."),
@@ -15,6 +15,7 @@ datas = [
     (str(ROOT / "jobhunter" / "review" / "connections.html"), "jobhunter/review"),
     (str(ROOT / "jobhunter" / "review" / "setup.html"), "jobhunter/review"),
     (str(ROOT / "jobhunter" / "review" / "static"), "jobhunter/review/static"),  # Leaflet map library, bundled
+    (str(ROOT / "jobhunter" / "i18n" / "es.json"), "jobhunter/i18n"),  # Spanish for the whole app
 ]
 datas += collect_data_files("googleapiclient")
 datas += collect_data_files("certifi")
@@ -80,6 +81,8 @@ if sys.platform == "darwin":
             "CFBundleDisplayName": "Lock & Land",
             "LSUIElement": True,                 # menu-bar app, no Dock icon
             "NSHighResolutionCapable": True,
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleLocalizations": ["en", "es"],  # the app has English and Spanish
             "CFBundleShortVersionString": APP_VERSION,
             "NSAppleEventsUsageDescription": "Lock & Land shows notifications.",
         },

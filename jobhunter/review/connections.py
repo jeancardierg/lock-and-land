@@ -11,16 +11,25 @@ from fastapi.responses import HTMLResponse
 from .. import connections as C
 from .. import secrets
 from ..config import load_config
+from ..i18n import t as tr
 
 LOCAL = {"127.0.0.1", "::1", "localhost", "testclient"}  # testclient = FastAPI TestClient peer
 SETTABLE = {"ADZUNA_APP_ID", "ADZUNA_APP_KEY", "GMAIL_APP_PASSWORD", "TELEGRAM_BOT_TOKEN", "JOOBLE_API_KEY",
-            "CAREERJET_API_KEY", "FINDWORK_API_KEY", "MUSE_API_KEY"}
+            "CAREERJET_API_KEY", "FINDWORK_API_KEY", "MUSE_API_KEY", "USAJOBS_API_KEY", "USAJOBS_EMAIL",
+            "NAV_API_TOKEN", "TMT_API_KEY"}
+
+
+def _extra_jooble(name) -> bool:
+    """JOOBLE_API_KEY_<ISO code>: the Jooble key of a country you'd move to."""
+    from ..regions import JOOBLE_SITE
+    n = str(name or "")
+    return n.startswith("JOOBLE_API_KEY_") and n[15:] in JOOBLE_SITE
 
 
 def local_only(request: Request) -> None:
     host = (request.client.host if request.client else "") or ""
     if host not in LOCAL:
-        raise HTTPException(403, "Configuration can only be changed on this computer")
+        raise HTTPException(403, tr("Configuration can only be changed on this computer"))
     hdr = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
     if hdr not in LOCAL:
         raise HTTPException(403, "Bad Host header")
@@ -32,8 +41,8 @@ router = APIRouter(dependencies=[Depends(local_only)])
 
 
 def _page() -> str:
-    from pathlib import Path
-    return (Path(__file__).parent / "connections.html").read_text(encoding="utf-8")
+    from .pages import render
+    return render("connections.html")
 
 
 @router.get("/connections", response_class=HTMLResponse)
@@ -50,7 +59,7 @@ def get_status(refresh: int = 0) -> dict:
 @router.post("/api/connections/secret")
 def set_secret(body: dict = Body(...)) -> dict:
     name, value = body.get("name"), (body.get("value") or "").strip()
-    if name not in SETTABLE:
+    if name not in SETTABLE and not _extra_jooble(name):
         raise HTTPException(400, f"Unknown setting {name!r}")
     if name == "TELEGRAM_BOT_TOKEN":
         from ..notify import clean_token
@@ -62,7 +71,7 @@ def set_secret(body: dict = Body(...)) -> dict:
     out = {"ok": True, "name": name, "stored": bool(value)}
     src = next((k for k, m in C.SOURCES.items() if m.get("secret") == name and not m.get("optional_key")), None)
     if src:  # a saved key means you want that source searched
-        out["source"] = C.set_source(src, bool(value))
+        out["source"] = C.set_source(src, bool(value), user=False)
         if value:  # tell the person straight away whether the key works
             out["test"] = C.source_test(src)
     if name == "TELEGRAM_BOT_TOKEN" and value:
@@ -83,8 +92,8 @@ def notify_test() -> dict:
     """One desktop notification and (if set up) one Telegram message, right now, ignoring the settings."""
     from .. import notify
     cfg = load_config()
-    desk = notify.toast("Lock & Land test", "Desktop notifications work.")
-    tg = notify.telegram(cfg, "Lock & Land test message: Telegram alerts work.", force=True)
+    desk = notify.toast(tr("Lock & Land test"), tr("Desktop notifications work."))
+    tg = notify.telegram(cfg, tr("Lock & Land test message: Telegram alerts work."), force=True)
     return {"ok": True, "desktop": desk, "telegram": tg}
 
 
@@ -109,6 +118,11 @@ def telegram_enabled(body: dict = Body(...)) -> dict:
 @router.post("/api/connections/telegram/test")
 def telegram_test() -> dict:
     return C.telegram_test()
+
+
+@router.post("/api/connections/sources/reset")
+def sources_reset() -> dict:
+    return C.reset_sources()
 
 
 @router.post("/api/connections/source/test")
@@ -146,7 +160,7 @@ def recovery_saved() -> dict:
 def adzuna(body: dict = Body(...)) -> dict:
     app_id, key = (body.get("app_id") or "").strip(), (body.get("app_key") or "").strip()
     if not (app_id and key):
-        raise HTTPException(400, "Both App ID and App key are needed")
+        raise HTTPException(400, tr("Both App ID and App key are needed"))
     secrets.set("ADZUNA_APP_ID", app_id)
     secrets.set("ADZUNA_APP_KEY", key)
     try:
@@ -187,10 +201,22 @@ def gmail_signout() -> dict:
     return {"ok": True}
 
 
+@router.post("/api/ui/lang")
+def ui_lang(body: dict = Body(...)) -> dict:
+    """The EN | ES switch in the page headers (and the tray's Language menu reads the same choice)."""
+    import threading
+
+    from .. import i18n
+    from ..i18n import ai_text
+    code = i18n.set_lang(str((body or {}).get("lang") or ""))
+    threading.Thread(target=ai_text.prewarm, args=(code,), daemon=True).start()  # AI notes follow the language
+    return {"lang": code}
+
+
 @router.get("/setup", response_class=HTMLResponse)
 def setup_page() -> str:
-    from pathlib import Path
-    return (Path(__file__).parent / "setup.html").read_text(encoding="utf-8")
+    from .pages import render
+    return render("setup.html")
 
 
 @router.post("/api/setup/cv-text")
@@ -377,7 +403,7 @@ def retire(body: dict = Body(...)) -> dict:
     if path not in C.legacy_candidates() and path not in C.legacy_candidates_with_secrets():
         from pathlib import Path
         if not (Path(path) / "data" / "jobhunter.db").exists():
-            raise HTTPException(400, "Not an older jobhunter folder")
+            raise HTTPException(400, tr("Not an older jobhunter folder"))
     return C.retire_legacy(path)
 
 

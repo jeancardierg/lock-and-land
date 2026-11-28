@@ -12,6 +12,7 @@ import yaml
 
 from .config import HOME, ROOT, load_config
 from .cv_criteria import LANGS
+from . import regions
 
 # sha256 prefixes of the old example config's first name, title and headline starts (kept as hashes, not text)
 _OLD_EXAMPLE = ("56ec4fee9f20de34", "eb73b9f10dc0da32", "24dd3fadebb36743")
@@ -19,6 +20,11 @@ _OLD_EXAMPLE = ("56ec4fee9f20de34", "eb73b9f10dc0da32", "24dd3fadebb36743")
 
 def _old_example(value: Any, i: int) -> bool:
     return bool(value) and hashlib.sha256(str(value).encode()).hexdigest()[:16] == _OLD_EXAMPLE[i]
+
+
+def _t(text: str) -> str:
+    from jobhunter.i18n import t
+    return t(text)
 
 
 WORK_MODES = {"remote_only": "Remote only",
@@ -80,21 +86,32 @@ def from_config(cfg: dict | None = None) -> dict[str, Any]:
         "home_city": (hc[0] if hc else (p.get("location") or "").split(",")[0]).strip().title(),
         "commute_towns": hc[1:], "location": p.get("location") or "",
         "work_mode": pr.get("work_mode", "remote_or_hybrid"),
-        "remote_regions": t.get("remote_regions") or ["Spain", "EU"],
+        "remote_regions": t.get("remote_regions") or _default_regions(regions.residence(cfg)),
+        "country": regions.name(regions.residence(cfg)),
+        "relocation_countries": [regions.name(c) for c in regions.relocation(cfg)],
         "markets": t.get("markets") or "",
         "min_salary": p.get("min_salary_eur") or 0, "onsite_min_salary": pr.get("onsite_min_salary_eur") or 0,
         "languages": p.get("languages") or ["English"],
         "max_age_days": s.get("max_age_days") or 14,
         "jooble_locations": (src.get("jooble") or {}).get("locations") or [],
-        "work_modes": WORK_MODES, "seniority_options": SENIORITY, "completed": done(cfg), "about": about,
+        "work_modes": {k: _t(v) for k, v in WORK_MODES.items()}, "seniority_options": SENIORITY, "completed": done(cfg), "about": about,
         "home_geo": (cfg.get("rules") or {}).get("home_geo") or None,
         "language_options": list(LANGS), "region_options": REGIONS,
+        "country_options": sorted(n for n, _a, _l in regions.COUNTRIES.values()),
     }
     if template and not done(cfg):  # a new install: start from empty criteria, not the example's
         out.update(roles=[], primary="", secondary="", title_words=[], skills=[], must_have=[], exclude_titles=[],
                    avoid=[], seniority=[], min_salary=0, onsite_min_salary=0, home_city="", commute_towns=[],
-                   location="", remote_regions=[], languages=[], jooble_locations=[], home_geo=None)
+                   location="", remote_regions=[], languages=[], jooble_locations=[], home_geo=None, country="",
+                   relocation_countries=[])
     return out
+
+
+def _default_regions(cc: str) -> list[str]:
+    """Remote regions for a country when none are set: the country, then EU for EU countries."""
+    if not cc:
+        return []
+    return [regions.name(cc)] + (["EU"] if cc in regions.EU else [])
 
 
 def _attachment(cfg: dict):
@@ -112,13 +129,15 @@ def apply(v: dict, path: Path | None = None) -> dict:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     bak = path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}")
     shutil.copy2(path, bak)
+    from .sources import select
+    select.migrate(raw)
     roles = _list(v.get("roles"))
     if not roles:
         raise ValueError("Add at least one role or job title to search for")
     mode = v.get("work_mode") if v.get("work_mode") in WORK_MODES else "remote_or_hybrid"
     home = str(v.get("home_city") or "").strip()
     towns = _list(v.get("commute_towns"))
-    regions = _list(v.get("remote_regions"))
+    regions_ = _list(v.get("remote_regions"))
     p = raw.setdefault("profile", {})
     t = raw.setdefault("targets", {})
     s = raw.setdefault("search", {})
@@ -135,10 +154,10 @@ def apply(v: dict, path: Path | None = None) -> dict:
     t["keywords"] = _list(v.get("skills"))
     t["avoid"] = _list(v.get("avoid"))
     t["seniority"] = [x for x in _list(v.get("seniority")) if x in SENIORITY]
-    t["remote_regions"] = regions
+    t["remote_regions"] = regions_
     where = {"remote_only": "Fully remote", "remote_or_hybrid": f"Remote, or hybrid in {home}",
              "any": f"Remote, hybrid or on-site in {home}"}[mode]
-    t["markets"] = f"{where}" + (f"; remote open to {', '.join(regions)}" if regions else "")
+    t["markets"] = f"{where}" + (f"; remote open to {', '.join(regions_)}" if regions_ else "")
     g = v.get("home_geo") or {}
     try:
         r["home_geo"] = {"lat": round(float(g["lat"]), 4), "lon": round(float(g["lon"]), 4),
@@ -147,15 +166,23 @@ def apply(v: dict, path: Path | None = None) -> dict:
         pass  # no map pick: keep whatever was there
     if home:
         r["home_cities"] = [home.lower()] + [x.lower() for x in towns if x.lower() != home.lower()]
-        p["location"] = str(v.get("location") or "").strip() or (f"{home}, {regions[0]}" if regions else home)
+        p["location"] = str(v.get("location") or "").strip() or (f"{home}, {regions_[0]}" if regions_ else home)
     p["work_mode"] = t["markets"]
     p["languages"] = _list(v.get("languages")) or ["English"]
     p["min_salary_eur"] = int(v.get("min_salary") or 0)
     pr["work_mode"] = mode
     pr["onsite_min_salary_eur"] = int(v.get("onsite_min_salary") or p["min_salary_eur"] or 0)
-    country = next((x for x in regions if x.upper() not in ("EU", "EUROPE", "EMEA", "WORLDWIDE", "ANYWHERE")), "")
-    if country:
-        src.setdefault("himalayas", {"enabled": True})["country"] = country
+    cc = regions.code(str(v.get("country") or "")) or next((regions.code(x) for x in regions_ if regions.code(x)), "") \
+        or regions.code(str(p.get("location") or "").split(",")[-1])
+    if cc:
+        p["country"] = cc
+    else:
+        p.pop("country", None)
+    t["relocation_countries"] = [c for c in dict.fromkeys(regions.code(x) for x in _list(v.get("relocation_countries")))
+                                 if c and c != cc]
+    country = regions.name(cc)
+    if isinstance(src.get("himalayas"), dict):
+        src["himalayas"].pop("country", None)  # follows profile.country now
     jl = _list(v.get("jooble_locations")) or [x for x in [home, country] if x]
     src.setdefault("jooble", {"enabled": False})["locations"] = jl
     about = v.get("about") or {}

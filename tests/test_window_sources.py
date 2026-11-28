@@ -40,8 +40,8 @@ def test_adzuna_is_optional_and_toggle_writes_config(monkeypatch, tmp_path):
     C.set_source("adzuna", False)
     C.set_source("jooble", True)
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
-    assert raw["sources"]["adzuna"] == {"enabled": False, "countries": ["es"]}
-    assert raw["sources"]["jooble"]["enabled"] is True
+    assert raw["sources"]["adzuna"] == {"enabled": False, "countries": ["es"], "user_set": True}
+    assert raw["sources"]["jooble"]["enabled"] is True and raw["sources"]["jooble"]["user_set"] is True
     assert C.SOURCES["adzuna"].get("paid")
 
 

@@ -8,6 +8,7 @@ from typing import Iterator
 import requests
 
 from ..config import env
+from ..regions import remote_words_for
 from .base import UA, Job, html_to_text, is_recent, location_ok, throttled, title_ok
 
 URL = "https://www.themuse.com/api/public/jobs"
@@ -49,7 +50,7 @@ def fetch(cfg: dict) -> Iterator[Job]:
             if job["external_id"] in seen:
                 continue
             seen.add(job["external_id"])
-            if title_ok(job["title"], cfg) and (location_ok(job["location"]) or job["remote"]) \
+            if title_ok(job["title"], cfg) and (location_ok(job["location"], remote_words_for(cfg)) or job["remote"]) \
                     and is_recent(job["posted_at"], days):
                 yield job
         if page + 1 >= d.get("page_count", 0):

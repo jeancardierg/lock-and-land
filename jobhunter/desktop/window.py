@@ -61,6 +61,35 @@ class WindowManager:
             self.proc = subprocess.Popen(self._argv(path), creationflags=flags, close_fds=True)
             return "started"
 
+    def reload(self) -> None:
+        """Show the open window's page again (after the language changed in the tray)."""
+        with self.lock:
+            if self.alive():
+                self.cmd.write_text(json.dumps({"reload": True, "t": time.time()}), encoding="utf-8")
+
+    def theme(self) -> str | None:
+        """The saved light/dark choice ("light", "dark") or None when the app follows the system."""
+        t = read_prefs(self.data).get(THEME_KEY)
+        return t if t in ("light", "dark") else None
+
+    def dark(self) -> bool:
+        """What the window shows now: the saved choice, or the system's when nothing is saved."""
+        t = self.theme()
+        return t == "dark" if t else system_dark()
+
+    def toggle_theme(self) -> str:
+        t = "light" if self.dark() else "dark"
+        self.set_theme(t)
+        return t
+
+    def set_theme(self, theme: str | None) -> None:
+        """Save the choice (the tray's Dark mode item) and switch an open window straight away."""
+        theme = theme if theme in ("light", "dark") else None
+        write_pref(self.data, THEME_KEY, theme)
+        with self.lock:
+            if self.alive():
+                self.cmd.write_text(json.dumps({"theme": theme, "t": time.time()}), encoding="utf-8")
+
     def close(self) -> None:
         if self.alive():
             self.proc.terminate()
@@ -108,8 +137,62 @@ const store={getItem:k=>k in PREFS?PREFS[k]:null,setItem:(k,v)=>{PREFS[k]=String
 try{Object.defineProperty(window,'localStorage',{configurable:true,get:()=>store})}catch(e){}
 })();</script>"""
 
-LOADING = ("<!doctype html><meta charset=utf-8><body style='margin:0;display:grid;place-items:center;height:100vh;"
-           "font:15px system-ui;background:#f7f7f5;color:#6b6b66'>Opening Lock &amp; Land…</body>")
+# Before the first page arrives. Same colours as the pages (static/theme/theme.css) and the saved light/dark choice.
+_LIGHT, _DARK = ("#f7f7f5", "#66655f"), ("#161614", "#a8a79f")
+
+
+def loading_page(theme: str | None = None) -> str:
+    if theme in ("light", "dark"):
+        bg, fg = _DARK if theme == "dark" else _LIGHT
+        css = f"body{{background:{bg};color:{fg}}}"
+    else:
+        css = (f"body{{background:{_LIGHT[0]};color:{_LIGHT[1]}}}"
+               f"@media (prefers-color-scheme:dark){{body{{background:{_DARK[0]};color:{_DARK[1]}}}}}")
+    return ("<!doctype html><meta charset=utf-8><style>" + css + "</style><body style='margin:0;display:grid;"
+            "place-items:center;height:100vh;font:15px system-ui'>Opening Lock &amp; Land…</body>")
+
+
+LOADING = loading_page()
+
+THEME_KEY = "jh_theme"  # the pages' localStorage key (static/theme/theme.js), kept in window/prefs.json
+
+
+def system_dark() -> bool:
+    """Is Windows or macOS set to dark apps? (what the pages follow until you choose light or dark)"""
+    try:
+        if sys.platform == "win32":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+                return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+        if sys.platform == "darwin":
+            r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True,
+                               timeout=3, check=False)
+            return "dark" in (r.stdout or "").lower()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
+def read_prefs(data_dir: Path) -> dict:
+    try:
+        return json.loads((Path(data_dir) / "window" / "prefs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_pref(data_dir: Path, key: str, value: str | None) -> None:
+    f = Path(data_dir) / "window" / "prefs.json"
+    p = read_prefs(data_dir)
+    if value is None:
+        p.pop(str(key), None)
+    else:
+        p[str(key)] = str(value)[:20000]
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(p), encoding="utf-8")
+    except OSError:
+        pass
 
 
 # Content Security Policy for every page in the window. The pages are the app's own (inline script and style, the
@@ -136,7 +219,9 @@ def inject(html: str, path: str, prefs: dict | None = None) -> str:
 
 def _error_page(msg: str, path: str) -> str:
     from html import escape
-    return (f"<!doctype html><meta charset=utf-8><title>Lock &amp; Land</title><body style='font:15px system-ui;padding:40px;background:#f7f7f5'>"
+    return (f"<!doctype html><meta charset=utf-8><title>Lock &amp; Land</title><style>body{{background:#f7f7f5;color:#1d1d1b}}"
+            f"@media (prefers-color-scheme:dark){{body{{background:#161614;color:#ecebe6}}}}</style>"
+            f"<body style='font:15px system-ui;padding:40px'>"
             f"<h2>Lock &amp; Land isn't answering</h2><p>{escape(msg)}</p>"
             f"<p><button onclick=\"jhGo({escape(json.dumps(path))})\">Try again</button></p></body>")
 
@@ -223,24 +308,12 @@ class Bridge:
         return False
 
     def pref(self, key, value):
-        p = self._prefs()
-        if value is None:
-            p.pop(str(key), None)
-        else:
-            p[str(key)] = str(value)[:20000]
-        try:
-            self._prefs_file.parent.mkdir(parents=True, exist_ok=True)
-            self._prefs_file.write_text(json.dumps(p), encoding="utf-8")
-        except OSError:
-            pass
+        write_pref(self._data, str(key), None if value is None else str(value))
         return True
 
     # --- window side ---
     def _prefs(self) -> dict:
-        try:
-            return json.loads(self._prefs_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        return read_prefs(self._data)
 
     def _page(self, path: str) -> str:
         from jobhunter.desktop import ipc
@@ -270,8 +343,21 @@ def _watch(win, bridge: Bridge, cmd: Path) -> None:
         try:
             raw = cmd.read_text(encoding="utf-8")
             cmd.unlink(missing_ok=True)
-            path = json.loads(raw).get("path") or "/"
-        except (OSError, ValueError):
+            req = json.loads(raw)
+            path = req.get("path") or "/"
+        except (OSError, ValueError, AttributeError):
+            continue
+        if req.get("reload") and "path" not in req:  # the tray changed the language: show the same page again
+            try:
+                win.evaluate_js("window.jhReload&&window.jhReload()")
+            except Exception as e:
+                log.debug("window reload: %s", e)
+            continue
+        if "theme" in req and "path" not in req:  # the tray's Dark mode item: switch in place, don't navigate
+            try:
+                win.evaluate_js(f"window.jhSetTheme&&window.jhSetTheme({json.dumps(req.get('theme'))})")
+            except Exception as e:
+                log.debug("window theme: %s", e)
             continue
         try:
             bridge._navigate(path)
@@ -333,7 +419,7 @@ def run(path: str, cmd: str) -> int:
     try:
         import webview
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # job ads, Google, Workday: your browser
-        win = webview.create_window(TITLE, html=LOADING, js_api=bridge, width=1280, height=860, min_size=(420, 500),
+        win = webview.create_window(TITLE, html=loading_page(bridge._prefs().get(THEME_KEY)), js_api=bridge, width=1280, height=860, min_size=(420, 500),
                                     text_select=True, zoomable=True, background_color="#f7f7f5")
         bridge._win = win
         threading.Thread(target=_watch, args=(win, bridge, Path(cmd)), daemon=True).start()

@@ -12,6 +12,7 @@ _home = Path(tempfile.mkdtemp(prefix="jobhunter-test-home-"))
 for d in ("cv", "facts"):
     shutil.copytree(_fixtures / d, _home / d)
 os.environ["JOBHUNTER_HOME"] = str(_home)
+os.environ.setdefault("JOBHUNTER_LANG", "en")  # tests check English text whatever the computer's language
 
 import keyring  # noqa: E402
 from keyring.backend import KeyringBackend  # noqa: E402

@@ -31,9 +31,11 @@ SOURCES = {
                        "it on; everything else here is free."},
     "remotive": {"name": "Remotive", "auth": "public", "note": "Free job site, nothing to sign in to."},
     "arbeitnow": {"name": "Arbeitnow", "auth": "public", "note": "Free job site, nothing to sign in to."},
-    "jobtech": {"name": "JobTech (Sweden)", "auth": "public", "note": "Free job site, nothing to sign in to."},
-    "jooble": {"name": "Jooble (Spain)", "auth": "api_key", "secret": "JOOBLE_API_KEY",
-               "note": "Free key per country (100 calls/day): request the Spain key at es.jooble.org/api/about."},
+    "jobtech": {"name": "JobTech (Sweden)", "auth": "public",
+                "note": "Sweden's public employment service. Free, nothing to sign in to."},
+    "jooble": {"name": "Jooble", "auth": "api_key", "secret": "JOOBLE_API_KEY",
+               "note": "Many job sites of your country in one search. Free key per country site (about 100 "
+                       "calls/day): request the key for the country you live in."},
     "himalayas": {"name": "Himalayas", "auth": "public", "note": "Free remote-jobs site, no key. Checked once a day."},
     "jobicy": {"name": "Jobicy", "auth": "public", "note": "Free remote-jobs site, no key. Checked once a day."},
     "weworkremotely": {"name": "We Work Remotely", "auth": "public", "note": "Free remote-jobs site, no key."},
@@ -43,16 +45,36 @@ SOURCES = {
     "themuse": {"name": "The Muse", "auth": "public", "secret": "MUSE_API_KEY", "optional_key": True,
                 "note": "Every kind of job, mostly US and some Europe. No key needed; a free key from "
                         "themuse.com/developers raises the rate limit. (Its API was down in Nov 2026.)"},
-    "careerjet": {"name": "Careerjet (Spain)", "auth": "api_key", "secret": "CAREERJET_API_KEY",
-                  "note": "Every sector, all Spanish boards. Free publisher key: sign up at careerjet.es/partners "
-                          "(Publisher), then paste the API key here."},
+    "careerjet": {"name": "Careerjet", "auth": "api_key", "secret": "CAREERJET_API_KEY",
+                  "note": "Every sector, about 70 countries: searches the country you live in and the ones you'd "
+                          "move to. Free publisher key: sign up at careerjet.com/partners (Publisher)."},
     "findwork": {"name": "Findwork", "auth": "api_key", "secret": "FINDWORK_API_KEY",
                  "note": "Mostly tech jobs from several boards. Free key: create an account at findwork.dev, the key is "
                          "on your account page."},
+    "getonbrd": {"name": "Get on Board (Latin America)", "auth": "public",
+                 "note": "Tech and digital jobs in Latin America, many remote. Free, no key; each job links to "
+                         "Get on Board, where you apply."},
+    "usajobs": {"name": "USAJOBS (US federal jobs)", "auth": "api_key", "secret": "USAJOBS_API_KEY",
+                "note": "US government jobs. Free key: request it at developer.usajobs.gov with your email, then "
+                        "save the key and that email here."},
+    "nav": {"name": "NAV (Norway)", "auth": "public", "secret": "NAV_API_TOKEN", "optional_key": True,
+            "note": "Norway's public job feed (arbeidsplassen.no). Free and needs no account: it uses NAV's "
+                    "public token. If you have your own NAV token, you can save it here instead."},
+    "ba_jobsuche": {"name": "Bundesagentur Jobsuche (Germany)", "auth": "public",
+                    "note": "Germany's public job board. Off unless you turn it on: it has no official API, only "
+                            "the shared ID its own app uses, so it may stop working without notice."},
+    "tyomarkkinatori": {"name": "Työmarkkinatori (Finland)", "auth": "api_key", "secret": "TMT_API_KEY",
+                        "note": "Finland's public job market. Free, but you ask KEHA-keskus for access first: accept "
+                                "the terms and send the activation notice at tyomarkkinatori.fi (Työpaikkailmoitusten "
+                                "rajapinnat). Save what they send you here. Off unless you turn it on."},
     "workingnomads": {"name": "Working Nomads", "auth": "public", "note": "Free remote-jobs site, no key."},
     "watchlist": {"name": "Company watchlist", "auth": "public",
                   "note": "Greenhouse / Lever / Ashby / Workable / SmartRecruiters boards of the companies listed in "
                           "config.yaml (sources.watchlist)."},
+    "job_alerts": {"name": "Job-alert emails (Indeed, StepStone, InfoJobs...)", "auth": "via_gmail",
+                   "note": "Reads the job-alert emails these sites send you. The sites are never visited or "
+                           "logged in to: create an alert on each site once (links below), then their emails "
+                           "land in Gmail and the jobs show up here."},
     "linkedin_alerts": {"name": "LinkedIn job alerts", "auth": "via_gmail",
                         "note": "Read from LinkedIn alert emails in Gmail. LinkedIn itself is never logged in to "
                                 "or automated (no API for individuals, and automation risks a ban)."},
@@ -397,6 +419,7 @@ KEY_HELP = {
               "dashes. Copy it again from that email.",
     "careerjet": "Use the API key from your Careerjet publisher account page (not your password).",
     "findwork": "Use the API key from your findwork.dev account page (not your password).",
+    "usajobs": "Use the key USAJOBS emailed you, and exactly the email address you requested it with.",
 }
 
 
@@ -404,7 +427,8 @@ def source_test(key: str, cfg: dict | None = None) -> dict:
     """One small request to check a saved key. {'ok': bool, 'detail': plain words}."""
     from .sources.base import UA
     cfg = cfg or load_config()
-    k = {"jooble": "JOOBLE_API_KEY", "careerjet": "CAREERJET_API_KEY", "findwork": "FINDWORK_API_KEY"}.get(key)
+    k = {"jooble": "JOOBLE_API_KEY", "careerjet": "CAREERJET_API_KEY", "findwork": "FINDWORK_API_KEY",
+         "usajobs": "USAJOBS_API_KEY"}.get(key)
     if not k:
         return {"ok": True, "detail": "nothing to test"}
     val = env(k).strip()
@@ -412,14 +436,25 @@ def source_test(key: str, cfg: dict | None = None) -> dict:
         return {"ok": False, "detail": "No key saved yet."}
     try:
         if key == "jooble":
-            ep = ((cfg.get("sources") or {}).get("jooble") or {}).get("endpoint", "https://es.jooble.org/api/")
+            from .sources import jooble
+            todo = jooble.plan(cfg)
+            ep = todo[0][1] if todo else ((cfg.get("sources") or {}).get("jooble") or {}).get(
+                "endpoint", "https://es.jooble.org/api/")
+            val = todo[0][2] if todo else val
             r = requests.post(ep.rstrip("/") + "/" + val, json={"keywords": "engineer", "page": 1, "ResultOnPage": 1},
                               headers={"User-Agent": UA, "Content-Type": "application/json"}, timeout=20)
         elif key == "careerjet":
-            from .sources.careerjet import URL, _ip
-            r = requests.get(URL, params={"locale_code": "es_ES", "keywords": "engineer", "page_size": 1,
+            from .sources.careerjet import URL, _ip, plan
+            todo = plan(cfg)
+            r = requests.get(URL, params={"locale_code": todo[0][0] if todo else "es_ES", "keywords": "engineer", "page_size": 1,
                                           "user_ip": _ip(), "user_agent": UA},
                              auth=(val, ""), headers={"User-Agent": UA}, timeout=20)
+        elif key == "usajobs":
+            from .sources import usajobs
+            if not env("USAJOBS_EMAIL"):
+                return {"ok": False, "detail": "Also save the email you registered the key with."}
+            r = requests.get(usajobs.URL, params={"Keyword": "nurse", "ResultsPerPage": 1}, headers=usajobs.headers(),
+                             timeout=20)
         else:
             from .sources.findwork import URL
             r = requests.get(URL, params={"search": "engineer"},
@@ -729,8 +764,11 @@ def set_home(path: str | Path) -> Path:
     return p
 
 
-def set_source(key: str, enabled: bool) -> dict:
-    """Turn a job source on or off in config.yaml (a dated backup is kept, like the criteria page)."""
+def set_source(key: str, enabled: bool, user: bool = True) -> dict:
+    """Turn a job source on or off in config.yaml (a dated backup is kept, like the criteria page).
+
+    user=True (a button on the Configuration page) saves it as your choice (user_set), which then wins over the
+    automatic selection. user=False (saving a key) only records the state and leaves the choice to the selection."""
     import yaml
     from . import criteria
     if key not in SOURCES:
@@ -740,12 +778,67 @@ def set_source(key: str, enabled: bool) -> dict:
         ensure_home()
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     shutil.copy2(path, path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}"))
+    from .sources import select
+    select.migrate(raw)
     src = raw.setdefault("sources", {})
     if not isinstance(src.get(key), dict):
         src[key] = {}
     src[key]["enabled"] = bool(enabled)
+    if user:
+        src[key]["user_set"] = True
     path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
     return {"ok": True, "key": key, "enabled": bool(enabled)}
+
+
+def reset_sources() -> dict:
+    """Forget your own source on/off choices: every source follows the automatic selection again."""
+    import yaml
+    from . import criteria
+    from .sources import select
+    path = criteria.config_path()
+    if not path.exists():
+        ensure_home()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    shutil.copy2(path, path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}"))
+    n = 0
+    for key, v in (raw.get("sources") or {}).items():
+        if isinstance(v, dict) and v.pop("user_set", None):
+            n += 1
+    raw["source_selection"] = {"version": select.VERSION}
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
+    return {"ok": True, "cleared": n}
+
+
+# extra settings per source: (keychain name, label, shown as plain text?, placeholder)
+EXTRA_SECRETS = {
+    "usajobs": [("USAJOBS_EMAIL", "Email you registered the USAJOBS key with", True, "you@example.com")],
+}
+
+
+def extra_secrets(key: str, cfg: dict) -> list[dict]:
+    """More settings a source can use beyond its main key, shown as extra fields on its row."""
+    from . import regions
+    if key == "jooble":
+        return [{"secret": f"JOOBLE_API_KEY_{c}", "label": f"Key for {regions.name(c)} (a country you'd move to)",
+                 "saved": bool(env(f"JOOBLE_API_KEY_{c}")),
+                 "signup": regions.JOOBLE_SITE[c].replace("/api/", "/api/about")}
+                for c in regions.relocation(cfg) if c in regions.JOOBLE_SITE]
+    out = []
+    for name, label, plain, ph in EXTRA_SECRETS.get(key, []):
+        out.append({"secret": name, "label": label, "saved": bool(env(name)), "plain": plain, "placeholder": ph})
+    return out
+
+
+def selection_state(cfg: dict) -> dict:
+    """Where you live and what that means for sources, for the Configuration page."""
+    from . import regions
+    home = regions.residence(cfg)
+    site = regions.JOOBLE_SITE.get(home, "")
+    return {"country": home, "country_name": regions.name(home),
+            "relocation": [regions.name(c) for c in regions.relocation(cfg)],
+            "work_mode": (cfg.get("preferences") or {}).get("work_mode") or "remote_or_hybrid",
+            "jooble_signup": site.replace("/api/", "/api/about") if site else "",
+            "jooble_covered": bool(site)}
 
 
 def ensure_home() -> None:
@@ -760,11 +853,20 @@ def ensure_home() -> None:
 
 def status(refresh: bool = False) -> dict:
     cfg = load_config()
-    from .sources import with_defaults
-    src_cfg = with_defaults(cfg).get("sources") or {}
+    from .sources import select
+    eff = select.effective(cfg)
     sources = []
     for key, meta in SOURCES.items():
-        s = {"key": key, **meta, "enabled": bool((src_cfg.get(key) or {}).get("enabled"))}
+        e = eff.get(key) or {}
+        s = {"key": key, **meta, "enabled": bool(e.get("enabled")), "suggested": e.get("suggested"),
+             "why": e.get("why", ""), "user_set": bool(e.get("user_set")), "relevant": e.get("relevant", True),
+             "managed": e.get("managed", False)}
+        src_cfg = cfg.get("sources") or {}
+        s["extra_secrets"] = extra_secrets(key, cfg)
+        if key == "job_alerts":
+            from .sources import job_alerts
+            s["alert_portals"] = [{"name": job_alerts.PORTALS[k]["name"], "url": job_alerts.PORTALS[k]["alerts"]}
+                                  for k in job_alerts.portals_for(cfg)]
         if meta["auth"] == "api_key" and key != "adzuna":
             s["state"] = "ok" if env(meta["secret"]) else "missing"
         elif meta["auth"] == "api_key":
@@ -807,6 +909,7 @@ def status(refresh: bool = False) -> dict:
         setup_needed.insert(0, "criteria")
     return {
         "home": str(HOME), "keychain": secrets.backend_name(), "gmail": gm, "sources": sources,
+        "selection": selection_state(cfg),
         "telegram": telegram_state(tg), "notify": notify_prefs(cfg),
         "database": db, "disk": disk_encryption(refresh=refresh), "ollama": ollama_state(cfg),
         "legacy": legacy_candidates() if not (DATA / "jobhunter.db").exists() else [],

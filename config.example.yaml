@@ -10,6 +10,7 @@ profile:
   phone: ""
   linkedin_url: ""
   location: "Barcelona, Spain"
+  country: "ES"                     # where you live (ISO code): picks the job sites to search (sources/select.py)
   work_mode: "Barcelona hybrid or fully remote within the EU; not relocating"
   headline: ""
   current_title: ""
@@ -30,6 +31,7 @@ targets:
   primary: "IT Systems Administrator / Endpoint & Identity Engineer"
   secondary: "IT Lead / IT Manager at 100–300-person companies"
   markets: "Barcelona (hybrid) or fully remote EU. Onsite outside Barcelona is a poor fit."
+  relocation_countries: []          # countries you'd move to (ISO codes or names): their job sites are searched too
   # Scoring keywords: each distinct hit in the ad adds 2 points to the Ollama score (max +10)
   keywords: ["Intune", "Autopilot", "Entra ID", "Azure AD", "LAPS", "Kandji", "Iru", "Jamf", "Apple Business Manager",
              "ABM", "Okta", "SSO", "MFA", "SCIM", "Google Workspace", "EDR", "Bitdefender", "Defender for Endpoint",
@@ -67,8 +69,11 @@ search:
                   "architect", "client delivery", "account manager", "consultant"]
   max_age_days: 14
 
+# Which sources are on is worked out from profile.country, targets.relocation_countries, your work mode and your
+# languages (sources/select.py). The enabled values below are only the starting point; turning a source on or off
+# on the Configuration page saves user_set: true, and that choice wins.
 sources:
-  jobtech:        # Arbetsförmedlingen, Sweden (no key). Off: Sweden is outside the agreed markets.
+  jobtech:        # Arbetsförmedlingen, Sweden (no key). On when you live in Sweden or would move there.
     enabled: false
     limit_per_query: 50
   adzuna:         # optional and paid after a 25-call trial; keys go in the Connections page (keychain)
@@ -86,23 +91,22 @@ sources:
   remotive:       # remote jobs (no key). No categories = search by your roles (any kind of job)
     enabled: true
     categories: []   # or category slugs, e.g. ["devops", "information-technology"]
-    allowed_locations: ["worldwide", "europe", "emea", "eu", "spain", "anywhere"]
+    allowed_locations: []   # empty = remote jobs open to where you live (and your "remote jobs open to")
   arbeitnow:      # Germany + remote EU (no key)
     enabled: true
     pages: 3
     remote_only: true
-  himalayas:      # remote jobs, no key; once a day
+  himalayas:      # remote jobs open to your country, no key; once a day
     enabled: true
-    country: "Spain"         # jobs open to Spain (worldwide ones included)
   jobicy:         # remote jobs, no key; once a day
     enabled: true
   weworkremotely: # all remote jobs RSS (every category), no key
     enabled: true
   workingnomads:  # remote jobs feed, no key
     enabled: true
-  jooble:         # Spain + Barcelona; free key from es.jooble.org/api/about (Connections page), 100 calls/day
+  jooble:         # your country's Jooble site; free key from <country>.jooble.org/api/about (Configuration page)
     enabled: false
-    locations: ["Barcelona", "España"]
+    locations: []   # empty = your home city and country
     max_calls_per_day: 60
   remoteok:       # remoteok.com public feed, no key
     enabled: true
@@ -111,15 +115,28 @@ sources:
   themuse:        # every kind of job, mostly US/Europe; no key needed (optional MUSE_API_KEY raises the limit)
     enabled: true
     pages: 5
-  careerjet:      # every sector in Spain; free publisher key (Connections page, CAREERJET_API_KEY)
+  careerjet:      # every sector, ~70 countries (your country's locale); free publisher key (CAREERJET_API_KEY)
     enabled: false
-    locale_code: es_ES
   findwork:       # tech jobs; free key from findwork.dev (Connections page, FINDWORK_API_KEY)
+    enabled: false
+  getonbrd:       # Latin America tech jobs (Get on Board public API), no key. On if you live in or move to LATAM
+    enabled: false
+  usajobs:        # US federal jobs; free key + your registered email (Configuration page). On if you're in the US
+    enabled: false
+  nav:            # Norway (NAV job feed). Free: NAV's public token, or your own as NAV_API_TOKEN
+    enabled: false
+  ba_jobsuche:    # Germany (Bundesagentur): no official API, so only on if you turn it on
     enabled: false
   watchlist:      # public boards of companies you pick; find slugs with: jobhunter watchlist-find "Name"
     enabled: false
     companies: []
     # - {name: "Example Co", ats: "greenhouse", board: "exampleco"}
+  tyomarkkinatori:  # Finland (KEHA-keskus API): free after you apply for access; key TMT_API_KEY. Opt-in
+    enabled: false
+    municipalities: []   # optional KUNTA codes (max 10); empty = all of Finland
+  job_alerts:     # job-alert emails from Indeed, StepStone, InfoJobs, Seek, Computrabajo, JobStreet, Naukri, Job Bank
+    enabled: false  # on by itself once Gmail is connected; portals: [] = the ones for your countries
+    lookback_days: 7
   linkedin_alerts:  # parses LinkedIn job-alert emails in Gmail (no LinkedIn access at all)
     enabled: true
     lookback_days: 7
