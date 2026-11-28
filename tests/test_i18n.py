@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / "jobhunter" / "review"
-PAGES = ("index.html", "connections.html", "setup.html")
+PAGES = ("index.html", "connections.html", "setup.html", "stopping.html")
 THEME_JS = tuple(sorted((REVIEW / "static" / "theme").glob("*.js")))  # pasted into every page, so marked too
 ES = json.loads((ROOT / "jobhunter" / "i18n" / "es.json").read_text(encoding="utf-8"))
 MARK = re.compile("⟦(.*?)⟧", re.S)
@@ -139,3 +139,12 @@ def test_spanish_readme_matches_english_sections():
     heads = lambda s: [len(h) for h in re.findall(r"^(#+) ", s, re.M)]  # noqa: E731
     assert heads(en) == heads(es)
     assert "README.es.md" in en and "README.md" in es
+
+
+def test_language_switch_note_is_in_the_language_you_switch_to():
+    """Hovering ES reads in Spanish and EN in English, whatever the page language, so the note is not page-translated."""
+    js = (REVIEW / "static" / "theme" / "lang.js").read_text(encoding="utf-8")
+    assert "⟦" not in js
+    assert "Cambiar a español" in js and "la traducción completa puede tardar unos minutos" in js
+    assert "Switch to English" in js and "the full translation can take a few minutes" in js
+    assert "hint(b,0,other())" in js and "hint(b,8000,L)" in js

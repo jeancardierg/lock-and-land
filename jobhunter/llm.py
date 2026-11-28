@@ -175,7 +175,8 @@ class Paused(RuntimeError):
 
 def _paused() -> bool:
     from .config import DATA
-    return (DATA / "paused").exists()
+    from .shutdown import stopping
+    return stopping() or (DATA / "paused").exists()
 
 
 def _read_stream(r) -> dict:

@@ -9,6 +9,7 @@ one process. There is no web server and no network port.
 | App window | pywebview (WebView2 on Windows, WebKit on macOS). Its pages call the app's routes in-process through a private named pipe (Windows) or Unix socket (macOS), protected by a random key in the data folder. Nothing listens on TCP. |
 | Schedule | Built in: fetch every 3 h, letters every 2 min, recruiter mail every 30 min, sign-in check every 6 h. An overdue fetch runs a minute after start. Tray > Pause stops it. |
 | Start at login | HKCU Run key (Windows), LaunchAgent `app.jobhunter.tray` (macOS). Tray > Start at login. |
+| Closing and quitting | The window's X asks: **Minimise to tray** (keeps working in the background) or **Quit**, with Remember my choice (change it in Tray > When I close the window). Quit asks whether to close Ollama too (only if it is running), stops background work at once, and shows a 10 s **Stopping** countdown with **Quit now** if something is still running; then it force-closes. An email being sent always finishes first. Half-done jobs go back to their queue. |
 | Sign-ins and settings | The Configuration page. An amber tray icon means something needs you. |
 | CLI | `jobhunter.exe doctor`, `jobhunter.exe gmail-auth --force`, `jobhunter.exe import <folder>` ... (same commands as `python -m jobhunter`) |
 

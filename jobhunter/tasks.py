@@ -77,8 +77,9 @@ PAUSE = DATA / "paused"
 
 
 def paused() -> bool:
-    """The tray's "Pause background work" writes data/paused. Paused = no fetching or letters."""
-    return PAUSE.exists()
+    """The tray's "Pause background work" writes data/paused. Paused = no fetching or letters. Quitting counts too."""
+    from .shutdown import stopping
+    return stopping() or PAUSE.exists()
 
 
 def _ctx():
@@ -316,3 +317,22 @@ def auth_check():
 
 
 QUEUES = {"main": main, "gpu": gpu}
+
+
+def _track_running(q: Huey) -> None:
+    """Quitting waits only for tasks that are really running (an idle worker may be asleep for a few seconds)."""
+    from huey import signals as S
+    from . import shutdown
+
+    @q.signal(S.SIGNAL_EXECUTING)
+    def _started(signal, task, *args, **kwargs):
+        shutdown.task_started(f"{q.name}:{task.id}", task.name)
+
+    @q.signal(S.SIGNAL_COMPLETE, S.SIGNAL_ERROR, S.SIGNAL_INTERRUPTED, S.SIGNAL_CANCELED, S.SIGNAL_REVOKED,
+              S.SIGNAL_EXPIRED, S.SIGNAL_LOCKED)
+    def _ended(signal, task, *args, **kwargs):
+        shutdown.task_ended(f"{q.name}:{task.id}")
+
+
+for _q in QUEUES.values():
+    _track_running(_q)

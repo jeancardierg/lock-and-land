@@ -7,13 +7,14 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 ASSETS = ROOT / "build" / "assets"
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.5.4"
 
 datas = [
     (str(ROOT / "config.example.yaml"), "."),
     (str(ROOT / "jobhunter" / "review" / "index.html"), "jobhunter/review"),
     (str(ROOT / "jobhunter" / "review" / "connections.html"), "jobhunter/review"),
     (str(ROOT / "jobhunter" / "review" / "setup.html"), "jobhunter/review"),
+    (str(ROOT / "jobhunter" / "review" / "stopping.html"), "jobhunter/review"),
     (str(ROOT / "jobhunter" / "review" / "static"), "jobhunter/review/static"),  # Leaflet map library, bundled
     (str(ROOT / "jobhunter" / "i18n" / "es.json"), "jobhunter/i18n"),  # Spanish for the whole app
 ]

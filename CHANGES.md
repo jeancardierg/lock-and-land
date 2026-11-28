@@ -1,3 +1,22 @@
+# v0.5.4: the language note speaks your new language (28 Nov 2026)
+
+- The note on the EN | ES switch is now written in the language you are switching to, so it can be read before
+  switching. Includes the v0.5.3 changes below.
+
+# v0.5.3: quitting stops everything (28 Nov 2026)
+
+- **The window's X asks** whether to minimise to the tray (the app keeps fetching and writing letters) or quit,
+  with **Remember my choice**. Change it later in the tray menu: When I close the window.
+- **Quit stops all background work at once**: letters being written, fetching, batches. If something is still
+  running after a moment, a **Stopping… 10 s** window counts down with a **Quit now** button, then the app
+  force-closes whatever is left, including its window. Before, Quit could wait up to 10 minutes for a reply from
+  Ollama with the tray icon still showing.
+- **Close Ollama too?** Quit asks when a local Ollama is running. No keeps Ollama running and only frees the
+  memory its models use on the graphics card.
+- An email being sent always finishes (and is recorded) before the app closes, so it is never sent twice.
+- Backups are written to a temporary file and renamed when complete, so a backup cut off by a force-close or a
+  power cut never shows up as a backup you could restore.
+
 # v0.5.2: Spanish, light/dark mode and colour themes (28 Nov 2026)
 
 - **Spanish for the whole app.** An EN | ES switch on every page; the tray, notifications and errors follow it.

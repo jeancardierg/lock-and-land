@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lock &amp; Land: ⟦stopping⟧</title>
+<!--jh:theme-->
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}header h1{font-size:17px;margin:0 auto 0 0}
+.box{margin:12vh auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px 32px;max-width:440px;width:calc(100% - 32px);text-align:center}
+h1{font-size:20px;margin:0 0 6px}.muted{color:var(--muted);font-size:14px;margin:0 0 18px}
+#secs{font-size:44px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums;margin:6px 0 2px}
+.btn{font:inherit;padding:9px 20px;border-radius:9px;border:1px solid var(--acc);background:var(--acc);color:var(--on-acc);cursor:pointer}
+.btn[disabled]{opacity:.6;cursor:default}
+#send{display:none;color:var(--warn);font-size:14px;margin:0 0 14px}
+</style>
+</head>
+<body>
+<header><h1>Lock &amp; Land</h1><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<div class="box">
+  <h1>⟦Stopping Lock &amp; Land…⟧</h1>
+  <p class="muted" id="what">⟦Background work is stopping. Anything not finished is picked up again next time.⟧</p>
+  <div id="secs">10</div>
+  <p class="muted">⟦seconds until it closes anyway⟧</p>
+  <p id="send">⟦An email is being sent. It finishes first, so it isn't sent twice.⟧</p>
+  <button class="btn" id="now" type="button">⟦Quit now⟧</button>
+</div>
+<script>
+const secs=document.getElementById('secs'),send=document.getElementById('send'),now=document.getElementById('now');
+async function tick(){
+  try{
+    const r=await fetch('/api/app/stopping');const s=await r.json();
+    if(s.quitting){secs.textContent=String(s.remaining);send.style.display=s.sending?'block':'none';}
+  }catch(e){}
+  setTimeout(tick,400);
+}
+now.onclick=async()=>{now.disabled=true;try{await fetch('/api/app/quit-now',{method:'POST'});}catch(e){}};
+tick();
+</script>
+</body>
+</html>

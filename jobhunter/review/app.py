@@ -316,15 +316,17 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
             require(f"Send this application by email to {c['recipient']}?",
                     f"Job: {_one_line(job['title'])} at {_one_line(job['company'] or '?')}\n"
                     f"Attachment: {c['attachment']}")
-            db.move(job_id, "approved", actor="jean", reason="approved email application")
-            db.move(job_id, "submitting", actor="jean", reason="sending email")
-            try:
-                gmail.send(c["recipient"], c["subject"] or f"Application: {job['title']}", c["letter"],
-                           cfg["profile"]["email"], attachment=Path(c["attachment_path"]))
-            except Exception as e:
-                db.move(job_id, "approved", reason=f"send failed: {e}"[:300])
-                raise HTTPException(502, tr("Not sent: {error}", error=e))
-            db.move(job_id, "submitted", actor="jean", reason=f"emailed to {c['recipient']}")
+            from ..shutdown import sending
+            with sending():  # quitting waits for this: sent and recorded, or neither
+                db.move(job_id, "approved", actor="jean", reason="approved email application")
+                db.move(job_id, "submitting", actor="jean", reason="sending email")
+                try:
+                    gmail.send(c["recipient"], c["subject"] or f"Application: {job['title']}", c["letter"],
+                               cfg["profile"]["email"], attachment=Path(c["attachment_path"]))
+                except Exception as e:
+                    db.move(job_id, "approved", reason=f"send failed: {e}"[:300])
+                    raise HTTPException(502, tr("Not sent: {error}", error=e))
+                db.move(job_id, "submitted", actor="jean", reason=f"emailed to {c['recipient']}")
             return {"done": tr("Sent by email.")}
         db.move(job_id, "approved", actor="jean", reason="approved, apply by hand")
         text = handoff_text(c["letter"], c["answers"])

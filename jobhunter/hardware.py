@@ -250,6 +250,57 @@ def ollama_info(host: str) -> dict:
     return info
 
 
+def is_local(host: str) -> bool:
+    return re.match(r"https?://(localhost|127\.0\.0\.1|\[::1\])(:|/|$)", host or "") is not None
+
+
+def ollama_running(host: str, timeout: float = 1.5) -> bool:
+    """A local Ollama answers right now (a remote one is never ours to close)."""
+    if not is_local(host):
+        return False
+    try:
+        return requests.get(f"{host}/api/version", timeout=timeout).ok
+    except Exception:
+        return False
+
+
+def release_models(host: str, timeout: float = 5) -> int:
+    """Ask Ollama to unload every loaded model now (keep_alive 0), so the graphics card's memory is free.
+    Ollama keeps running. Returns how many models were released."""
+    n = 0
+    try:
+        for m in requests.get(f"{host}/api/ps", timeout=timeout).json().get("models", []):
+            name = m.get("name") or m.get("model")
+            if name and requests.post(f"{host}/api/generate", json={"model": name, "keep_alive": 0},
+                                      timeout=timeout).ok:
+                n += 1
+    except Exception as e:
+        log.info("could not release Ollama's models: %s", type(e).__name__)
+    return n
+
+
+def stop_ollama() -> bool:
+    """Close Ollama (its tray app, the server and the model runners). True if something was asked to stop."""
+    try:
+        if sys.platform == "win32":
+            done = False
+            for image in ("ollama app.exe", "ollama.exe"):
+                r = subprocess.run(["taskkill", "/IM", image, "/T", "/F"], capture_output=True, timeout=20,
+                                   creationflags=_NOWIN)
+                done = done or r.returncode == 0
+            return done
+        done = False
+        if sys.platform == "darwin":
+            done = subprocess.run(["osascript", "-e", 'quit app "Ollama"'], capture_output=True,
+                                  timeout=20).returncode == 0
+        if shutil.which("pkill"):  # `ollama serve` started from a terminal or Homebrew
+            done = subprocess.run(["pkill", "-x", "ollama"], capture_output=True, timeout=20).returncode == 0 or done
+        return done
+    except Exception as e:
+        log.warning("could not close Ollama: %s", e)
+        return False
+
+
 def start_ollama() -> bool:
     """Start the Ollama desktop app (it runs the server). True if something was launched."""
     try:
