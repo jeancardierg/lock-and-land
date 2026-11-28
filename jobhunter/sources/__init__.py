@@ -4,8 +4,8 @@ import logging
 from typing import Callable, Iterator
 
 from .base import Job
-from . import (adzuna, arbeitnow, careerjet, findwork, himalayas, hnhiring, jobicy, jobtech, jooble,
-               linkedin_alerts, remoteok, remotive, themuse, watchlist, weworkremotely, workingnomads)
+from . import (adzuna, arbeitnow, ba_jobsuche, careerjet, findwork, getonbrd, himalayas, hnhiring, job_alerts, jobicy, jobtech, jooble,
+               linkedin_alerts, nav, remoteok, remotive, themuse, tyomarkkinatori, usajobs, watchlist, weworkremotely, workingnomads)
 
 log = logging.getLogger(__name__)
 LAST_STATS: dict[str, str] = {}  # source -> "ok: N jobs" | "failed: reason" (filled by fetch_all)
@@ -27,18 +27,24 @@ REGISTRY: dict[str, Callable[[dict], Iterator[Job]]] = {
     "themuse": themuse.fetch,
     "careerjet": careerjet.fetch,
     "findwork": findwork.fetch,
+    "getonbrd": getonbrd.fetch,
+    "usajobs": usajobs.fetch,
+    "nav": nav.fetch,
+    "ba_jobsuche": ba_jobsuche.fetch,
+    "job_alerts": job_alerts.fetch,
+    "tyomarkkinatori": tyomarkkinatori.fetch,
 }
 
 
-# v0.4 sources that need no key: on by default even if an older config.yaml doesn't mention them
+# Kept for older code and tests; which sources are on now comes from sources/select.py (where you live, how you
+# want to work, and your own on/off choices on the Configuration page).
 DEFAULT_ON = {"himalayas", "jobicy", "weworkremotely", "workingnomads", "remoteok", "hnhiring", "themuse"}
 
 
 def with_defaults(cfg: dict) -> dict:
-    src = cfg.setdefault("sources", {})
-    for name in DEFAULT_ON:
-        src.setdefault(name, {"enabled": True})
-    return cfg
+    """Set each source's on/off in this in-memory config from the automatic selection plus your own choices."""
+    from . import select
+    return select.apply(cfg)
 
 
 def _run_source(name: str, fn, cfg: dict) -> list[Job]:

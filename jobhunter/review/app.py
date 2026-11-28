@@ -19,6 +19,10 @@ from .. import accounts, fit, gmail, grounding, master, sqldb
 from ..config import attachment_problem, cv_attachment, load_config
 from ..db import DB
 from ..routing import route
+from ..i18n import lang as tr_lang
+from ..i18n import t as tr
+from ..i18n import ai_text
+from ..i18n.display import tx, tx_checks, tx_list
 from ..states import TRACK_STAGES, IllegalTransition
 
 log = logging.getLogger(__name__)
@@ -118,6 +122,14 @@ def card(db: DB, job, cfg: dict) -> dict:
             sentences.append({**s, "facts": [facts[f].text for f in s.get("fact_ids", []) if f in facts]})
     validation = _j(app_row["validation_json"]) if app_row else {}
     retrieval = _j(app_row["retrieval_json"]) if app_row else {}
+    # AI-written notes in the app's language (translated by the local AI in the background, cached per language)
+    gaps = (retrieval or {}).get("gaps", [])
+    v = validation if isinstance(validation, dict) else {}
+    ai_notes = [*detail.get("reasons", []), *detail.get("red_flags", []), *gaps,
+                *ai_text.doubts(v.get("hard")), *ai_text.doubts(v.get("soft"))]
+    shown, translating = ai_text.localize(db, ai_notes)
+    if v:
+        validation = {**v, "hard": ai_text.swap_doubts(v.get("hard"), shown), "soft": ai_text.swap_doubts(v.get("soft"), shown)}
     variant = notes.get("cv_variant", "main")
     tcv = tailored(notes)
     use_tailored = bool(tcv) and notes.get("cv_choice", "tailored" if _attach_tailored(cfg) else "standard") == "tailored"
@@ -129,8 +141,9 @@ def card(db: DB, job, cfg: dict) -> dict:
         "source": job["source"], "ats": job["ats"], "route": r, "url": safe_url(job["apply_url"] or job["url"]),
         "letter": (app_row["letter_text"] if app_row else None) or job["cover_letter"] or "",
         "subject": (app_row["subject"] if app_row else None) or notes.get("email_subject") or "",
-        "sentences": sentences, "validation": validation, "gaps": (retrieval or {}).get("gaps", []),
-        "reasons": detail.get("reasons", []), "red_flags": detail.get("red_flags", []),
+        "sentences": sentences, "validation": tx_checks(validation), "gaps": [shown.get(g, g) for g in gaps],
+        "reasons": [shown.get(x, x) for x in detail.get("reasons", [])],
+        "red_flags": [shown.get(x, x) for x in detail.get("red_flags", [])], "translating": translating,
         "answers": _j(app_row["answers_json"]) if app_row else [], "edited": bool(app_row and app_row["edited_by_jean"]),
         "attachment": att.name, "attachment_problem": attachment_problem(att), "cv_variant": variant,
         "application_id": app_row["id"] if app_row else None,
@@ -163,14 +176,15 @@ def _cv_card(t: dict | None) -> dict | None:
         return None
     cv = t.get("cv") or {}
     return {"pdf_name": Path(t["pdf"]).name, "lang": t.get("lang"), "summary_source": t.get("summary_source"),
-            "keywords": t.get("keywords") or {}, "checks": t.get("checks") or {}, "notes": t.get("notes") or [],
+            "keywords": t.get("keywords") or {}, "checks": tx_checks(t.get("checks") or {}), "notes": tx_list(t.get("notes")),
             "headline": cv.get("headline", ""), "summary": cv.get("summary", []), "skills": cv.get("skills", []),
             "roles": cv.get("roles", [])}
 
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
-    return (HERE / "index.html").read_text(encoding="utf-8")
+    from .pages import render
+    return render("index.html")
 
 
 @app.get("/api/health")
@@ -189,6 +203,7 @@ def queue() -> dict:
     prof = master.get() if master.exists() else None
     return {"review": review, "waiting": waiting, "counts": counts, "submitted_today": db.submitted_today(),
             "daily_cap": cfg.get("limits", {}).get("submissions_per_day", 15), "reasons": REJECT_REASONS,
+            "reason_labels": [tr(r) for r in REJECT_REASONS],
             "profile_approved": bool(prof and prof.approved),
             "profile_missing": prof is None, "workers_alive": workers_alive()}
 
@@ -200,7 +215,7 @@ STAGE = {"queued": "new", "extracted": "new", "scored": "scored", "generated": "
          "filtered": "filtered out", "relocation": "relocation", "rejected": "skipped", "failed": "error"}
 
 
-def list_row(j, cfg: dict) -> dict:
+def list_row(j, cfg: dict, shown: dict | None = None) -> dict:
     job = dict(j)
     detail = _j(job.get("score_reasons")) or {}
     facts = (_j(job.get("facts_json")) or {}).get("job_facts")
@@ -217,11 +232,13 @@ def list_row(j, cfg: dict) -> dict:
         why = (job.get("notes") or "")[:200] if not str(job.get("notes") or "").startswith("{") else ""
     return {
         "id": job["id"], "title": job["title"], "company": job["company"] or "", "location": job["location"] or "",
-        "mode": a["mode"], "salary": a["salary"], "fit": a["label"], "score": job["score"],
-        "coverage": job.get("embed_score"), "state": job["state"], "stage": STAGE.get(job["state"], job["state"]),
+        "mode": a["mode"], "salary": a["salary"], "fit": tx(a["label"]), "score": job["score"],
+        "coverage": job.get("embed_score"), "state": job["state"], "stage": tr(STAGE.get(job["state"], job["state"])),
         "source": job["source"], "url": safe_url(job.get("apply_url") or job["url"]), "posted": (job["posted_at"] or "")[:10],
-        "fetched": (job["fetched_at"] or "")[:10], "why": why, "reasons": detail.get("reasons", [])[:4],
-        "red_flags": detail.get("red_flags", [])[:4], "gaps": detail.get("gaps", [])[:6],
+        "fetched": (job["fetched_at"] or "")[:10], "why": tx(why),
+        "reasons": [(shown or {}).get(x, x) for x in detail.get("reasons", [])[:4]],
+        "red_flags": [(shown or {}).get(x, x) for x in detail.get("red_flags", [])[:4]],
+        "gaps": [(shown or {}).get(x, x) for x in detail.get("gaps", [])[:6]],
         "snippet": re.sub(r"\s+", " ", job.get("description") or "")[:600],
     }
 
@@ -232,7 +249,7 @@ def one_card(job_id: int) -> dict:
     db = _db()
     j = db.conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     if not j:
-        raise HTTPException(404, "No such job")
+        raise HTTPException(404, tr("No such job"))
     return card(db, j, load_config())
 
 
@@ -242,9 +259,24 @@ def all_jobs() -> dict:
     cfg, db = load_config(), _db()
     rows = db.conn.execute("SELECT * FROM jobs ORDER BY COALESCE(score, -1) DESC, posted_at DESC").fetchall()
     p = fit.prefs(cfg)
-    return {"jobs": [list_row(j, cfg) for j in rows],
+    notes = []
+    for j in rows:
+        d = _j(j["score_reasons"]) or {}
+        notes += [*d.get("reasons", [])[:4], *d.get("red_flags", [])[:4], *d.get("gaps", [])[:6]]
+    shown = ai_text.cached(db, notes, tr_lang())  # only what is already translated; the rest when you open a job
+    return {"jobs": [list_row(j, cfg, shown) for j in rows],
             "prefs": {"onsite_min_salary_eur": p["onsite_min_salary_eur"],
                       "draft_score": (cfg.get("thresholds") or {}).get("draft_score", 70)}}
+
+
+@app.get("/api/jobs/{job_id}/notes")
+def job_notes(job_id: int) -> dict:
+    """One job's AI notes in the app's language, translated now if needed (when you open it in All jobs)."""
+    db = _db()
+    d = _j(_job(db, job_id)["score_reasons"]) or {}
+    parts = {k: d.get(k, [])[:n] for k, n in (("reasons", 4), ("red_flags", 4), ("gaps", 6))}
+    shown, _ = ai_text.localize(db, [x for v in parts.values() for x in v], wait=True)
+    return {k: [shown.get(x, x) for x in v] for k, v in parts.items()}
 
 
 @app.post("/api/jobs/{job_id}/restore")
@@ -255,13 +287,13 @@ def restore(job_id: int) -> dict:
         db.move(job_id, "scored", actor="jean", reason="you brought it back")
     except IllegalTransition as e:
         raise HTTPException(409, str(e))
-    return {"done": "Back in the list as scored. Press Write letter to draft one."}
+    return {"done": tr("Back in the list as scored. Press Write letter to draft one.")}
 
 
 def _job(db: DB, job_id: int):
     j = db.job(job_id)
     if not j:
-        raise HTTPException(404, "no such job")
+        raise HTTPException(404, tr("No such job"))
     return j
 
 
@@ -271,14 +303,15 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
     job = _job(db, job_id)
     c = card(db, job, cfg)
     if c["validation"].get("hard") and not body.get("override"):
-        return {"confirm": "This letter has unresolved problems (red). Approve anyway?", "override": True}
+        return {"confirm": tr("This letter has unresolved problems (red). Approve anyway?"), "override": True}
     r = c["route"]
     try:
         if r == "email":
             if c.get("recipient_problem") or c["attachment_problem"]:
                 raise HTTPException(400, c.get("recipient_problem") or c["attachment_problem"])
             if not body.get("confirm_email"):
-                return {"confirm": f"Send to {c['recipient']} with {c['attachment']} attached?", "confirm_email": True}
+                return {"confirm": tr("Send to {recipient} with {attachment} attached?", recipient=c["recipient"],
+                                      attachment=c["attachment"]), "confirm_email": True}
             from ..desktop.confirm import require
             require(f"Send this application by email to {c['recipient']}?",
                     f"Job: {_one_line(job['title'])} at {_one_line(job['company'] or '?')}\n"
@@ -290,16 +323,17 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
                            cfg["profile"]["email"], attachment=Path(c["attachment_path"]))
             except Exception as e:
                 db.move(job_id, "approved", reason=f"send failed: {e}"[:300])
-                raise HTTPException(502, f"Not sent: {e}")
+                raise HTTPException(502, tr("Not sent: {error}", error=e))
             db.move(job_id, "submitted", actor="jean", reason=f"emailed to {c['recipient']}")
-            return {"done": "Sent by email."}
+            return {"done": tr("Sent by email.")}
         db.move(job_id, "approved", actor="jean", reason="approved, apply by hand")
         text = handoff_text(c["letter"], c["answers"])
-        what = "Letter and screening answers copied" if text != c["letter"] else "Letter copied"
-        where = "Apply in your own browser" if c["url"] else "Apply as the ad says"
-        cv = f" Upload {c['attachment']} as your CV (Open CV on the Waiting tab)." if c["tailored_cv"] else ""
+        what = tr("Letter and screening answers copied") if text != c["letter"] else tr("Letter copied")
+        where = tr("Apply in your own browser") if c["url"] else tr("Apply as the ad says")
+        cv = tr(" Upload {attachment} as your CV (Open CV on the Waiting tab).", attachment=c["attachment"]) \
+            if c["tailored_cv"] else ""
         return {"open": c["url"] or None, "copy": text,
-                "done": f"{what}. {where}, then press 'I applied' on the Waiting tab.{cv}"}
+                "done": tr("{what}. {where}, then press I applied on the Waiting tab.", what=what, where=where) + cv}
     except IllegalTransition as e:
         raise HTTPException(409, str(e))
 
@@ -311,7 +345,7 @@ def edit(job_id: int, body: dict = Body(...)) -> dict:
     app_row = db.application(job_id)
     letter = (body.get("letter") or "").strip()
     if not letter:
-        raise HTTPException(400, "empty letter")
+        raise HTTPException(400, tr("empty letter"))
     lang = (app_row["lang"] if app_row else None) or "en"
     v = grounding.revalidate_text(cfg, master.get(), _j(app_row["letter_json"]) if app_row else None, letter, lang)
     fields = {"letter_text": letter, "validation_json": v, "validation_score": v["score"], "edited_by_jean": 1}
@@ -335,7 +369,7 @@ def answer(job_id: int, body: dict = Body(...)) -> dict:
     _job(db, job_id)
     app_row = db.application(job_id)
     if not app_row:
-        raise HTTPException(404, "no application")
+        raise HTTPException(404, tr("no application"))
     answers = _j(app_row["answers_json"]) or []
     q, a = body.get("question", ""), (body.get("answer") or "").strip()
     for x in answers:
@@ -362,7 +396,7 @@ def reject(job_id: int, body: dict = Body(default={})) -> dict:
         db.move(job_id, "rejected", actor="jean", reason=reason)
     except IllegalTransition as e:
         raise HTTPException(409, str(e))
-    return {"done": f"Rejected ({reason})."}
+    return {"done": tr("Rejected ({reason}).", reason=tr(reason))}
 
 
 @app.post("/api/jobs/{job_id}/redraft")
@@ -373,14 +407,15 @@ def redraft(job_id: int) -> dict:
         db.move(job_id, "scored", actor="jean", reason="you asked for a letter")
         job = _job(db, job_id)
     if job["state"] not in ("needs_review", "scored", "failed", "relocation", "queued", "extracted"):
-        raise HTTPException(409, f"can't write a letter for a job that is {STAGE.get(job['state'], job['state'])}")
+        raise HTTPException(409, tr("Can't write a letter for a job that is {stage}.",
+                                    stage=tr(STAGE.get(job["state"], job["state"]))))
     if not master.exists():
-        raise HTTPException(409, master.MISSING_HINT)
+        raise HTTPException(409, tr(master.MISSING_HINT))
     if workers_alive():
         try:
             from ..tasks import generate_one
             generate_one(job_id)
-            return {"done": "Redraft queued: the new letter appears here in about a minute."}
+            return {"done": tr("Redraft queued: the new letter appears here in about a minute.")}
         except Exception as e:
             log.warning("could not enqueue redraft: %s", e)
     # no workers: write it here, in the background, so the page stays responsive
@@ -393,7 +428,7 @@ def redraft(job_id: int) -> dict:
         except Exception as e:
             log.warning("redraft %s failed: %s", job_id, e)
     threading.Thread(target=run, daemon=True).start()
-    return {"done": "Redrafting now (about a minute). The card disappears while it's written and comes back."}
+    return {"done": tr("Redrafting now (about a minute). The card disappears while it's written and comes back.")}
 
 
 @app.post("/api/jobs/{job_id}/submitted")
@@ -404,7 +439,7 @@ def submitted(job_id: int) -> dict:
         db.move(job_id, "submitted", actor="jean", reason="you confirmed it was submitted")
     except IllegalTransition as e:
         raise HTTPException(409, str(e))
-    return {"done": "Marked as applied. It's in the Tracker now."}
+    return {"done": tr("Marked as applied. It's in the Tracker now.")}
 
 
 @app.get("/api/tracker")
@@ -430,11 +465,11 @@ def stage(job_id: int, body: dict = Body(...)) -> dict:
     _job(db, job_id)
     to = str(body.get("stage") or "")
     if to not in TRACK_STAGES:
-        raise HTTPException(400, f"Unknown stage. Pick one of: {', '.join(TRACK_STAGES)}.")
+        raise HTTPException(400, tr("Unknown stage. Pick one of: {stages}.", stages=", ".join(TRACK_STAGES)))
     prev = db.set_track_stage(job_id, to)
     if prev is None:
-        raise HTTPException(409, "Only jobs you applied to have a Tracker stage. Press I applied first.")
-    return {"done": "No change." if prev == to else f"Stage set to {to}."}
+        raise HTTPException(409, tr("Only jobs you applied to have a Tracker stage. Press I applied first."))
+    return {"done": tr("No change.") if prev == to else tr("Stage set to {stage}.", stage=tr(to.capitalize()).lower())}
 
 
 @app.get("/api/jobs/{job_id}/handoff")
@@ -459,13 +494,13 @@ def cv_open(job_id: int, body: dict = Body(default={})) -> dict:
     db = _db()
     t = tailored(_notes(_job(db, job_id)))
     if not t:
-        raise HTTPException(404, "This job has no tailored CV yet. Press Build CV.")
+        raise HTTPException(404, tr("This job has no tailored CV yet. Press Build CV."))
     what = body.get("what") or "pdf"
     p = Path(t["pdf"]).parent if what == "folder" else Path(t["docx"] if what == "docx" else t["pdf"])
     if not p.exists():
-        raise HTTPException(404, f"{p.name} is no longer on disk. Press Build CV again.")
+        raise HTTPException(404, tr("{name} is no longer on disk. Press Build CV again.", name=p.name))
     tailored_cv.open_file(p)
-    return {"done": f"Opened {p.name}." if what != "folder" else "Opened the folder."}
+    return {"done": tr("Opened {name}.", name=p.name) if what != "folder" else tr("Opened the folder.")}
 
 
 @app.post("/api/jobs/{job_id}/cv/choice")
@@ -475,10 +510,10 @@ def cv_choice(job_id: int, body: dict = Body(...)) -> dict:
     job = _job(db, job_id)
     use = body.get("use")
     if use not in ("tailored", "standard"):
-        raise HTTPException(400, "use must be tailored or standard")
+        raise HTTPException(400, tr("use must be tailored or standard"))
     notes = _notes(job)
     if use == "tailored" and not tailored(notes):
-        raise HTTPException(409, "This job has no tailored CV yet. Press Build CV.")
+        raise HTTPException(409, tr("This job has no tailored CV yet. Press Build CV."))
     notes["cv_choice"] = use
     db.update_job(job_id, notes=json.dumps(notes, ensure_ascii=False))
     return {"done": "Email applications attach the tailored CV." if use == "tailored"
@@ -491,7 +526,7 @@ def cv_build(job_id: int) -> dict:
     db = _db()
     _job(db, job_id)
     if not master.exists():
-        raise HTTPException(409, master.MISSING_HINT)
+        raise HTTPException(409, tr(master.MISSING_HINT))
     import threading
 
     def run():
@@ -501,7 +536,7 @@ def cv_build(job_id: int) -> dict:
         except Exception as e:
             log.warning("CV build %s failed: %s", job_id, e)
     threading.Thread(target=run, daemon=True).start()
-    return {"done": "Tailoring your CV to this ad (under a minute). It shows on the card when ready."}
+    return {"done": tr("Tailoring your CV to this ad (under a minute). It shows on the card when ready.")}
 
 
 # ---------------- a job ad you paste in ----------------
@@ -518,33 +553,33 @@ def add_job(body: dict = Body(...)) -> dict:
     text = str(body.get("text") or "").strip()[:30000]
     url = safe_url(body.get("url"))
     if not title:
-        raise HTTPException(400, "Give the job title.")
+        raise HTTPException(400, tr("Give the job title."))
     if len(text) < 150:
-        raise HTTPException(400, "Paste the whole ad text (it looks too short to tailor a CV to).")
+        raise HTTPException(400, tr("Paste the whole ad text (it looks too short to tailor a CV to)."))
     if body.get("url") and not url:
-        raise HTTPException(400, "The link must start with http:// or https://")
+        raise HTTPException(400, tr("The link must start with http:// or https://"))
     email = str(body.get("apply_email") or "").strip()
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", email, re.I):
-        raise HTTPException(400, "That email address doesn't look right.")
+        raise HTTPException(400, tr("That email address doesn't look right."))
     loc = re.sub(r"\s+", " ", str(body.get("location") or "")).strip()[:120]
     remote = bool(re.search(r"(?i)\b(remote|fully remote|teletrabajo|remoto|100% remot)", f"{title} {loc} {text}"))
     ext = hashlib.sha1(f"{title}|{company}|{text}".encode("utf-8")).hexdigest()[:16]
     if not db.upsert_job({"source": "pasted", "external_id": ext, "title": title, "company": company or None,
                           "location": loc or None, "remote": remote, "url": url or None,
                           "apply_email": email or None, "description": text, "posted_at": ""}):
-        raise HTTPException(409, "This job is already in your list (same title and company).")
+        raise HTTPException(409, tr("This job is already in your list (same title and company)."))
     job_id = db.conn.execute("SELECT id FROM jobs WHERE source='pasted' AND external_id=?", (ext,)).fetchone()[0]
     want_cv = body.get("tailor_cv", True) is not False
     if want_cv:
         db.update_job(job_id, notes=json.dumps({"want_cv": True}))
-    what = "letter and tailored CV" if want_cv else "letter"
+    what = tr("letter and tailored CV") if want_cv else tr("letter")
     if not master.exists():
-        return {"id": job_id, "done": "Added. " + master.MISSING_HINT}
+        return {"id": job_id, "done": tr("Added.") + " " + tr(master.MISSING_HINT)}
     if workers_alive():
         try:
             from ..tasks import generate_one
             generate_one(job_id)
-            return {"id": job_id, "done": f"Added. Its {what} appear under To review in a minute or two."}
+            return {"id": job_id, "done": tr("Added. Its {what} appear under To review in a minute or two.", what=what)}
         except Exception as e:
             log.warning("could not enqueue pasted job: %s", e)
     import threading
@@ -556,7 +591,7 @@ def add_job(body: dict = Body(...)) -> dict:
         except Exception as e:
             log.warning("pasted job %s failed: %s", job_id, e)
     threading.Thread(target=run, daemon=True).start()
-    return {"id": job_id, "done": f"Added. Writing its {what} now (a minute or two)."}
+    return {"id": job_id, "done": tr("Added. Writing its {what} now (a minute or two).", what=what)}
 
 
 # ---------------- passwords saved for job sites by earlier versions ----------------
@@ -575,9 +610,9 @@ def accounts_reveal(body: dict = Body(...)) -> dict:
     from ..desktop.confirm import require
     site = str(body.get("site") or "")
     if not accounts.get(site) or not accounts.password(site):
-        raise HTTPException(404, "No saved account for that site.")
+        raise HTTPException(404, tr("No saved account for that site."))
     require(f"Copy your saved password for {_one_line(site, 80)} to the clipboard?")
-    return {"password": accounts.password(site), "done": "Password copied."}
+    return {"password": accounts.password(site), "done": tr("Password copied.")}
 
 
 @app.post("/api/accounts/forget")
@@ -585,9 +620,9 @@ def accounts_forget(body: dict = Body(...)) -> dict:
     from ..desktop.confirm import require
     site = str(body.get("site") or "")
     if not accounts.get(site):
-        raise HTTPException(404, "No saved account for that site.")
+        raise HTTPException(404, tr("No saved account for that site."))
     require(f"Forget the saved account for {_one_line(site, 80)}?",
             "The password is deleted from your keychain. The account on the site itself stays: close it there "
             "if you want it gone.")
     accounts.forget(site)
-    return {"done": "Forgotten."}
+    return {"done": tr("Forgotten.")}

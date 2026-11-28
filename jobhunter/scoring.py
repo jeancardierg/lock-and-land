@@ -28,7 +28,8 @@ def system_prompt(cfg: dict) -> str:
         avoid = ["pure software development", "first-line-only helpdesk"]
     pen = [f"required languages the candidate lacks (they speak only {langs})", "seniority far above or below",
            *avoid, f"onsite or hybrid outside {home_city(cfg)}", "stated pay clearly below the candidate's minimum"]
-    return SYSTEM_HEAD.split("Penalize:")[0] + "Penalize: " + ", ".join(pen) + ".\n" + SYSTEM_TAIL
+    from .i18n import ai_note
+    return SYSTEM_HEAD.split("Penalize:")[0] + "Penalize: " + ", ".join(pen) + ".\n" + SYSTEM_TAIL + ai_note()
 
 
 SYSTEM = system_prompt({"profile": {"languages": ["English", "Spanish"]}, "rules": {"home_cities": ["barcelona"]}})

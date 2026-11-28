@@ -18,7 +18,10 @@ from bs4 import BeautifulSoup
 from .sources.base import UA, html_to_text
 
 log = logging.getLogger(__name__)
-NEVER = re.compile(r"(^|\.)(linkedin\.com|indeed\.[a-z.]+|infojobs\.net|glassdoor\.[a-z.]+)$", re.I)
+# sites whose ad pages are never fetched (their terms forbid automated access): alert emails only
+NEVER = re.compile(r"(^|\.)(linkedin\.com|indeed\.[a-z.]+|infojobs\.(?:net|it|com\.br)|glassdoor\.[a-z.]+|"
+                   r"stepstone\.[a-z]+|seek\.co(?:m\.au|\.nz)|computrabajo\.com|jobstreet\.[a-z.]+|naukri\.com|"
+                   r"jobbank\.gc\.ca|guichetemplois\.gc\.ca)$", re.I)
 TIMEOUT = 20
 
 PATTERNS: list[tuple[str, re.Pattern]] = [

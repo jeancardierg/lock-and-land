@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from ..config import env
+from ..regions import remote_words_for
 from .base import Job, get_json, is_recent, location_ok, throttled, title_ok
 
 URL = "https://findwork.dev/api/jobs/"
@@ -33,6 +34,6 @@ def fetch(cfg: dict) -> Iterator[Job]:
             if job["external_id"] in seen:
                 continue
             seen.add(job["external_id"])
-            if title_ok(job["title"], cfg) and (job["remote"] or location_ok(job["location"])) \
+            if title_ok(job["title"], cfg) and (job["remote"] or location_ok(job["location"], remote_words_for(cfg))) \
                     and is_recent(job["posted_at"], days):
                 yield job

@@ -20,7 +20,7 @@ log = logging.getLogger("jobhunter.cv_criteria")
 
 # Fields the page shows; FROM_CV are the ones a CV can answer, the rest are always yours to set.
 FROM_CV = ["a_name", "a_email", "a_phone", "a_linkedin", "a_title", "roles", "primary", "secondary", "title_words",
-           "seniority", "skills", "home_city", "location", "remote_regions", "languages"]
+           "seniority", "skills", "home_city", "location", "country", "remote_regions", "languages"]
 NEVER_IN_CV = ["work_mode", "min_salary", "onsite_min_salary", "commute_towns"]
 
 LANGS = {"English": ["english", "ingles"], "Spanish": ["spanish", "espanol", "castellano"],
@@ -225,6 +225,8 @@ def extract(text: str, cfg: dict | None = None, use_ai: bool = True) -> dict:
         country = country or (m.group(2) or "").strip()
     v["home_city"] = city
     v["location"] = ", ".join(x for x in (city, country) if x)
+    from . import regions
+    v["country"] = regions.name(regions.code(country)) if regions.code(country) else ""
     v["remote_regions"] = ([country] + (["EU"] if _f(country) in {_f(x) for x in EU} else [])) if country else []
 
     years = years_experience(text)

@@ -6,6 +6,7 @@ from typing import Iterator
 from .base import Job, get_json, html_to_text, is_recent
 
 URL = "https://remotive.com/api/remote-jobs"
+OLD_DEFAULT = {"worldwide", "europe", "emea", "eu", "spain", "anywhere"}
 
 
 def location_ok(loc: str, allowed: list[str]) -> bool:
@@ -29,7 +30,10 @@ def parse_job(j: dict) -> Job:
 
 def fetch(cfg: dict) -> Iterator[Job]:
     scfg = cfg["sources"]["remotive"]
-    allowed = [a.lower() for a in scfg.get("allowed_locations", [])]
+    from ..regions import remote_words_for
+    allowed = [a.lower() for a in scfg.get("allowed_locations") or []]
+    if not allowed or set(allowed) <= OLD_DEFAULT:  # the old Spain/EU default: follow where you live instead
+        allowed = remote_words_for(cfg)
     days = cfg["search"].get("max_age_days", 14)
     jobs: list[dict] = []
     if scfg.get("categories"):

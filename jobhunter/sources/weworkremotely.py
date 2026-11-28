@@ -7,6 +7,7 @@ from typing import Iterator
 
 import requests
 
+from ..regions import remote_words_for
 from .base import UA, Job, html_to_text, is_recent, location_ok, throttled, title_ok
 
 FEEDS = ["https://weworkremotely.com/remote-jobs.rss",  # all categories; the title gate picks your roles
@@ -53,5 +54,5 @@ def fetch(cfg: dict) -> Iterator[Job]:
             if job["external_id"] in seen:
                 continue
             seen.add(job["external_id"])
-            if title_ok(job["title"], cfg) and location_ok(region) and is_recent(job["posted_at"], days):
+            if title_ok(job["title"], cfg) and location_ok(region, remote_words_for(cfg)) and is_recent(job["posted_at"], days):
                 yield job

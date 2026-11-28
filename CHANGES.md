@@ -1,3 +1,71 @@
+# v0.5.2: Spanish, light/dark mode and colour themes (28 Nov 2026)
+
+- **Spanish for the whole app.** An EN | ES switch on every page; the tray, notifications and errors follow it.
+  Statuses, counts, check messages and work-mode labels are shown in Spanish too. Notes the local AI wrote (fit
+  reasons, red flags, missing skills, checker doubts) are translated once by the same local model and kept in the
+  database per language; a note on the switch says this part can take a few minutes. README.es.md is the Spanish
+  README.
+- **Light or dark mode** with one click on every page, and text boxes that stay readable in both.
+- **Colour themes** with a live preview and a contrast guard that refuses unreadable combinations.
+- Includes the country-based job sources (phases 2 to 4) below.
+
+# Finland: Työmarkkinatori, opt-in (27 Nov 2026, phase 4)
+
+- New source **Työmarkkinatori** (Finland's public job market, run by KEHA-keskus). Free, but access is by
+  application: accept the terms and send the activation notice at tyomarkkinatori.fi; KEHA-keskus sends the
+  credentials. Save them on Configuration (TMT_API_KEY) and turn the source on. Never switched on by itself.
+- Searches published postings since max_age_days (optionally only some municipalities), matches titles locally (the
+  API has no keyword search) and names the source on every card, as the terms require. Built from the published API
+  description; not yet tried with real credentials.
+- Checked and still closed in Nov 2026: France Travail's job API (withdrawn) and CareerOneStop (new users need board
+  approval). France and the US are covered by Jooble, Careerjet, job-alert emails and USAJOBS instead.
+
+# Jobs from the alert emails of big job sites (27 Nov 2026, phase 3)
+
+- New source **Job-alert emails**: reads the alert emails Indeed, StepStone, InfoJobs, Seek, Computrabajo, JobStreet,
+  Naukri and Canada's Job Bank send you, from Gmail (API or app password), the way LinkedIn alerts already worked.
+  These sites have no free API and forbid scraping, so the app never visits them: you set up alerts on the sites
+  for your countries (Configuration lists them with links), and their emails bring the jobs in.
+- Only the sites that cover your country and relocation countries are searched (Indeed everywhere). Tracking
+  redirects in the emails are followed to the real ad link; the card says the full description is on the ad.
+- Switched on by itself once Gmail is connected. Ad pages of these sites (and Glassdoor, LinkedIn) are on the
+  never-fetch list, so the description enricher doesn't touch them.
+
+# National job sites: Latin America, US, Norway, Germany (27 Nov 2026, phase 2)
+
+- **Get on Board** (no key): tech and digital jobs in Latin America. On when you live in or would move to a LATAM
+  country; keeps jobs in your countries and remote ones open to you. Each job links to Get on Board to apply.
+- **USAJOBS** (free key): US federal jobs. Save the key and the email you registered it with on Configuration
+  (USAJOBS asks for that email with every request). On for people in the US once the key is saved.
+- **NAV** (Norway, free, no account): uses NAV's public token and fetches a fresh one when NAV rotates it. If you
+  have your own NAV token, save it as an optional key and it's used instead. The feed is read from its newest page
+  and followed forward on each run. Suggested for people in Norway, or moving there with Norwegian.
+- **Bundesagentur Jobsuche** (Germany): off unless you turn it on, because there is no official API (it uses the
+  shared id of the agency's own site, with this app's own User-Agent; the v6 search endpoint).
+- **Jooble keys per country**: on the Jooble row, each country you'd move to gets its own key field
+  (`JOOBLE_API_KEY_<code>`). The key test now uses your country's Jooble site and Careerjet locale.
+
+# Job sites picked from the country you live in (27 Nov 2026)
+
+- **Job criteria** has two new fields: **Country you live in** (filled from your home city or your CV) and
+  **Countries you'd move to**. With your work mode and languages they decide which job sites are searched
+  (`jobhunter/sources/select.py`). Every site stays in the app; this only switches them on or off.
+- Remote boards (Himalayas, Remotive, Jobicy, We Work Remotely, Working Nomads, RemoteOK, HN) keep only jobs open to
+  where you live: your country, its regions (EU, Europe, EMEA, CET, LATAM, North America, APAC...) and "worldwide".
+  This replaces the fixed Spain/EU list. Countries and regions live in `jobhunter/regions.py` (about 90 countries).
+- **Jooble** uses your country's Jooble site and your home city; a country you'd move to is searched too when its own
+  key is saved as `JOOBLE_API_KEY_<code>` (for example `JOOBLE_API_KEY_DE`). **Careerjet** uses your country's locale
+  (es_ES, de_DE, pt_BR, en_CA...) and searches up to 4 relocation countries as a whole.
+- National sites follow the country: JobTech for Sweden, Arbeitnow for Germany/Austria/Switzerland (and its remote
+  EU jobs), The Muse for the US, Canada and the UK. A relocation country whose ads are mostly in a language you don't
+  list is left off, with the reason shown. Remote only turns off on-site-only national sites.
+- **Configuration → Job sites** says why each site is on or off ("remote jobs open to Spain", "you live in Spain (add
+  the free key to use it)"). Your own Turn on/off is kept as **Your choice** and wins over the suggestion;
+  **Reset to suggested** forgets those choices. An existing install keeps any on/off it had changed from the
+  defaults. Sites that need a free key are only switched on once the key is saved, so nothing nags you about keys.
+- Configs with no country set keep the old Spain/EU behaviour. The example config no longer hard-codes Spain for
+  Himalayas, Remotive, Jooble and Careerjet.
+
 # Tracker is back, in the app window (27 Nov 2026, v0.4.1)
 
 - The Tracker lived in the old Streamlit dashboard and went away with it when the local server was removed on 23 Nov.

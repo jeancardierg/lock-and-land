@@ -241,7 +241,8 @@ class Tray:
         def fetch_now(*_):
             from jobhunter import tasks
             tasks.ingest_all()  # enqueue on the main queue
-            self._notify("Fetching jobs now", "New jobs appear in the review page as they are scored.")
+            from jobhunter.i18n import t
+            self._notify(t("Fetching jobs now"), t("New jobs appear in the review page as they are scored."))
 
         def toggle_pause(*_):
             if paused():
@@ -261,17 +262,32 @@ class Tray:
             from jobhunter.config import DATA
             _open_path(DATA / "jobhunter.log")
 
+        from jobhunter import i18n
+
+        def tr(text: str):
+            return lambda _item: i18n.t(text)  # pystray asks again each time the menu opens
+
+        def set_lang(code: str):
+            def go(*_):
+                i18n.set_lang(code)
+                self.win.reload()  # an open window shows the new language straight away
+            return go
+
         menu = pystray.Menu(
-            pystray.MenuItem(f"Open {APP_NAME}", open_url("/"), default=True),
-            pystray.MenuItem("Configuration and sign-in", open_url("/connections")),
+            pystray.MenuItem(lambda _i: i18n.t("Open {app}", app=APP_NAME), open_url("/"), default=True),
+            pystray.MenuItem(tr("Configuration and sign-in"), open_url("/connections")),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Fetch jobs now", fetch_now),
-            pystray.MenuItem("Pause background work", toggle_pause, checked=lambda _: paused()),
-            pystray.MenuItem("Start at login", toggle_login, checked=lambda _: autostart.enabled()),
+            pystray.MenuItem(tr("Fetch jobs now"), fetch_now),
+            pystray.MenuItem(tr("Pause background work"), toggle_pause, checked=lambda _: paused()),
+            pystray.MenuItem(tr("Start at login"), toggle_login, checked=lambda _: autostart.enabled()),
+            pystray.MenuItem(tr("Dark mode"), lambda *_: self.win.toggle_theme(), checked=lambda _: self.win.dark()),
+            pystray.MenuItem("Language / Idioma", pystray.Menu(
+                *(pystray.MenuItem(i18n.NAMES[c], set_lang(c), radio=True, checked=lambda _i, c=c: i18n.lang() == c)
+                  for c in i18n.LANGS))),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Open data folder", open_folder),
-            pystray.MenuItem("Open log", open_log),
-            pystray.MenuItem(f"Quit {APP_NAME}", lambda *_: self.quit()),
+            pystray.MenuItem(tr("Open data folder"), open_folder),
+            pystray.MenuItem(tr("Open log"), open_log),
+            pystray.MenuItem(lambda _i: i18n.t("Quit {app}", app=APP_NAME), lambda *_: self.quit()),
         )
         self.icon = pystray.Icon("jobhunter", image(64, self._state()), APP_NAME, menu)
         self.icon.run()

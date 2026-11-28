@@ -16,6 +16,7 @@ from huey.storage import SqliteStorage
 
 from . import sqldb
 from .config import DATA, load_config
+from .i18n import t
 
 log = logging.getLogger(__name__)
 DATA.mkdir(parents=True, exist_ok=True)
@@ -155,10 +156,10 @@ def notify_tick():
     n_human = db.count_in_state("needs_human", "awaiting_click")
     every = max(1, int((cfg.get("notify") or {}).get("review_batch", 5) or 5))
     if not first and n_review >= every and n_review // every > st.get("review", 0) // every:
-        notify.send(cfg, "Lock & Land: letters to review", f"{n_review} letters are ready (about 10 s each).",
+        notify.send(cfg, t("Lock & Land: letters to review"), t("{n} letters are ready (about 10 s each).", n=n_review),
                     event="letters_ready")
     if not first and n_human > st.get("human", 0):
-        notify.send(cfg, "Lock & Land: your turn", f"{n_human} application(s) are waiting for you.", "/#waiting",
+        notify.send(cfg, t("Lock & Land: your turn"), t("{n} application(s) are waiting for you.", n=n_human), "/#waiting",
                     event="waiting")
     st.update(review=n_review, human=n_human)
 
@@ -169,8 +170,10 @@ def notify_tick():
     fresh = [r for r in rows if r["id"] not in seen]
     if fresh and not first:
         lines = [f"{r['score']} · {r['title']}" + (f", {r['company']}" if r["company"] else "") for r in fresh[:5]]
-        more = f"\n…and {len(fresh) - 5} more" if len(fresh) > 5 else ""
-        notify.send(cfg, f"Lock & Land: {len(fresh)} strong match{'es' if len(fresh) > 1 else ''}",
+        more = "\n" + t("…and {n} more", n=len(fresh) - 5) if len(fresh) > 5 else ""
+        title = (t("Lock & Land: {n} strong match", n=1) if len(fresh) == 1
+                 else t("Lock & Land: {n} strong matches", n=len(fresh)))
+        notify.send(cfg, title,
                     "\n".join(lines) + more, event="strong_jobs")
     st["jobs"] = (list(seen) + [r["id"] for r in fresh])[-3000:]
 
@@ -186,8 +189,10 @@ def notify_tick():
             if r["is_recruiter"]:
                 new_rec.append(r)
         if new_rec and not first:
-            notify.send(cfg, f"Lock & Land: {len(new_rec)} recruiter message{'s' if len(new_rec) > 1 else ''}",
-                        "\n".join(f"{r['sender_name'] or 'Recruiter'}: {r['subject'] or ''}"[:120]
+            title = (t("Lock & Land: {n} recruiter message", n=1) if len(new_rec) == 1
+                     else t("Lock & Land: {n} recruiter messages", n=len(new_rec)))
+            notify.send(cfg, title,
+                        "\n".join(f"{r['sender_name'] or t('Recruiter')}: {r['subject'] or ''}"[:120]
                                   for r in new_rec[:5]), event="recruiter")
         st["rec_id"] = last
     except Exception as e:
@@ -286,8 +291,8 @@ def db_backup():
     out = backup.daily()
     h = out.get("health") or {}
     if h.get("ok") is False and _notified.get("db") != h.get("detail"):
-        notify.send(load_config(), "Lock & Land: database problem",
-                    "The daily check found a problem. Open Configuration to restore a backup.", "/connections",
+        notify.send(load_config(), t("Lock & Land: database problem"),
+                    t("The daily check found a problem. Open Configuration to restore a backup."), "/connections",
                     event="problems")
         _notified["db"] = h.get("detail")
     return out
@@ -301,10 +306,10 @@ def auth_check():
     need = connections.needs_attention()
     new = [n for n in need if n not in _notified.get("auth", [])]
     if new:
-        what = {"gmail": "Gmail sign-in expired or missing", "adzuna": "Adzuna keys missing",
-                "jooble": "Jooble key missing",
-                "import": "import your old data"}
-        notify.send(cfg, "Lock & Land: sign-in needed", "; ".join(what.get(n, n) for n in new) + ". Open Configuration.",
+        what = {"gmail": t("Gmail sign-in expired or missing"), "adzuna": t("Adzuna keys missing"),
+                "jooble": t("Jooble key missing"),
+                "import": t("import your old data")}
+        notify.send(cfg, t("Lock & Land: sign-in needed"), "; ".join(what.get(n, n) for n in new) + ". " + t("Open Configuration."),
                     "/connections", event="problems")
     _notified["auth"] = need
     return {"needs": need}

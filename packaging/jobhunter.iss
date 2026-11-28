@@ -1,6 +1,6 @@
-; Inno Setup script: per-user install, no admin rights. Built by packaging\build_windows.ps1.
+﻿; Inno Setup script: per-user install, no admin rights. Built by packaging\build_windows.ps1.
 #ifndef AppVersion
-  #define AppVersion "0.4.1"
+  #define AppVersion "0.5.2"
 #endif
 
 [Setup]
@@ -22,10 +22,32 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
+ShowLanguageDialog=auto
+
+[Languages]
+; Inno Setup ships both message files for free. The wizard picks the one that matches Windows and lets you change it.
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[CustomMessages]
+en.TaskAutostart=Start Lock && Land when I sign in to Windows (runs the background schedule)
+es.TaskAutostart=Abrir Lock && Land al iniciar sesión en Windows (hace las búsquedas en segundo plano)
+en.TaskDesktop=Desktop shortcut
+es.TaskDesktop=Acceso directo en el escritorio
+en.RunNow=Start Lock && Land now
+es.RunNow=Abrir Lock && Land ahora
+en.DataTitle=Data folder
+es.DataTitle=Carpeta de datos
+en.DataQuestion=Where should Lock & Land keep your settings, CVs, letters and encrypted database?
+es.DataQuestion=¿Dónde debe guardar Lock & Land tus ajustes, CV, cartas y la base de datos cifrada?
+en.DataHint=Pick a local folder (not OneDrive). Passwords and sign-ins never go here: they are stored in Windows Credential Manager.
+es.DataHint=Elige una carpeta local (no OneDrive). Las contraseñas e inicios de sesión nunca van aquí: se guardan en el Administrador de credenciales de Windows.
+en.Removed=Lock & Land was removed. Your data folder and the "jobhunter" entries in Windows Credential Manager were kept. Delete them yourself if you no longer need them (keep your recovery key if you might reinstall).
+es.Removed=Lock & Land se ha desinstalado. Se han conservado tu carpeta de datos y las entradas «jobhunter» del Administrador de credenciales de Windows. Bórralas tú si ya no las necesitas (guarda tu clave de recuperación si quizá vuelvas a instalarlo).
 
 [Tasks]
-Name: "autostart"; Description: "Start Lock && Land when I sign in to Windows (runs the background schedule)"; Flags: checkedonce
-Name: "desktopicon"; Description: "Desktop shortcut"; Flags: unchecked
+Name: "autostart"; Description: "{cm:TaskAutostart}"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:TaskDesktop}"; Flags: unchecked
 
 [Files]
 Source: "..\dist\jobhunter\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -43,7 +65,7 @@ Name: "{userdesktop}\Lock & Land"; Filename: "{app}\jobhunter.exe"; Tasks: deskt
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "jobhunter"; ValueData: """{app}\jobhunter.exe"" --tray"; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\jobhunter.exe"; Description: "Start Lock && Land now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\jobhunter.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM jobhunter.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
@@ -65,10 +87,8 @@ begin
   Def := ExpandConstant('{localappdata}\jobhunter');
   if LoadStringFromFile(PointerFile(), Existing) then
     Def := Trim(String(Existing));
-  DataPage := CreateInputDirPage(wpSelectDir, 'Data folder',
-    'Where should Lock & Land keep your settings, CVs, letters and encrypted database?',
-    'Pick a local folder (not OneDrive). Passwords and sign-ins never go here: they are stored in Windows Credential Manager.',
-    False, '');
+  DataPage := CreateInputDirPage(wpSelectDir, CustomMessage('DataTitle'), CustomMessage('DataQuestion'),
+    CustomMessage('DataHint'), False, '');
   DataPage.Add('');
   DataPage.Values[0] := Def;
 end;
@@ -86,6 +106,5 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
-    MsgBox('Lock & Land was removed. Your data folder and the "jobhunter" entries in Windows Credential Manager were kept. ' +
-           'Delete them yourself if you no longer need them (keep your recovery key if you might reinstall).', mbInformation, MB_OK);
+    MsgBox(CustomMessage('Removed'), mbInformation, MB_OK);
 end;

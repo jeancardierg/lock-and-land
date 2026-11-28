@@ -19,7 +19,7 @@ import requests
 
 from .branding import APP_NAME
 
-UA = f"{APP_NAME.replace(' & ', 'And')}/0.4 (desktop job-search app; https://github.com/jeancardierg/lock-and-land)"
+UA = f"{APP_NAME.replace(' & ', 'And')}/0.4 (desktop job-search app; https://github.com/jeancardierg/jobhunter)"
 PHOTON = "https://photon.komoot.io"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 OVERPASS_URLS = [OVERPASS, OVERPASS, "https://overpass.kumi.systems/api/interpreter"]
