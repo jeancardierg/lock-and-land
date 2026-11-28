@@ -21,6 +21,9 @@ log = logging.getLogger(__name__)
 _gmail_cache: dict = {"t": 0.0, "v": None}
 _jobs: dict[str, dict] = {}
 WINDOW_HOOK = None  # set by the desktop app: shows a page in the app window
+QUIT_HOOK = None  # set by the desktop app: quit(ask_ollama=True) — the window's X when you choose Quit
+QUIT_STATUS = None  # set by the desktop app while quitting: () -> {remaining, sending, waiting}
+QUIT_NOW_HOOK = None  # set by the desktop app: the Stopping window's Quit now button
 RESTART_HOOK = None  # set by the desktop app: restarts it (used after a data-folder change)  # background actions (gmail sign-in, model pulls): name -> {state, detail}
 
 # What each job source really supports. Shown on the page so nobody expects a LinkedIn login.

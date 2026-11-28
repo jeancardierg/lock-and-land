@@ -85,6 +85,9 @@ class Tray:
         self.icon = None
         self.win = None
         self.stop_evt = threading.Event()
+        self._quit_lock = threading.Lock()
+        self._quitting = False
+        self._countdown = None
 
     # ---------- setup ----------
     def _logging(self) -> None:
@@ -135,6 +138,7 @@ class Tray:
         self.win = WindowManager(DATA, enabled=(cfg.get("desktop") or {}).get("window", True) is not False)
         connections.RESTART_HOOK = self.restart
         connections.WINDOW_HOOK = self.win.open
+        connections.QUIT_HOOK = self.quit
         try:
             self._start_server()
         except OSError as e:
@@ -229,7 +233,7 @@ class Tray:
                 while True:
                     time.sleep(3600)
             except KeyboardInterrupt:
-                self.quit()
+                self.quit(ask_ollama=False, wait=True)
             return 0
         from jobhunter.desktop import autostart
         from jobhunter.desktop.icon import image
@@ -273,6 +277,20 @@ class Tray:
                 self.win.reload()  # an open window shows the new language straight away
             return go
 
+        from jobhunter.desktop.window import CLOSE_KEY, close_action, write_pref
+
+        def set_close(value: str | None):
+            def go(*_):
+                from jobhunter.config import DATA
+                write_pref(DATA, CLOSE_KEY, value)
+            return go
+
+        def close_is(value: str | None):
+            def check(_i):
+                from jobhunter.config import DATA
+                return close_action(DATA) == value
+            return check
+
         menu = pystray.Menu(
             pystray.MenuItem(lambda _i: i18n.t("Open {app}", app=APP_NAME), open_url("/"), default=True),
             pystray.MenuItem(tr("Configuration and sign-in"), open_url("/connections")),
@@ -284,6 +302,10 @@ class Tray:
             pystray.MenuItem("Language / Idioma", pystray.Menu(
                 *(pystray.MenuItem(i18n.NAMES[c], set_lang(c), radio=True, checked=lambda _i, c=c: i18n.lang() == c)
                   for c in i18n.LANGS))),
+            pystray.MenuItem(tr("When I close the window"), pystray.Menu(
+                pystray.MenuItem(tr("Ask me"), set_close(None), radio=True, checked=close_is(None)),
+                pystray.MenuItem(tr("Minimise to tray"), set_close("tray"), radio=True, checked=close_is("tray")),
+                pystray.MenuItem(tr("Quit"), set_close("quit"), radio=True, checked=close_is("quit")))),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(tr("Open data folder"), open_folder),
             pystray.MenuItem(tr("Open log"), open_log),
@@ -304,19 +326,120 @@ class Tray:
         cmd = [sys.executable, "--restart"] if FROZEN else [sys.executable, "-m", "jobhunter.desktop", "--restart"]
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
         subprocess.Popen(cmd, creationflags=flags, close_fds=True)
-        threading.Timer(0.5, self.quit).start()
+        threading.Timer(0.5, lambda: self.quit(ask_ollama=False)).start()  # a restart never closes Ollama
 
-    def quit(self) -> None:
+    def quit(self, ask_ollama: bool = True, wait: bool = False) -> None:
+        """Quit: stop all background work, show a Stopping countdown if it takes a while, then force-close.
+
+        1. If a local Ollama is running, ask whether to close it too (No = keep it, just free the graphics memory).
+        2. Stop now: the shared stop flag ends letter streaming, fetching and batches within a second or two, and
+           the queues take no new tasks. Jobs left half-done go back to their queue for next time.
+        3. Anything still running after GRACE seconds (a non-streamed Ollama reply, a slow job board) is cut off:
+           the process exits, which also drops its connections, so Ollama stops that generation. An email being
+           sent always finishes first. Quit now on the Stopping window skips the rest of the countdown.
+        """
+        with self._quit_lock:
+            if self._quitting:  # a second Quit while stopping: show the countdown again
+                if self.win and self._countdown:
+                    self.win.open("/stopping")
+                return
+            self._quitting = True
+        if wait:
+            self._shutdown(ask_ollama)
+        else:
+            threading.Thread(target=self._shutdown, args=(ask_ollama,), name="quit", daemon=True).start()
+
+    GRACE = 10.0  # seconds background work gets to stop on its own before it is cut off
+    SHOW_AFTER = 1.5  # most quits are done by then: only show the Stopping window when they aren't
+
+    def _busy(self) -> bool:
+        from jobhunter import shutdown
+        return bool(shutdown.running())
+
+    def _shutdown(self, ask_ollama: bool) -> None:
+        from jobhunter import connections, shutdown
+        from jobhunter.i18n import t
         log.info("quitting")
+        close_ollama = self._ask_close_ollama() if ask_ollama else False
+        shutdown.STOP.set()
         self.stop_evt.set()
-        from jobhunter.__main__ import stop_workers
-        stop_workers(self.consumers)
+        for c in self.consumers:
+            try:
+                c.stop(graceful=False)  # only sets the consumer's stop flag: never waits here
+            except Exception as e:
+                log.warning("stopping worker: %s", e)
+        cd = self._countdown = shutdown.Countdown(self.GRACE)
+        connections.QUIT_NOW_HOOK = cd.quit_now
+        connections.QUIT_STATUS = lambda: {"remaining": cd.remaining(), "sending": shutdown.sends_in_progress()}
+        shown = False
+        while True:
+            busy, sends = self._busy(), shutdown.sends_in_progress()
+            if cd.over(busy, sends):
+                break
+            if not shown and cd.clock() - cd.start >= self.SHOW_AFTER:
+                shown = True
+                self._show_stopping()
+            if self.icon:
+                self.icon.title = t("Stopping… {secs} s", secs=cd.remaining())
+            time.sleep(0.25)
+        forced = self._busy()
+        if forced:
+            log.warning("still running after %.0f s (%s): closing anyway", self.GRACE, ", ".join(shutdown.running()))
+        self._release_ai(close_ollama)
         if self.win:
             self.win.close()
         if self.server:
             self.server.close()
+        log.info("stopped%s", " (forced)" if forced else "")
         if self.icon:
             self.icon.stop()
+        self._exit(0)
+
+    @staticmethod
+    def _exit(code: int) -> None:
+        """Threads still running (a reply from Ollama, a job board) would keep the process alive, and Python waits
+        for fetch threads at exit: end the process for real. Tests replace this."""
+        time.sleep(0.5)  # let the tray remove its icon
+        logging.shutdown()
+        os._exit(code)
+
+    def _show_stopping(self) -> None:
+        if self.win:
+            try:
+                self.win.open("/stopping")
+            except Exception as e:
+                log.debug("stopping window: %s", e)
+
+    def _ollama_host(self) -> str:
+        from jobhunter import llm
+        from jobhunter.config import load_config
+        try:
+            return llm.host(load_config())
+        except Exception:
+            return "http://127.0.0.1:11434"
+
+    def _ask_close_ollama(self) -> bool:
+        """Only when a local Ollama is running. No (or no answer) keeps Ollama running."""
+        from jobhunter import hardware
+        from jobhunter.desktop import confirm
+        from jobhunter.i18n import t
+        if not hardware.ollama_running(self._ollama_host()):
+            return False
+        return confirm.choose(t("Close Ollama too?"),
+                              t("Ollama runs the local AI. Closing it frees your graphics card's memory, but other apps that use Ollama stop working until it starts again. Choose No to keep it running: Lock & Land still frees the memory its models use."),  # noqa: E501
+                              yes=t("Yes"), no=t("No"))
+
+    def _release_ai(self, close_ollama: bool) -> None:
+        """Close Ollama, or ask it to free the models' memory (quick: a local call to an idle Ollama)."""
+        from jobhunter import hardware
+        host = self._ollama_host()
+        if not hardware.is_local(host):
+            return
+        if close_ollama:
+            log.info("closing Ollama: %s", hardware.stop_ollama())
+            return
+        if not self._busy():  # a reply still being generated would hold the release up: it ends when we exit
+            hardware.release_models(host, 2)
 
 
 def _open_path(p: Path) -> None:

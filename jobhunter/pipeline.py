@@ -34,7 +34,8 @@ _fails: dict[tuple[str, int], int] = {}
 
 def _paused() -> bool:
     """Same flag as tasks.paused(): checked between jobs so Pause takes effect within one job, not one batch."""
-    return (DATA / "paused").exists()
+    from .shutdown import stopping
+    return stopping() or (DATA / "paused").exists()
 
 
 def _fresh(ts: str | None, minutes: float = 30) -> bool:

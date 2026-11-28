@@ -156,13 +156,15 @@ def send_email_reply(db, cfg: dict, msg_id: int, text: str, to: str) -> str:
         raise gmail.SendBlocked("That address is one of your own mailboxes. Not sent.")
     if recipient.lower() != to.lower():
         raise gmail.SendBlocked(f"Recipient changed since review ({to} -> {recipient}). Not sent.")
-    if not db.claim("recruiter_msgs", msg_id, ["drafted", "new"]):
-        raise gmail.SendBlocked("Already sent or being sent.")
-    try:
-        sent = gmail.send(to=recipient, subject=gmail.reply_subject(m["subject"]), body=text,
-                          sender=cfg["profile"]["email"], thread_id=m["thread_id"], in_reply_to=in_reply_to)
-    except Exception:
-        db.update_msg(msg_id, status="drafted")
-        raise
-    db.update_msg(msg_id, draft_reply=text, status="sent")
+    from .shutdown import sending
+    with sending():  # quitting waits for this: sent and recorded, or neither
+        if not db.claim("recruiter_msgs", msg_id, ["drafted", "new"]):
+            raise gmail.SendBlocked("Already sent or being sent.")
+        try:
+            sent = gmail.send(to=recipient, subject=gmail.reply_subject(m["subject"]), body=text,
+                              sender=cfg["profile"]["email"], thread_id=m["thread_id"], in_reply_to=in_reply_to)
+        except Exception:
+            db.update_msg(msg_id, status="drafted")
+            raise
+        db.update_msg(msg_id, draft_reply=text, status="sent")
     return sent

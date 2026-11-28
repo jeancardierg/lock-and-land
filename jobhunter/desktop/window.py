@@ -4,8 +4,8 @@ private local channel (see ipc.py), and the pages' fetch() calls go through the 
 
 It runs as its own small process (`jobhunter.exe --window <path> <cmdfile>`), because the tray icon owns the tray
 process's main thread and both window toolkits need one too. The tray asks the window to show a page by writing the
-path to <cmdfile>; the window loads it and comes to the front. Closing the window doesn't stop the app: the tray
-keeps fetching and drafting in the background. Links to job ads and other sites open in your normal browser.
+path to <cmdfile>; the window loads it and comes to the front. The window's X asks whether to keep the app running
+in the tray (fetching and drafting in the background) or quit, unless you ticked Remember my choice. Links to job ads and other sites open in your normal browser.
 """
 from __future__ import annotations
 
@@ -155,6 +155,50 @@ def loading_page(theme: str | None = None) -> str:
 LOADING = loading_page()
 
 THEME_KEY = "jh_theme"  # the pages' localStorage key (static/theme/theme.js), kept in window/prefs.json
+CLOSE_KEY = "close_action"  # what the window's X does once remembered: "tray" (keep running) or "quit"
+CLOSE_ACTIONS = ("tray", "quit")
+
+
+def close_action(data_dir: Path) -> str | None:
+    """The remembered choice for the window's X, or None to ask each time."""
+    v = read_prefs(data_dir).get(CLOSE_KEY)
+    return v if v in CLOSE_ACTIONS else None
+
+
+def close_prompt_js(code: str) -> str:
+    """Script that shows "Close Lock & Land?" over the current page. Returns true once shown."""
+    from jobhunter.i18n import t
+    txt = {
+        "title": t("Close Lock & Land?", code),
+        "body": t("Keep it running in the tray to keep fetching jobs and writing letters, or quit to stop everything.", code),
+        "tray": t("Minimise to tray", code),
+        "quit": t("Quit", code),
+        "cancel": t("Cancel", code),
+        "remember": t("Remember my choice", code),
+        "later": t("You can change this later in the tray menu: When I close the window.", code),
+    }
+    return "(function(T){" + r"""
+if(document.getElementById('jh-close'))return true;
+const d=document.createElement('div');d.id='jh-close';
+d.setAttribute('style','position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif');
+const b=document.createElement('div');b.setAttribute('role','dialog');b.setAttribute('aria-modal','true');
+b.setAttribute('style','background:var(--card,#fff);color:var(--ink,#1d1d1b);border:1px solid var(--line,#e3e2dc);border-radius:14px;padding:22px 24px;max-width:440px;width:calc(100% - 32px);box-shadow:0 10px 40px rgba(0,0,0,.3)');
+const el=(tag,text,style)=>{const e=document.createElement(tag);e.textContent=text;if(style)e.setAttribute('style',style);return e};
+b.appendChild(el('h2',T.title,'font-size:18px;margin:0 0 8px'));
+b.appendChild(el('p',T.body,'margin:0 0 14px;color:var(--muted,#66655f);font-size:14px'));
+const lab=document.createElement('label');lab.setAttribute('style','display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 4px;cursor:pointer');
+const cb=document.createElement('input');cb.type='checkbox';cb.id='jh-close-remember';lab.appendChild(cb);lab.appendChild(document.createTextNode(T.remember));b.appendChild(lab);
+b.appendChild(el('p',T.later,'margin:0 0 16px;color:var(--muted,#66655f);font-size:12px'));
+const row=el('div','','display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap');
+const bs='font:inherit;padding:8px 16px;border-radius:9px;cursor:pointer;border:1px solid var(--field-line,#c9c8c1);background:var(--card,#fff);color:var(--ink,#1d1d1b)';
+const go=a=>{d.remove();document.removeEventListener('keydown',esc,true);if(a!=='cancel')window.pywebview.api.close_choice(a,cb.checked)};
+const esc=e=>{if(e.key==='Escape'){e.preventDefault();go('cancel')}};
+const c=el('button',T.cancel,bs);c.type='button';c.onclick=()=>go('cancel');
+const q=el('button',T.quit,bs);q.type='button';q.onclick=()=>go('quit');
+const m=el('button',T.tray,bs+';background:var(--acc,#c2410c);border-color:var(--acc,#c2410c);color:var(--on-acc,#fff)');m.type='button';m.onclick=()=>go('tray');
+row.appendChild(c);row.appendChild(q);row.appendChild(m);b.appendChild(row);d.appendChild(b);
+document.addEventListener('keydown',esc,true);document.body.appendChild(d);m.focus();return true;
+""" + "})(" + json.dumps(txt) + ")"
 
 
 def system_dark() -> bool:
@@ -266,6 +310,8 @@ class Bridge:
         self._data = Path(data_dir)
         self._win = None
         self._prefs_file = self._data / "window" / "prefs.json"
+        self._closing_ok = False  # set when the window may really close (no prompt)
+        self._path = "/"
 
     # --- called from JavaScript ---
     def http(self, method, path, headers, body):
@@ -307,6 +353,19 @@ class Bridge:
             return False
         return False
 
+    def close_choice(self, action, remember=False):
+        """The "Close Lock & Land?" prompt's answer: "tray" closes only the window, "quit" stops the app."""
+        action = str(action)
+        if action not in CLOSE_ACTIONS:
+            return False
+        if remember:
+            write_pref(self._data, CLOSE_KEY, action)
+        if action == "quit":
+            threading.Thread(target=self._quit, daemon=True).start()
+        else:
+            self._close_window()
+        return True
+
     def pref(self, key, value):
         write_pref(self._data, str(key), None if value is None else str(value))
         return True
@@ -314,6 +373,49 @@ class Bridge:
     # --- window side ---
     def _prefs(self) -> dict:
         return read_prefs(self._data)
+
+    def _lang(self) -> str:
+        from jobhunter import i18n
+        v = self._prefs().get(i18n.KEY)
+        return v if v in i18n.LANGS else i18n.system_lang()
+
+    def _close_window(self) -> None:
+        self._closing_ok = True
+        try:
+            self._win.destroy()
+        except Exception as e:
+            log.debug("window close: %s", e)
+
+    def _quit(self) -> None:
+        """Ask the tray to quit. It shows the Stopping page here, then closes this window itself."""
+        from jobhunter.desktop import ipc
+        try:
+            r = ipc.call(self._data, {"op": "http", "method": "POST", "path": "/api/app/quit", "headers": {},
+                                      "body": ""}, wait=2)
+            if r.get("ok") and r.get("status") == 200:
+                return
+        except ConnectionError as e:
+            log.info("quit: the app isn't answering (%s); closing the window", e)
+        self._close_window()  # nothing to stop (the app already went): just close
+
+    def _ask_close(self) -> None:
+        try:
+            if self._win.evaluate_js(close_prompt_js(self._lang())):
+                return
+        except Exception as e:
+            log.info("close prompt: %s", e)
+        self._close_window()  # the page can't show the question (still loading, error page): keep the old way
+
+    def _on_closing(self) -> bool:
+        """The window's X. False keeps the window open (pywebview's closing event)."""
+        if self._closing_ok or self._path.startswith("/stopping"):
+            return True
+        choice = close_action(self._data)
+        if choice == "tray":
+            return True
+        target = self._quit if choice == "quit" else self._ask_close
+        threading.Thread(target=target, daemon=True).start()  # never block the window's own thread here
+        return False
 
     def _page(self, path: str) -> str:
         from jobhunter.desktop import ipc
@@ -331,6 +433,7 @@ class Bridge:
         try:
             html = self._page(path)
             self._win.load_html(inject(html, path, self._prefs()))
+            self._path = path
             log.info("showed %s (%d bytes)", path, len(html))
         except Exception:
             log.exception("couldn't show %s", path)
@@ -422,6 +525,7 @@ def run(path: str, cmd: str) -> int:
         win = webview.create_window(TITLE, html=loading_page(bridge._prefs().get(THEME_KEY)), js_api=bridge, width=1280, height=860, min_size=(420, 500),
                                     text_select=True, zoomable=True, background_color="#f7f7f5")
         bridge._win = win
+        win.events.closing += lambda: bridge._on_closing()
         threading.Thread(target=_watch, args=(win, bridge, Path(cmd)), daemon=True).start()
 
         def started():

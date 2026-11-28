@@ -86,10 +86,14 @@ def daily(force: bool = False, path: Path | None = None) -> dict:
         return {"health": _write_health(False, "; ".join(res[:5]))}
     _dir().mkdir(parents=True, exist_ok=True)
     dst = _dir() / f"jobhunter-{datetime.now().strftime('%Y%m%d-%H%M')}.db"
+    for stale in _dir().glob("*.part"):  # left by a backup that was cut off (app force-closed, PC switched off)
+        stale.unlink(missing_ok=True)
+    part = dst.with_name(dst.name + ".part")  # not listed as a backup until it is complete
     try:
-        sqldb.copy(conn, dst)
+        sqldb.copy(conn, part)
     finally:
         conn.close()
+    os.replace(part, dst)
     for old in backups()[KEEP:]:
         (_dir() / old["name"]).unlink(missing_ok=True)
     log.info("database ok, backed up to %s", dst.name)

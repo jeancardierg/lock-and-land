@@ -58,23 +58,33 @@ def fetch_all(cfg: dict) -> Iterator[Job]:
     """All enabled sources, a few at a time (limits.fetch_workers, default 4): one slow or retrying board no longer
     holds up the others. Jobs are yielded on the calling thread as each source finishes, so the database is only
     ever written from one thread. One broken source never stops the run."""
-    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     LAST_STATS.clear()
     with_defaults(cfg)
     todo = [(n, f) for n, f in REGISTRY.items() if (cfg.get("sources", {}).get(n) or {}).get("enabled", False)]
     if not todo:
         return
     workers = max(1, min(len(todo), int((cfg.get("limits") or {}).get("fetch_workers", 4))))
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fetch") as pool:
-        futs = {pool.submit(_run_source, n, f, cfg): n for n, f in todo}
-        for fut in as_completed(futs):
-            name = futs[fut]
-            try:
-                jobs = fut.result()
-            except Exception as e:  # one broken source must not kill the run
-                from ..secrets import redact
-                log.warning("source %s failed: %s", name, redact(e))
-                LAST_STATS[name] = f"failed: {redact(e)[:200]}"
-                continue
-            LAST_STATS[name] = f"ok: {len(jobs)} jobs"
-            yield from jobs
+    from ..shutdown import stopping
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fetch")
+    futs = {pool.submit(_run_source, n, f, cfg): n for n, f in todo}
+    pending = set(futs)
+    try:
+        while pending:
+            done, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+            if stopping():  # quitting: don't wait for the boards still answering, drop what they'd bring
+                log.info("fetch stopped: the app is quitting")
+                return
+            for fut in done:
+                name = futs[fut]
+                try:
+                    jobs = fut.result()
+                except Exception as e:  # one broken source must not kill the run
+                    from ..secrets import redact
+                    log.warning("source %s failed: %s", name, redact(e))
+                    LAST_STATS[name] = f"failed: {redact(e)[:200]}"
+                    continue
+                LAST_STATS[name] = f"ok: {len(jobs)} jobs"
+                yield from jobs
+    finally:
+        pool.shutdown(wait=not stopping(), cancel_futures=True)

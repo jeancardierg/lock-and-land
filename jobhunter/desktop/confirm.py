@@ -2,7 +2,8 @@
 
 The window's pages can call every route through the bridge, and a JavaScript confirm() can be skipped by any script
 that ends up in a page. These prompts come from the tray process as an operating-system dialog, which page script
-cannot see or click. Used for: showing or restoring the recovery key, sending an email, moving the data folder.
+cannot see or click. Used for: showing or restoring the recovery key, sending an email, moving the data folder. choose() asks a
+plain question the same way (on quitting: close Ollama too?).
 
 Outside the desktop app (`jobhunter review`, tests) there is no tray: ask() returns True and the pages' own
 confirmations stay the only check, as before.
@@ -41,6 +42,28 @@ def ask(question: str, detail: str = "", timeout_s: int = 180) -> bool:
         return r.returncode == 0 and "Allow" in r.stdout
     except Exception as e:
         log.warning("native confirmation failed (%s): treated as No", type(e).__name__)
+        return False
+
+
+def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", timeout_s: int = 120) -> bool:
+    """A plain Yes/No question (not a security check): True only for Yes. Closing it or no answer counts as No.
+    Outside the desktop app it answers No, so nothing optional happens without a person."""
+    if not active():
+        return False
+    text = question + (f"\n\n{detail}" if detail else "")
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            # MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST (Windows labels the buttons in its language)
+            flags = 0x4 | 0x20 | 0x10000 | 0x40000
+            return ctypes.windll.user32.MessageBoxW(None, text, APP_NAME, flags) == 6  # IDYES
+        script = (f"display dialog {json.dumps(text)} with title {json.dumps(APP_NAME)} "
+                  f"buttons {{{json.dumps(no)}, {json.dumps(yes)}}} default button {json.dumps(yes)} "
+                  f"cancel button {json.dumps(no)} giving up after {int(timeout_s)}")
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout_s + 10)
+        return r.returncode == 0 and f"button returned:{yes}" in r.stdout and "gave up:true" not in r.stdout
+    except Exception as e:
+        log.warning("question failed (%s): treated as No", type(e).__name__)
         return False
 
 

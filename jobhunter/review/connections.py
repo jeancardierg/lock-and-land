@@ -3,6 +3,7 @@ depth it also refuses any request that doesn't come from this app (local peer, l
 header), so a web page in your browser could never read or change secrets."""
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
@@ -330,6 +331,36 @@ def show_window(body: dict = Body(...)) -> dict:
     if not C.WINDOW_HOOK:
         return {"ok": False, "detail": "no app window here"}
     return {"ok": True, "how": C.WINDOW_HOOK(path)}
+
+
+@router.post("/api/app/quit")
+def quit_app() -> dict:
+    """The window's X, when you choose Quit: stop everything (the app shows a Stopping window if it takes a while)."""
+    if not C.QUIT_HOOK:
+        return {"ok": False, "detail": "not the desktop app"}
+    threading.Thread(target=C.QUIT_HOOK, daemon=True).start()
+    return {"ok": True}
+
+
+@router.get("/stopping", response_class=HTMLResponse)
+def stopping_page() -> str:
+    from .pages import render
+    return render("stopping.html")
+
+
+@router.get("/api/app/stopping")
+def stopping_status() -> dict:
+    if not C.QUIT_STATUS:
+        return {"quitting": False}
+    return {"quitting": True, **C.QUIT_STATUS()}
+
+
+@router.post("/api/app/quit-now")
+def quit_now() -> dict:
+    """Skip the rest of the countdown. An email being sent still finishes first."""
+    if C.QUIT_NOW_HOOK:
+        C.QUIT_NOW_HOOK()
+    return {"ok": bool(C.QUIT_NOW_HOOK)}
 
 
 @router.post("/api/connections/home")
