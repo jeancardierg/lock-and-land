@@ -1,28 +1,30 @@
+# Exact versions (K-19): a new upstream release cannot change a build by itself. CI and the installers use Python 3.11,
+# so every version here must have a 3.11 wheel. Bump on purpose, run the tests on 3.11, then commit.
 # Desktop app build: the runtime pieces of requirements.txt plus packaging (PyInstaller, the window, the tray).
-cryptography>=42           # Ed25519 check of signed update manifests (jobhunter/updater.py)
-packaging>=23              # version comparison for update checks
-requests>=2.31
-pyyaml>=6.0
-python-dotenv>=1.0
-beautifulsoup4>=4.12
-python-docx>=1.1
-google-api-python-client>=2.140
-google-auth-oauthlib>=1.2
-google-auth-httplib2>=0.2
-pypdf>=4.0
-fpdf2>=2.7               # tailored CV PDFs (pure Python)
-pydantic>=2.6
-numpy>=1.26
-huey>=2.5
-fastapi>=0.110
-httpx>=0.27
-win11toast>=0.35; sys_platform == "win32"
+cryptography==50.0.1       # Ed25519 check of signed update manifests (jobhunter/updater.py)
+packaging==26.3            # version comparison for update checks
+requests==2.34.2
+pyyaml==6.0.3
+python-dotenv==1.2.3
+beautifulsoup4==4.15.0
+python-docx==1.2.0
+google-api-python-client==2.203.0
+google-auth-oauthlib==1.5.0
+google-auth-httplib2==0.4.4
+pypdf==6.17.0
+fpdf2==2.9.0             # tailored CV PDFs (pure Python)
+pydantic==2.13.5
+numpy==2.4.6
+huey==3.5.4
+fastapi==0.165.1
+httpx==0.29.0
+win11toast==0.36.3; sys_platform == "win32"
 # v0.4 desktop app
-keyring>=25.0                 # Windows Credential Manager / macOS Keychain
-sqlcipher3-wheels>=0.5.4      # SQLCipher 4 (AES-256) database encryption, prebuilt for Windows and macOS
-pystray>=0.19                 # tray icon
-pillow>=10.0
-pywebview>=5.3               # the app window: WebView2 on Windows, WebKit on macOS
-pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"   # pystray on macOS
-pyinstaller>=6.6
-pytest>=8.0
+keyring==25.7.0               # Windows Credential Manager / macOS Keychain
+sqlcipher3-wheels==0.5.7      # SQLCipher 4 (AES-256) database encryption, prebuilt for Windows and macOS
+pystray==0.19.5               # tray icon
+pillow==12.2.0
+pywebview==6.2.1             # the app window: WebView2 on Windows, WebKit on macOS
+pyobjc-framework-Quartz==13.1; sys_platform == "darwin"   # pystray on macOS
+pyinstaller==6.22.3
+pytest==9.1.1

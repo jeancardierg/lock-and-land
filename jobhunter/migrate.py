@@ -36,7 +36,7 @@ def _v2(conn: sqlite3.Connection) -> None:
                        ("embed_score", "REAL"), ("full_text", "INTEGER DEFAULT 0")]:
         if name not in cols:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
-    conn.executescript("""
+    for stmt in """
     CREATE TABLE IF NOT EXISTS job_events (
       id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
       from_state TEXT, to_state TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT,
@@ -54,7 +54,9 @@ def _v2(conn: sqlite3.Connection) -> None:
       adapter TEXT, filled INTEGER, unresolved_json TEXT, blocker TEXT, screenshot_path TEXT,
       started_at TEXT DEFAULT (datetime('now')), finished_at TEXT, outcome TEXT);
     CREATE INDEX IF NOT EXISTS idx_jobs_state ON jobs(state);
-    """)
+    """.split(";"):  # one by one: executescript() would commit migrate()'s transaction half-way
+        if stmt.strip():
+            conn.execute(stmt)
     if "issues" not in _cols(conn, "recruiter_msgs"):
         conn.execute("ALTER TABLE recruiter_msgs ADD COLUMN issues TEXT")
     # states from v0.2 statuses (tracker stages stay in `status`)
@@ -97,12 +99,22 @@ def migrate(path: Path, make_backup: bool = True) -> dict:
     conn.close()
     if make_backup and path.exists() and path.stat().st_size:
         out["backup"] = str(backup(path))
-    conn = sqldb.connect(path, timeout=30)
+    # isolation_level=None: each step's transaction is opened and committed here, not by the sqlite3 module
+    conn = sqldb.connect(path, timeout=30, isolation_level=None)
     conn.execute("PRAGMA journal_mode=WAL")
     for step in range(v + 1, TARGET + 1):
-        with conn:
-            STEPS[step](conn)
-            conn.execute(f"PRAGMA user_version={step}")
+        # Two threads or processes can open a new database at the same moment (first start: a worker tick and
+        # the first page). Take the write lock first and check the version again, so only one runs each step.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if conn.execute("PRAGMA user_version").fetchone()[0] < step:
+                STEPS[step](conn)
+                conn.execute(f"PRAGMA user_version={step}")
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
     out["to"] = TARGET
     out["states"] = dict(conn.execute("SELECT state, count(*) FROM jobs GROUP BY state").fetchall())
     conn.close()

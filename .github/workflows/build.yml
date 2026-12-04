@@ -1,5 +1,6 @@
 # Builds the Windows installer and the macOS .dmg on GitHub's runners (no Mac needed).
-# The tests job runs the test suite on the fictional sample profile in tests/fixtures (no personal files needed).
+# The tests job runs the test suite on the fictional sample profile in tests/fixtures (no personal files needed); the
+# installers are built only after it passes.
 # A tag like v0.4.1 also publishes both installers and their checksums as a GitHub Release.
 # Runs on every push to main, on tags like v0.4.0, or from the Actions tab (Run workflow).
 name: build
@@ -23,6 +24,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
   windows:
+    needs: tests   # a red test suite never builds or releases an installer
     runs-on: windows-latest
     permissions:
       contents: write   # only used by the tag-only release step
@@ -94,6 +96,7 @@ jobs:
           gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --title $env:GITHUB_REF_NAME --generate-notes 2>$null; $global:LASTEXITCODE = 0
           gh release upload $env:GITHUB_REF_NAME (Get-ChildItem dist\LockAndLand-setup-*.exe).FullName dist\SHA256SUMS-windows.txt --repo $env:GITHUB_REPOSITORY --clobber
   macos:
+    needs: tests   # a red test suite never builds or releases an installer
     runs-on: macos-latest   # Apple Silicon (M1 and newer)
     permissions:
       contents: write   # only used by the tag-only release step
@@ -154,7 +157,8 @@ jobs:
           if [ -z "$UPDATE_SIGNING_KEY" ]; then
             echo "::warning::UPDATE_SIGNING_KEY is not set: no update manifest for this release"; exit 0
           fi
-          pip install "cryptography>=42" "packaging>=23"
+          # Exact versions, each checked against its SHA256: nothing new from PyPI runs next to the signing key
+          pip install --require-hashes --only-binary=:all: --no-deps -r .github/signing-requirements.txt
           V="${GITHUB_REF_NAME#v}"
           CH=stable; case "$V" in *-*) CH=beta;; esac
           mkdir -p dist

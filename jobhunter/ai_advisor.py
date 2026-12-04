@@ -26,6 +26,8 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from .i18n import t
+
 # weights in GB per (size, quant); KV cache GB per 1k tokens at f16; Ollama tag per quant
 FAMILY = {
     "3b": {"kv": 0.035, "q": {"q4": (1.9, "qwen2.5:3b"), "q8": (3.3, "qwen2.5:3b-instruct-q8_0")}},
@@ -182,48 +184,39 @@ def recommend(hw: dict, ollama: dict | None = None, current: dict | None = None)
     else:
         level = "good" if w_size == "14b" else "great"
 
-    where = {"apple": f"{b['gpu_name']} with {hw.get('ram_gb')} GB unified memory (macOS lets the GPU use about "
-                      f"{b['gpu_mem']} GB of it)",
-             "cpu": f"no GPU Ollama can use, so models run on the CPU ({hw.get('cpu') or 'CPU'}, {hw.get('cores')} "
-                    f"threads) from {hw.get('ram_gb')} GB RAM"}.get(
-        b["kind"], f"{b['gpu_name']} with {b['gpu_mem']} GB VRAM, plus {hw.get('ram_gb')} GB RAM")
-    reasons.append(f"This computer: {where}. About {b['gpu'] if gpu_on else b['cpu']} GB is free for one model "
-                   f"after leaving room for the system and other apps.")
-    reasons.append(f"Letters: {writer['size']} at {writer['quant']} ({writer['need_gb']} GB with a "
-                   f"{writer['num_ctx']}-token context) is the largest that fits {'fully on the GPU' if writer['where'] == 'gpu' else 'here'}."
-                   " For writing, a bigger model matters more than precision, so the size is chosen first.")
+    # every sentence goes through t(): the Local AI card follows the app's language
+    where = {"apple": t("{gpu} with {ram} GB unified memory (macOS lets the GPU use about {mem} GB of it)",
+                        gpu=b["gpu_name"], ram=hw.get("ram_gb"), mem=b["gpu_mem"]),
+             "cpu": t("no GPU Ollama can use, so models run on the CPU ({cpu}, {cores} threads) from {ram} GB RAM",
+                      cpu=hw.get("cpu") or "CPU", cores=hw.get("cores"), ram=hw.get("ram_gb"))}.get(
+        b["kind"]) or t("{gpu} with {mem} GB VRAM, plus {ram} GB RAM", gpu=b["gpu_name"], mem=b["gpu_mem"],
+                        ram=hw.get("ram_gb"))
+    reasons.append(t("This computer: {where}. About {gb} GB is free for one model after leaving room for the system and other apps.", where=where, gb=b["gpu"] if gpu_on else b["cpu"]))
+    fit = dict(size=writer["size"], quant=writer["quant"], gb=writer["need_gb"], ctx=writer["num_ctx"])
+    reasons.append(t("Letters: {size} at {quant} ({gb} GB with a {ctx}-token context) is the largest that fits fully on the GPU. For writing, a bigger model matters more than precision, so the size is chosen first.", **fit) if writer["where"] == "gpu" else
+                   t("Letters: {size} at {quant} ({gb} GB with a {ctx}-token context) is the largest that fits here. For writing, a bigger model matters more than precision, so the size is chosen first.", **fit))
     if extractor["model"] == writer["model"]:
-        reasons.append("Scoring uses the same model as letters: it fits, scores more consistently than 7B, and "
-                       "Ollama never has to swap models between jobs.")
+        reasons.append(t("Scoring uses the same model as letters: it fits, scores more consistently than 7B, and Ollama never has to swap models between jobs."))
     else:
-        reasons.append(f"Scoring uses {extractor['size']}: it runs on every new job, so it has to stay quick; "
-                       f"{extractor['size']} still follows the scoring rubric reliably.")
+        reasons.append(t("Scoring uses {size}: it runs on every new job, so it has to stay quick; {size} still follows the scoring rubric reliably.", size=extractor["size"]))
     if checker["model"] != writer["model"]:
-        reasons.append("The fact check uses a different, smaller model on purpose: a second opinion that doesn't "
-                       "share the writer's mistakes. Its prompts are short, so 4k context is enough.")
+        reasons.append(t("The fact check uses a different, smaller model on purpose: a second opinion that doesn't share the writer's mistakes. Its prompts are short, so 4k context is enough."))
     else:
-        reasons.append("The fact check reuses the letter model (nothing else fits better here) with a short 4k "
-                       "context. The rule-based validator still checks every claim against your facts.")
-    reasons.append("Context: 8k tokens fits a long job ad, the matched CV facts and the instructions. Too small a "
-                   "context makes Ollama silently cut the prompt, which is the most common cause of wrong scores.")
+        reasons.append(t("The fact check reuses the letter model (nothing else fits better here) with a short 4k context. The rule-based validator still checks every claim against your facts."))
+    reasons.append(t("Context: 8k tokens fits a long job ad, the matched CV facts and the instructions. Too small a context makes Ollama silently cut the prompt, which is the most common cause of wrong scores."))
 
     if level == "great":
-        reasons.append("This machine has room for 32B letters: noticeably better tone and structure, especially in Spanish.")
+        reasons.append(t("This machine has room for 32B letters: noticeably better tone and structure, especially in Spanish."))
     if level == "slow":
-        warnings.append("No usable GPU: a letter takes a few minutes and scoring a batch of jobs can take an hour. "
-                        "It works because jobhunter runs in the background, but keep the computer awake.")
+        warnings.append(t("No usable GPU: a letter takes a few minutes and scoring a batch of jobs can take an hour. It works because jobhunter runs in the background, but keep the computer awake."))
     if level == "weak":
-        warnings.append("Only a 3B model fits. Scores are usable, but letters (Spanish especially) are plainer and need "
-                        "a careful read before you send them.")
+        warnings.append(t("Only a 3B model fits. Scores are usable, but letters (Spanish especially) are plainer and need a careful read before you send them."))
     if level == "too_weak":
-        warnings.append(f"This computer is too small for good results ({hw.get('ram_gb')} GB RAM"
-                        f"{'' if gpu_on else ', no usable GPU'}). jobhunter can still run 3B models, slowly.")
+        warnings.append(t("This computer is too small for good results ({ram} GB RAM). jobhunter can still run 3B models, slowly.", ram=hw.get("ram_gb")) if gpu_on else
+                        t("This computer is too small for good results ({ram} GB RAM, no usable GPU). jobhunter can still run 3B models, slowly.", ram=hw.get("ram_gb")))
     fallback = None
     if level in ("weak", "too_weak", "slow"):
-        fallback = ("Better option: run Ollama on a stronger computer you own (a desktop with an NVIDIA card with 8 GB "
-                    "or more, or a Mac with 16 GB or more), start it with OLLAMA_HOST=0.0.0.0, and put "
-                    "http://<that-computer>:11434 in llm.ollama.host. Keep it on your home network or a private VPN; "
-                    "never expose port 11434 to the internet.")
+        fallback = t("Better option: run Ollama on a stronger computer you own (a desktop with an NVIDIA card with 8 GB or more, or a Mac with 16 GB or more), start it with OLLAMA_HOST=0.0.0.0, and put http://<that-computer>:11434 in llm.ollama.host. Keep it on your home network or a private VPN; never expose port 11434 to the internet.")
     # a bigger writer that only fits when part of it runs on the CPU
     alternative = None
     bigger = {"3b": "7b", "7b": "14b", "14b": "32b"}.get(w_size)
@@ -231,50 +224,45 @@ def recommend(hw: dict, ollama: dict | None = None, current: dict | None = None)
         n = need("14b", "q4", 8192)
         alternative = {"model": _tag("14b", "q4"), "size": "14B", "need_gb": n, "num_ctx": 8192,
                        "installed": _installed(models, _tag("14b", "q4")),
-                       "why": "Better letters, especially in Spanish, but about twice as slow as 7B on the CPU "
-                              "(several minutes per letter). Scoring stays on 7B."}
+                       "why": t("Better letters, especially in Spanish, but about twice as slow as 7B on the CPU (several minutes per letter). Scoring stays on 7B.")}
     elif bigger and gpu_on and need(bigger, "q4", 8192) <= b["split"]:
         n = need(bigger, "q4", 8192)
         if _where(n, b) == "split" and b["gpu"] / n >= 0.6:  # mostly on the CPU would be far too slow
             alternative = {"model": _tag(bigger, "q4"), "size": bigger.upper(), "need_gb": n, "num_ctx": 8192,
                            "installed": _installed(models, _tag(bigger, "q4")),
-                           "why": f"Better letters with {bigger.upper()}, but about {round(n - b['gpu'], 1)} GB of it "
-                                  "runs on the CPU, so each letter takes 2-5x longer. Scoring stays on the GPU."}
+                           "why": t("Better letters with {size}, but about {gb} GB of it runs on the CPU, so each letter takes 2-5x longer. Scoring stays on the GPU.",
+                                    size=bigger.upper(), gb=round(n - b["gpu"], 1))}
     if b["kind"] == "apple" and bigger == "14b" and need("14b", "q4", 8192) <= (hw.get("ram_gb") or 0) - 4:
-        tips.append("Advanced (Mac): `sudo sysctl iogpu.wired_limit_mb=12288` lets the GPU use more unified memory, "
-                    "enough for 14B letters. It resets at restart; close heavy apps while jobhunter writes.")
+        tips.append(t("Advanced (Mac): `sudo sysctl iogpu.wired_limit_mb=12288` lets the GPU use more unified memory, enough for 14B letters. It resets at restart; close heavy apps while jobhunter writes."))
 
     # ---- other hardware notes ----
     for g in hw.get("gpus", []):
         if not g.get("ollama_can_use") and not g.get("integrated") and g["vendor"] in ("AMD", "Intel"):
-            warnings.append(f"{g['name']}: {g['why']}, so Ollama uses the CPU instead.")
+            warnings.append(t("{name}: {why}, so Ollama uses the CPU instead.", name=g["name"], why=g["why"]))
     if len([g for g in hw.get("gpus", []) if g.get("ollama_can_use")]) > 1 and b["kind"] != "apple":
-        reasons.append("Several usable GPUs: Ollama can split one model across them, so the numbers above are "
-                       "conservative (they use the biggest card only).")
+        reasons.append(t("Several usable GPUs: Ollama can split one model across them, so the numbers above are conservative (they use the biggest card only)."))
     if gpu_on and b["kind"] != "apple" and writer["size"] == "14B" and b["gpu_mem"] < 16:
-        tips.append("Set OLLAMA_FLASH_ATTENTION=1 and OLLAMA_KV_CACHE_TYPE=q8_0 (system environment variables, then "
-                    "quit and reopen Ollama): the context then takes half the VRAM, which gives more headroom.")
+        tips.append(t("Set OLLAMA_FLASH_ATTENTION=1 and OLLAMA_KV_CACHE_TYPE=q8_0 (system environment variables, then quit and reopen Ollama): the context then takes half the VRAM, which gives more headroom."))
     if writer["num_ctx"] < 8192:
-        tips.append("The context had to be cut to 4k to fit. OLLAMA_FLASH_ATTENTION=1 plus OLLAMA_KV_CACHE_TYPE=q8_0 "
-                    "halves its memory; long job ads may otherwise be cut short.")
+        tips.append(t("The context had to be cut to 4k to fit. OLLAMA_FLASH_ATTENTION=1 plus OLLAMA_KV_CACHE_TYPE=q8_0 halves its memory; long job ads may otherwise be cut short."))
     if level in ("weak", "too_weak") or (b["kind"] == "apple" and (hw.get("ram_gb") or 0) <= 16):
-        tips.append("OLLAMA_MAX_LOADED_MODELS=1 keeps only one model in memory at a time, so other apps stay responsive.")
+        tips.append(t("OLLAMA_MAX_LOADED_MODELS=1 keeps only one model in memory at a time, so other apps stay responsive."))
 
     # ---- Ollama itself ----
     state = "not_installed" if not ollama.get("installed") else "not_running" if not ollama.get("running") else "ok"
     if state == "not_installed":
-        warnings.insert(0, "Ollama is not installed. Get it free from ollama.com/download, open it once, then come back.")
+        warnings.insert(0, t("Ollama is not installed. Get it free from ollama.com/download, open it once, then come back."))
     elif state == "not_running":
-        warnings.insert(0, "Ollama is installed but not running.")
+        warnings.insert(0, t("Ollama is installed but not running."))
     elif _ver(ollama.get("version", "")) < MIN_OLLAMA:
-        warnings.insert(0, f"Ollama {ollama.get('version')} is too old for structured output: update to 0.5 or newer.")
+        warnings.insert(0, t("Ollama {version} is too old for structured output: update to 0.5 or newer.",
+                             version=ollama.get("version")))
     if ollama and not ollama.get("local", True):
-        reasons.insert(0, f"Ollama runs on another computer ({ollama.get('host')}): these suggestions are for THIS "
-                          "computer's hardware, so check them against the one running Ollama.")
+        reasons.insert(0, t("Ollama runs on another computer ({host}): these suggestions are for THIS computer's hardware, so check them against the one running Ollama.", host=ollama.get("host")))
     for m in ollama.get("loaded") or []:
         if m.get("size_gb") and m.get("gpu_share", 1) < 0.95 and gpu_on:
-            warnings.append(f"{m['name']} is loaded with only {int(m['gpu_share'] * 100)}% on the GPU; the rest runs "
-                            "on the CPU, which is much slower. Close GPU-heavy apps or apply the suggestion below.")
+            warnings.append(t("{name} is loaded with only {pct}% on the GPU; the rest runs on the CPU, which is much slower. Close GPU-heavy apps or apply the suggestion below.",
+                              name=m["name"], pct=int(m["gpu_share"] * 100)))
 
     download = round(sum(t["download_gb"] for t in {t["model"]: t for t in tasks}.values()), 1)
     if b["kind"] != "cpu":
@@ -284,10 +272,12 @@ def recommend(hw: dict, ollama: dict | None = None, current: dict | None = None)
         except OSError:
             pass
         if disk_free is not None and download > disk_free - 5:
-            warnings.append(f"Downloading {download} GB needs more free disk space (about {disk_free} GB free).")
+            warnings.append(t("Downloading {gb} GB needs more free disk space (about {free} GB free).",
+                              gb=download, free=disk_free))
 
     cur = current or {}
     applied = bool(cur) and all(cur.get(t["task"]) == t["model"] for t in tasks)
+    tasks = [{**x, "label": t(x["label"])} for x in tasks]
     return {"level": level, "budget": b, "tasks": tasks, "alternative": alternative, "fallback": fallback,
             "warnings": warnings, "reasons": reasons, "tips": tips, "download_gb": download, "ollama_state": state,
             "server_env": server_env(level),
@@ -304,9 +294,12 @@ def server_env(level: str = "ok") -> dict:
 
 def apply(plan: dict, config_path: Path, use_alternative: bool = False) -> dict:
     """Write the plan into config.yaml (llm.models, llm.num_ctx), keeping a dated backup."""
-    import yaml
-    raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    shutil.copy2(config_path, config_path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}"))
+    from .config import edit_config
+    with edit_config(config_path) as raw:  # one config change at a time, saved atomically, with a dated backup
+        return _fill(raw, plan, use_alternative)
+
+
+def _fill(raw: dict, plan: dict, use_alternative: bool) -> dict:
     llm = raw.setdefault("llm", {})
     models = llm.setdefault("models", {})
     ctx = llm.get("num_ctx") if isinstance(llm.get("num_ctx"), dict) else {}
@@ -319,5 +312,4 @@ def apply(plan: dict, config_path: Path, use_alternative: bool = False) -> dict:
         ctx["writer"] = plan["alternative"]["num_ctx"]
     llm["num_ctx"] = ctx
     llm["tuned_for"] = f"{datetime.now():%Y-%m-%d} {plan['level']} ({plan['budget']['kind']}, {plan['budget']['gpu'] or plan['budget']['cpu']} GB)"
-    config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
     return {"models": models, "num_ctx": ctx}

@@ -25,6 +25,31 @@ def active() -> bool:
     return os.environ.get("JOBHUNTER_DESKTOP") == "1" and sys.platform in ("win32", "darwin")
 
 
+IDYES = 6
+
+
+def _win_box(text: str, flags: int, timeout_s: int) -> int:
+    """A Windows message box that closes itself after timeout_s (MessageBoxW alone waits for ever, and an unanswered
+    question would hold up Quit for good). Returns the button pressed, or 0 / 32000 when nobody answered."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    timed = getattr(user32, "MessageBoxTimeoutW", None)  # in every Windows since XP, not in the documentation
+    if timed is not None:
+        timed.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT, wintypes.WORD,
+                          wintypes.DWORD]
+        timed.restype = ctypes.c_int
+        return int(timed(None, text, APP_NAME, flags, 0, int(timeout_s * 1000)))
+    # No timed box: show the plain one on its own thread and stop waiting for it in time (it stays until closed).
+    import threading
+    out: dict = {}
+    th = threading.Thread(target=lambda: out.update(v=user32.MessageBoxW(None, text, APP_NAME, flags)),
+                          name="dialog", daemon=True)
+    th.start()
+    th.join(timeout_s)
+    return int(out.get("v") or 0)
+
+
 def ask(question: str, detail: str = "", timeout_s: int = 180) -> bool:
     """True only when the person presses Yes/Allow. Any error, timeout or close counts as No."""
     if not active():
@@ -32,10 +57,9 @@ def ask(question: str, detail: str = "", timeout_s: int = 180) -> bool:
     text = question + (f"\n\n{detail}" if detail else "")
     try:
         if sys.platform == "win32":
-            import ctypes
             # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 (No is the default) | MB_SETFOREGROUND | MB_TOPMOST
             flags = 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000
-            return ctypes.windll.user32.MessageBoxW(None, text, APP_NAME, flags) == 6  # IDYES
+            return _win_box(text, flags, timeout_s) == IDYES
         script = (f"display dialog {json.dumps(text)} with title {json.dumps(APP_NAME)} "
                   'buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel" with icon caution')
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout_s)
@@ -53,10 +77,9 @@ def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", ti
     text = question + (f"\n\n{detail}" if detail else "")
     try:
         if sys.platform == "win32":
-            import ctypes
             # MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST (Windows labels the buttons in its language)
             flags = 0x4 | 0x20 | 0x10000 | 0x40000
-            return ctypes.windll.user32.MessageBoxW(None, text, APP_NAME, flags) == 6  # IDYES
+            return _win_box(text, flags, timeout_s) == IDYES
         script = (f"display dialog {json.dumps(text)} with title {json.dumps(APP_NAME)} "
                   f"buttons {{{json.dumps(no)}, {json.dumps(yes)}}} default button {json.dumps(yes)} "
                   f"cancel button {json.dumps(no)} giving up after {int(timeout_s)}")

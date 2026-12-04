@@ -20,7 +20,7 @@ from typing import Iterator
 import requests
 
 from ..config import env
-from .base import UA, Job, is_recent, throttled, title_ok
+from .base import UA, Job, fetched, is_recent, throttled, title_ok
 
 URL = "https://api.ahtp.fi/kipa/p67/v2/jobpostings"
 SITE = "https://tyomarkkinatori.fi/henkiloasiakkaat/avoimet-tyopaikat"
@@ -93,3 +93,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
                 n += 1
                 if n >= scfg.get("max_jobs", 300):
                     break
+    fetched("tyomarkkinatori")  # only a fetch that got through counts for min_hours_between

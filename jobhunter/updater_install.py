@@ -9,9 +9,10 @@
    (stop work, let an email send finish, Stopping countdown) and, as the app exits, the installer starts:
    /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1. The installer starts the new version.
 3. Health check: the new version counts its starts in pending.json. Up and working for HEALTHY_AFTER seconds
-   (window channel open, workers running, database opens) = success. Two starts that never got there = the third
-   start rolls back: the kept installer of the old version runs silently and, if the new version changed the
-   database schema, the pre-update backup is restored on the old version's first start. The bad version is skipped.
+   (window channel open, workers running, database opens) = success. A normal quit before then (a restart for a
+   setting) does not count (clean_exit). Two starts that crashed or were killed first = the third start rolls back:
+   the kept installer of the old version runs silently and, if the new version changed the database schema, the
+   pre-update backup is restored on the old version's first start. The bad version is skipped.
 """
 from __future__ import annotations
 
@@ -441,6 +442,17 @@ def startup(cfg: dict) -> str:
         _save_pending(p)
         return ""
     return "exit" if rollback(cfg, p) else ""
+
+
+def clean_exit() -> None:
+    """The new version is quitting normally (Quit, a restart for a setting) before HEALTHY_AFTER: this start did not
+    fail, so it no longer counts toward a rollback. Only starts that crash or are killed do."""
+    p = load_pending()
+    if not p or p.get("status") != "installing" or str(updater.parse(updater.current())) != p.get("to"):
+        return
+    if int(p.get("starts") or 0) > 0:
+        p["starts"] = int(p["starts"]) - 1
+        _save_pending(p)
 
 
 def rollback(cfg: dict, p: dict) -> bool:

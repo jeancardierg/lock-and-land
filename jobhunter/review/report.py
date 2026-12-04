@@ -5,6 +5,7 @@ screenshots) and keeps it in memory; the user reads exactly that text, then /api
 so nothing is collected again between preview and send."""
 from __future__ import annotations
 
+import logging
 import threading
 
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -15,6 +16,7 @@ from ..config import load_config
 from ..i18n import t as tr
 from .connections import local_only
 
+log = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(local_only)])
 _built: dict[str, dict] = {}  # report id -> report, until it is sent (a few at most)
 _lock = threading.Lock()
@@ -82,7 +84,14 @@ def preview(form: dict = Body(...)) -> dict:
 @router.post("/api/report/send")
 def send(body: dict = Body(...)) -> dict:
     report = _report(body.get("id"))
-    out = feedback.send(report, load_config())
+    try:
+        out = feedback.send(report, load_config())
+    except HTTPException:
+        raise
+    except Exception as e:  # a bare 500 left the page's message empty
+        log.exception("report send failed")
+        raise HTTPException(500, tr("Sending failed ({error}). Try again, or use Send with my email app.",
+                                    error=type(e).__name__))
     if out["route"] in ("direct", "email"):
         with _lock:
             _built.pop(report["id"], None)

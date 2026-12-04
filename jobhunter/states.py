@@ -7,6 +7,7 @@ tracker (which adds interview / offer / rejected / withdrawn after a job is subm
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 
 STATES = ["queued", "extracted", "filtered", "relocation", "scored", "generated", "needs_review", "approved",
           "submitting", "awaiting_click", "needs_human", "submitted", "rejected", "failed"]
@@ -20,8 +21,8 @@ ALLOWED: dict[str, set[str]] = {
     "generated": {"needs_review", "failed"},
     "needs_review": {"approved", "rejected", "generated", "needs_review", "submitted", "scored"},
     "approved": {"submitting", "needs_review", "submitted", "rejected", "needs_human"},
-    "submitting": {"awaiting_click", "needs_human", "failed", "submitted", "approved"},
-    "awaiting_click": {"submitted", "needs_human", "failed", "approved"},
+    "submitting": {"awaiting_click", "needs_human", "failed", "submitted", "approved", "rejected"},  # Drop it on Waiting
+    "awaiting_click": {"submitted", "needs_human", "failed", "approved", "rejected"},
     "needs_human": {"submitted", "rejected", "approved", "failed"},
     "failed": {"queued", "scored", "rejected", "generated", "submitted"},
     "rejected": {"queued", "scored"},
@@ -54,11 +55,17 @@ class IllegalTransition(RuntimeError):
 
 
 def transition(conn: sqlite3.Connection, job_id: int, to: str, actor: str = "system", reason: str = "",
-               legacy: str | None = None, **fields) -> str:
-    """Move job_id to `to`. Returns the previous state. Raises IllegalTransition if not allowed now."""
+               legacy: str | None = None, only_from: Iterable[str] | None = None, **fields) -> str:
+    """Move job_id to `to`. Returns the previous state. Raises IllegalTransition if not allowed now.
+    only_from narrows the states the job may be in right now (checked in the same UPDATE, so two callers racing
+    each other can't both pass)."""
     if to not in ALLOWED:
         raise ValueError(f"unknown state {to}")
     srcs = FROM.get(to, [])
+    if only_from is not None:
+        srcs = [s for s in srcs if s in set(only_from)]
+        if not srcs:
+            raise ValueError(f"no allowed state moves to {to} from {sorted(only_from)}")
     cols = "".join(f", {k}=?" for k in fields)
     with conn:
         row = conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()

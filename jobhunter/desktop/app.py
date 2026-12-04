@@ -19,6 +19,7 @@ from pathlib import Path
 from jobhunter.branding import APP_NAME
 
 log = logging.getLogger("jobhunter.desktop")
+QUIT_GRACE = 10.0  # seconds background work gets to stop on its own when quitting, before it is cut off
 
 
 def _cli(argv: list[str]) -> int:
@@ -43,12 +44,42 @@ def main(argv: list[str] | None = None) -> int:
         return window.check()
     if argv and argv[0] not in ("--tray", "--restart"):
         return _cli(argv)
-    if argv and argv[0] == "--restart":
-        time.sleep(1.5)  # let the old instance release the port and its files
+    restarting = bool(argv and argv[0] == "--restart")
     from jobhunter.desktop import move
     if not os.environ.get("JOBHUNTER_HOME"):
-        move.run_pending()  # a data-folder change requested on the Configuration page (before HOME is fixed)
-    return Tray(restarting=bool(argv and argv[0] == "--restart"), quiet=bool(argv and argv[0] == "--tray")).run()
+        # A data-folder change requested on the Configuration page (before HOME is fixed). On a restart the old
+        # instance may still be quitting: never copy a folder it can still write to. Still there: the move waits.
+        old = _wait_for_old(move.current_home() / "data", _restart_wait()) if restarting else None
+        if old is not None or not restarting:
+            if old is not None:
+                old.release()  # Tray.run takes the lock of the data folder it ends up using
+            move.run_pending()
+    return Tray(restarting=restarting, quiet=bool(argv and argv[0] == "--tray")).run()
+
+
+def _restart_wait() -> float:
+    """How long a restart waits for the old instance: as long as its quit can take (an email being sent, then the
+    grace for background work) plus a margin for its window and the process itself to end."""
+    from jobhunter.shutdown import Countdown
+    return Countdown().send_cap + QUIT_GRACE + 15
+
+
+def _wait_for_old(data_dir: Path, seconds: float):
+    """Wait until no other instance uses data_dir: its lock is released (the process is gone) and nothing answers
+    on its window channel. Returns the lock, now held, or None if the other instance is still there after
+    `seconds`. Counts its own sleeps, so a slow check never shortens the wait."""
+    from jobhunter.desktop import ipc, single
+    lock, waited = None, 0.0
+    while True:
+        lock = lock or single.acquire(data_dir)
+        if lock is not None and not ipc.running(data_dir):
+            return lock
+        if waited >= seconds:
+            if lock is not None:
+                lock.release()
+            return None
+        time.sleep(0.5)
+        waited += 0.5
 
 
 def _show_running(data_dir: Path) -> bool:
@@ -88,9 +119,11 @@ class Tray:
         self._quit_lock = threading.Lock()
         self._quitting = False
         self._countdown = None
+        self._need: list[str] = []  # what needs you, from the last check (keeps the tray amber across a pause)
         self.update_ready: str | None = None  # a newer version found by the daily update check
         self._after_exit: list[str] | None = None  # the update installer to start as the app exits
         self._install_on_quit = True
+        self._lock = None  # the one-app-per-data-folder lock (desktop/single.py), held while the app runs
 
     # ---------- setup ----------
     def _logging(self) -> None:
@@ -106,12 +139,43 @@ class Tray:
         logging.getLogger("httpx").setLevel(logging.WARNING)
 
     def run(self) -> int:
+        try:
+            return self._run()
+        finally:
+            if self._lock is not None:  # quitting ends the process (os._exit), which also releases it
+                self._lock.release()
+                self._lock = None
+
+    def _single_instance(self, data: Path):
+        """Take the one-app-per-data-folder lock (desktop/single.py). None: don't start (already running)."""
+        from jobhunter.desktop import ipc, single
+        from jobhunter.i18n import t
+        lock = None if self.restarting else single.acquire(data)
+        if lock is None and not self.restarting and _show_running(data):
+            return None  # already running: it shows its window
+        if lock is None:  # a restart, or an instance that is still quitting: wait until it has really exited
+            lock = _wait_for_old(data, _restart_wait())
+        if lock is not None and not ipc.running(data):
+            return lock
+        if lock is not None:
+            lock.release()
+        if not _show_running(data):  # it neither exits nor answers
+            _fatal(t("{app} is still closing. Try again in a minute.", app=APP_NAME))
+        return None
+
+    def _run(self) -> int:
         os.environ["JOBHUNTER_DESKTOP"] = "1"
         from jobhunter import connections, secrets, sqldb
-        from jobhunter.config import FROZEN, HOME, load_config
+        from jobhunter.config import DATA, FROZEN, HOME, load_config
         connections.ensure_home()
         self._logging()
         log.info("starting jobhunter desktop, data folder %s", HOME)
+        DATA.mkdir(parents=True, exist_ok=True)
+        # First, before the database, a restore or the window channel: one app per data folder. A restart waits here
+        # for the old instance to exit for real (a quit can take over 100 s while an email is being sent).
+        self._lock = self._single_instance(DATA)
+        if self._lock is None:
+            return 0
         try:  # a backup restore asked for on the Configuration page, before anything opens the database
             from jobhunter import backup
             backup.run_pending_restore()
@@ -127,15 +191,6 @@ class Tray:
             _fatal("No OS keychain is available, so Lock & Land can't store sign-ins safely.\n" + secrets.backend_name())
             return 2
         cfg = load_config()
-        from jobhunter.config import DATA
-        from jobhunter.desktop import ipc
-        for _ in range(40 if self.restarting else 0):  # restart: wait for the old instance to stop
-            if not ipc.running(DATA):
-                break
-            time.sleep(0.5)
-        if ipc.running(DATA):  # already running: ask it to show its window
-            _show_running(DATA)
-            return 0
         try:  # after an update: count this start, or hand over to a rollback (jobhunter/updater_install.py)
             from jobhunter import updater_install
             if updater_install.startup(cfg) == "exit":
@@ -161,6 +216,8 @@ class Tray:
         threading.Thread(target=self._watch, name="watch", daemon=True).start()
         threading.Thread(target=self._updates, name="updates", daemon=True).start()
         threading.Thread(target=self._update_health, name="update-health", daemon=True).start()
+        threading.Thread(target=self._warm_hardware, name="hardware", daemon=True).start()
+        threading.Thread(target=self._watch_prefs, name="watch-prefs", daemon=True).start()
         from jobhunter import criteria
         if not criteria.done():
             threading.Timer(1.0, lambda: self.win.open("/setup")).start()  # ask for job criteria once
@@ -184,6 +241,17 @@ class Tray:
         except Exception as e:
             log.exception("workers failed to start")
             _fatal(f"Background workers failed to start: {e}")
+
+    def _warm_hardware(self) -> None:
+        """Look at the hardware once in the background (up to a minute of probes on Windows), so the AI setup and
+        the Report a problem preview find the answer ready."""
+        if self.stop_evt.wait(20):  # after the start rush
+            return
+        try:
+            from jobhunter import hardware
+            hardware.detect()
+        except Exception as e:
+            log.info("hardware check: %s", type(e).__name__)
 
     def _heartbeat(self) -> None:
         from jobhunter.__main__ import beat
@@ -230,8 +298,7 @@ class Tray:
                 cfg = load_config()
                 info = updater.check(cfg)
                 self.update_ready = info.get("latest") if info.get("available") else None
-                if self.icon:
-                    self.icon.update_menu()
+                self.refresh_menu()
                 updater.maybe_notify(cfg, info)
             except Exception as e:
                 log.info("update check: %s", e)
@@ -270,21 +337,65 @@ class Tray:
                 log.debug("watch: %s", e)
             self.stop_evt.wait(120)
 
+    def _watch_prefs(self) -> None:
+        """The window saves the language, light/dark and the close choice in window/prefs.json from its own process:
+        when that file changes, rebuild the tray menu so its texts and ticks match (Windows and macOS only build the
+        menu when asked)."""
+        from jobhunter.config import DATA
+        f = DATA / "window" / "prefs.json"
+
+        def stamp():
+            try:
+                st = f.stat()
+                return st.st_mtime_ns, st.st_size
+            except OSError:
+                return None
+        last = stamp()
+        while not self.stop_evt.wait(1):
+            now = stamp()
+            if now != last:
+                last = now
+                self.refresh_menu()
+
     # ---------- tray ----------
+    def refresh_menu(self) -> None:
+        """Rebuild the tray menu now (after the language, theme or close choice changed outside the tray).
+        macOS: AppKit menus may only be touched on the main thread, so the rebuild is posted there."""
+        icon = self.icon
+        if not icon:
+            return
+        try:
+            if sys.platform == "darwin" and threading.current_thread() is not threading.main_thread():
+                from PyObjCTools import AppHelper
+                AppHelper.callAfter(icon.update_menu)
+            else:
+                icon.update_menu()
+        except Exception as e:
+            log.debug("tray menu: %s", e)
+
     def _state(self, need: list[str] | None = None) -> str:
         from jobhunter.tasks import paused
         if paused():
             return "paused"
         return "attention" if need else "ok"
 
-    def _set_state(self, need: list[str]) -> None:
+    def _set_state(self, need: list[str] | None = None) -> None:
+        """need: what needs you now; None keeps the last check's answer (Pause / Resume in the tray)."""
+        if need is not None:
+            self._need = list(need)
         if not self.icon:
             return
         from jobhunter.desktop.icon import image
+        from jobhunter.i18n import t
+        need = self._need
         st = self._state(need)
         self.icon.icon = image(64, st)
-        self.icon.title = {"ok": APP_NAME, "paused": f"{APP_NAME} (paused)",
-                           "attention": f"{APP_NAME}: sign-in needed (" + ", ".join(need) + ")"}[st]
+        if st == "paused":
+            self.icon.title = t("{app} (paused)", app=APP_NAME)
+        elif st == "attention":
+            self.icon.title = t("{app}: sign-in needed ({what})", app=APP_NAME, what=", ".join(_need_name(n) for n in need))
+        else:
+            self.icon.title = APP_NAME
 
     def _tray(self) -> int:
         try:
@@ -306,8 +417,11 @@ class Tray:
 
         def fetch_now(*_):
             from jobhunter import tasks
-            tasks.ingest_all()  # enqueue on the main queue
             from jobhunter.i18n import t
+            if paused():  # a paused app fetches nothing: say so instead of promising new jobs
+                self._notify(t("Background work is paused"), t("Untick Pause background work in the tray menu to fetch jobs."))
+                return
+            tasks.ingest_all()  # enqueue on the main queue
             self._notify(t("Fetching jobs now"), t("New jobs appear in the review page as they are scored."))
 
         def toggle_pause(*_):
@@ -315,7 +429,7 @@ class Tray:
                 PAUSE.unlink(missing_ok=True)
             else:
                 PAUSE.write_text(time.strftime("%Y-%m-%d %H:%M"), encoding="utf-8")
-            self._set_state([])
+            self._set_state()  # Resume goes back to amber if a sign-in still needs you
 
         def toggle_login(*_):
             autostart.disable() if autostart.enabled() else autostart.enable()
@@ -377,6 +491,8 @@ class Tray:
             pystray.MenuItem(lambda _i: i18n.t("Quit {app}", app=APP_NAME), lambda *_: self.quit()),
         )
         self.icon = pystray.Icon("jobhunter", image(64, self._state()), APP_NAME, menu)
+        from jobhunter import connections
+        connections.MENU_HOOK = self.refresh_menu
         self.icon.run()
         return 0
 
@@ -415,7 +531,7 @@ class Tray:
         else:
             threading.Thread(target=self._shutdown, args=(ask_ollama,), name="quit", daemon=True).start()
 
-    GRACE = 10.0  # seconds background work gets to stop on its own before it is cut off
+    GRACE = QUIT_GRACE
     SHOW_AFTER = 1.5  # most quits are done by then: only show the Stopping window when they aren't
 
     def _busy(self) -> bool:
@@ -423,11 +539,37 @@ class Tray:
         return bool(shutdown.running())
 
     def _shutdown(self, ask_ollama: bool) -> None:
+        """Whatever fails or raises on the way, the process always ends: Quit must never leave a half-closed app."""
+        try:
+            self._stop_all(ask_ollama)
+        except BaseException as e:  # noqa: BLE001 (even an unexpected error must not keep the app running)
+            log.exception("quitting: %s; closing anyway", type(e).__name__)
+        finally:
+            if self.icon:
+                try:
+                    self.icon.stop()
+                except Exception as e:
+                    log.warning("tray icon: %s", e)
+            self._exit(0)
+
+    def _step(self, what: str, fn) -> None:
+        """One closing step: an error is logged and the next step still runs."""
+        try:
+            fn()
+        except Exception as e:
+            log.warning("quitting: %s failed (%s: %s)", what, type(e).__name__, e)
+
+    def _stop_all(self, ask_ollama: bool) -> None:
         from jobhunter import connections, shutdown
         from jobhunter.i18n import t
         log.info("quitting")
         self._prepare_install_on_quit()
-        close_ollama = self._ask_close_ollama() if ask_ollama else False
+        close_ollama = False
+        if ask_ollama:
+            try:
+                close_ollama = self._ask_close_ollama()
+            except Exception as e:  # no answer counts as No: keep Ollama running
+                log.warning("close Ollama question: %s", e)
         shutdown.STOP.set()
         self.stop_evt.set()
         for c in self.consumers:
@@ -438,6 +580,11 @@ class Tray:
         cd = self._countdown = shutdown.Countdown(self.GRACE)
         connections.QUIT_NOW_HOOK = cd.quit_now
         connections.QUIT_STATUS = lambda: {"remaining": cd.remaining(), "sending": shutdown.sends_in_progress()}
+        try:  # a normal quit or restart right after an update is not a failed start (only crashes count)
+            from jobhunter import updater_install
+            updater_install.clean_exit()
+        except Exception as e:
+            log.warning("update start count: %s", e)
         shown = False
         while True:
             busy, sends = self._busy(), shutdown.sends_in_progress()
@@ -452,11 +599,11 @@ class Tray:
         forced = self._busy()
         if forced:
             log.warning("still running after %.0f s (%s): closing anyway", self.GRACE, ", ".join(shutdown.running()))
-        self._release_ai(close_ollama)
+        self._step("freeing the AI's memory", lambda: self._release_ai(close_ollama))
         if self.win:
-            self.win.close()
+            self._step("closing the window", self.win.close)
         if self.server:
-            self.server.close()
+            self._step("closing the window channel", self.server.close)
         log.info("stopped%s", " (forced)" if forced else "")
         if self._after_exit:
             try:
@@ -465,9 +612,6 @@ class Tray:
                 log.info("update installer started")
             except Exception as e:
                 log.error("could not start the update installer: %s", e)
-        if self.icon:
-            self.icon.stop()
-        self._exit(0)
 
     def _prepare_install_on_quit(self) -> None:
         """"Install when I quit": a plain quit (not a restart) installs the downloaded update."""
@@ -526,6 +670,17 @@ class Tray:
             return
         if not self._busy():  # a reply still being generated would hold the release up: it ends when we exit
             hardware.release_models(host, 2)
+
+
+def _need_name(key: str) -> str:
+    """A readable name for something that needs you (connections.needs_attention keys), for the tray tooltip."""
+    from jobhunter import connections
+    from jobhunter.i18n import t
+    names = {"gmail": "Gmail", "db": t("database"), "facts": t("your facts profile"), "cv": t("your CV"),
+             "ai": t("Local AI"), "criteria": t("job criteria"), "import": t("import your old data")}
+    if key in names:
+        return names[key]
+    return (connections.SOURCES.get(key) or {}).get("name") or key
 
 
 def _open_path(p: Path) -> None:

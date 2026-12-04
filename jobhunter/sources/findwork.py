@@ -6,7 +6,7 @@ from typing import Iterator
 
 from ..config import env
 from ..regions import remote_words_for
-from .base import Job, get_json, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, is_recent, location_ok, throttled, title_ok
 
 URL = "https://findwork.dev/api/jobs/"
 
@@ -37,3 +37,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
             if title_ok(job["title"], cfg) and (job["remote"] or location_ok(job["location"], remote_words_for(cfg))) \
                     and is_recent(job["posted_at"], days):
                 yield job
+    fetched("findwork")  # only a fetch that got through counts for min_hours_between

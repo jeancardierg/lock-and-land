@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import shutil
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,6 +70,10 @@ def due(now: float | None = None) -> bool:
     return (now or time.time()) - newest >= EVERY_H * 3600 - 300
 
 
+_writing: set[Path] = set()   # .part files backups in this app are writing now
+_writing_lock = threading.Lock()
+
+
 def daily(force: bool = False, path: Path | None = None) -> dict:
     path = Path(path or DATA / "jobhunter.db")
     if not path.exists():
@@ -86,14 +91,24 @@ def daily(force: bool = False, path: Path | None = None) -> dict:
         return {"health": _write_health(False, "; ".join(res[:5]))}
     _dir().mkdir(parents=True, exist_ok=True)
     dst = _dir() / f"jobhunter-{datetime.now().strftime('%Y%m%d-%H%M')}.db"
-    for stale in _dir().glob("*.part"):  # left by a backup that was cut off (app force-closed, PC switched off)
-        stale.unlink(missing_ok=True)
-    part = dst.with_name(dst.name + ".part")  # not listed as a backup until it is complete
+    # not listed as a backup until it is complete; its own name, so two backups at once (Back up now pressed twice,
+    # the install-time backup and the hourly one) never write or delete each other's file
+    part = dst.with_name(f"{dst.name}.{os.getpid()}-{threading.get_ident()}.part")
+    with _writing_lock:
+        for stale in _dir().glob("*.part"):  # left by a backup that was cut off (app force-closed, PC switched off)
+            if stale not in _writing:
+                stale.unlink(missing_ok=True)
+        _writing.add(part)
     try:
-        sqldb.copy(conn, part)
+        try:
+            sqldb.copy(conn, part)
+        finally:
+            conn.close()
+        os.replace(part, dst)
     finally:
-        conn.close()
-    os.replace(part, dst)
+        with _writing_lock:
+            _writing.discard(part)
+        part.unlink(missing_ok=True)   # only there if the copy failed
     for old in backups()[KEEP:]:
         (_dir() / old["name"]).unlink(missing_ok=True)
     log.info("database ok, backed up to %s", dst.name)
@@ -108,9 +123,16 @@ def request_restore(name: str) -> dict:
     if name not in {b["name"] for b in backups()}:
         raise ValueError("No such backup")
     src = _dir() / name
-    conn = sqldb.connect(src)  # must open with this computer's key, or restoring it would lock you out
-    ok = conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-    conn.close()
+    conn = None
+    try:  # must open with this computer's key, or restoring it would lock you out
+        conn = sqldb.connect(src)
+        ok = conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+    except Exception as e:  # not a database, damaged, or locked with another key
+        log.warning("restore: %s can't be read: %s", name, e)
+        ok = False
+    finally:
+        if conn is not None:
+            conn.close()
     if not ok:
         raise ValueError(f"{name} fails the database check; pick another backup")
     _pending().write_text(name, encoding="utf-8")
@@ -118,23 +140,42 @@ def request_restore(name: str) -> dict:
 
 
 def run_pending_restore() -> dict | None:
-    """At start, before the database is opened: swap in the staged backup. The current file is kept."""
+    """At start, before the database is opened: swap in the staged backup. The current file is kept.
+    If the swap fails (on Windows a file still in use can't be renamed), everything is put back and the restore
+    stays pending for the next start: it is never silently forgotten."""
     p = _pending()
     if not p.exists():
         return None
     name = p.read_text(encoding="utf-8").strip()
     src = _dir() / name
     dst = DATA / "jobhunter.db"
-    p.unlink(missing_ok=True)
     if not src.exists():
+        p.unlink(missing_ok=True)
         log.error("restore: %s is gone", name)
         return {"error": f"{name} not found"}
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    for side in ("", "-wal", "-shm"):
-        f = dst.with_name(dst.name + side)
-        if f.exists():
-            os.replace(f, f.with_name(f"{dst.name}.replaced-{stamp}{side}"))
-    shutil.copy2(src, dst)
+    moved: list[tuple[Path, Path]] = []
+    try:
+        for side in ("", "-wal", "-shm"):
+            f = dst.with_name(dst.name + side)
+            if f.exists():
+                kept = f.with_name(f"{dst.name}.replaced-{stamp}{side}")
+                os.replace(f, kept)
+                moved.append((kept, f))
+        shutil.copy2(src, dst)
+    except OSError:
+        if not any(f == dst for _, f in moved):  # no database before: drop a half-made copy
+            try:
+                dst.unlink(missing_ok=True)
+            except OSError:
+                pass
+        for kept, f in reversed(moved):  # put the current files back (over a half-made copy)
+            try:
+                os.replace(kept, f)
+            except OSError as e:
+                log.error("restore: could not put %s back (%s)", f.name, e)
+        raise
+    p.unlink(missing_ok=True)
     log.warning("restored the database from %s (previous file kept as jobhunter.db.replaced-%s)", name, stamp)
     _write_health(True, f"restored from {name}", name)
     return {"restored": name, "kept": f"jobhunter.db.replaced-{stamp}"}

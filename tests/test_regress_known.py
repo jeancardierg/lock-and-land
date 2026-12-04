@@ -216,13 +216,14 @@ def test_K_18_version_is_the_same_in_every_file():
 # PR #46 (not merged): the self-test's map check must run on the review page "/"
 # =====================================================================================================================
 
-@_xfail("K-22: PR #46 not on main: selftest runs toggleMap() on whatever page was checked last (/report)")
 def test_K_22_selftest_opens_the_review_page_before_the_map_check():
     from jobhunter.desktop import window
     src = inspect.getsource(window.selftest)
     i = src.index('js("toggleMap()")')
     before = src[max(0, i - 400):i]
-    assert re.search(r"""_navigate\(\s*["']/["']\s*\)""", before), "toggleMap() must run after going back to /"
+    # PR #46: the map lives on the job criteria page, so the self-test opens /setup right before toggleMap()
+    assert re.search(r"""_navigate\(\s*["']/setup["']\s*\)""", before), \
+        "toggleMap() must run on the page that has the map (/setup), not on whatever page was checked last"
 
 
 # =====================================================================================================================
@@ -231,7 +232,6 @@ def test_K_22_selftest_opens_the_review_page_before_the_map_check():
 
 # ---- K-1 (P0) job titles, companies and URLs land in the log that "Report a problem" sends ----
 
-@_xfail("K-1: notify.toast logs the alert body (job title, company) on Linux and when a toast fails")
 def test_K_1a_notification_text_is_not_logged(caplog, monkeypatch):
     from jobhunter import notify
     monkeypatch.setattr(notify.sys, "platform", "linux")
@@ -240,7 +240,6 @@ def test_K_1a_notification_text_is_not_logged(caplog, monkeypatch):
     assert "Contoso Robotics" not in caplog.text and "Senior Endpoint Engineer" not in caplog.text
 
 
-@_xfail("K-1: enrich logs the full job URL when a fetch fails (enrich.py resolve/enrich)")
 def test_K_1b_job_urls_are_not_logged(caplog, monkeypatch):
     from jobhunter import enrich
     url = "https://boards.greenhouse.io/contoso-robotics/jobs/4455667"
@@ -265,7 +264,6 @@ def _old_instance(n_alive: int):
     return st, running
 
 
-@_xfail("K-2: --restart swaps in a staged backup before waiting for the old instance to stop")
 def test_K_2a_restore_waits_for_the_old_instance(monkeypatch):
     from jobhunter import backup, updater_install
     from jobhunter.desktop import app, ipc
@@ -281,7 +279,6 @@ def test_K_2a_restore_waits_for_the_old_instance(monkeypatch):
     assert seen == [False], "the backup was swapped in while the old instance still had the database open"
 
 
-@_xfail("K-2: --restart runs a pending data-folder move 1.5 s in, while the old instance may still write")
 def test_K_2b_data_folder_move_waits_for_the_old_instance(monkeypatch):
     from jobhunter.desktop import app, ipc, move
     st, running = _old_instance(3)
@@ -302,7 +299,6 @@ def test_K_2b_data_folder_move_waits_for_the_old_instance(monkeypatch):
     assert seen == [False], "the data folder was copied while the old instance was still running"
 
 
-@_xfail("K-2: restore.pending is deleted before the swap; a locked file (Windows) drops the restore for good")
 def test_K_2c_a_failed_restore_stays_pending(tmp_path, monkeypatch):
     from jobhunter import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
@@ -328,7 +324,6 @@ def test_K_2c_a_failed_restore_stays_pending(tmp_path, monkeypatch):
 # ---- K-3 (P1) no single-instance guard ----
 
 @pytest.mark.skipif(sys.platform == "win32", reason="uses the Unix socket family")
-@_xfail("K-3: a second Server on the same data folder steals the socket and rewrites ipc.key")
 def test_K_3_second_instance_does_not_hijack_the_first(tmp_path):
     from jobhunter.desktop import ipc
 
@@ -360,13 +355,11 @@ def test_K_3_second_instance_does_not_hijack_the_first(tmp_path):
     ("dXNlcjpwYXNzd29yZA==", "Authorization: Basic dXNlcjpwYXNzd29yZA=="),
     ("AAH-dqTcvCHvGWJxfSeofSAsKPALDsawq", "bot 123456789:AAH-dqTcvCHvGWJxfSeofSAsKPALDsawq"),
 ], ids=["json-password", "json-client-secret", "app-password-spaces", "refresh-token", "basic-auth", "telegram"])
-@_xfail("K-4: feedback.scrub misses this kind of secret")
 def test_K_4a_scrub_removes_secrets(secret, text):
     from jobhunter import feedback
     assert secret not in feedback.scrub(text)
 
 
-@_xfail("K-4: window.log has no RedactFilter, but Report a problem attaches it")
 def test_K_4b_window_log_is_redacted(tmp_path, monkeypatch):
     import logging
 
@@ -389,16 +382,52 @@ def test_K_4b_window_log_is_redacted(tmp_path, monkeypatch):
 
 # ---- K-5 (P1) Ollama at "localhost" ----
 
-@_xfail("K-5: default Ollama host is http://localhost:11434 (IPv6 ::1 tried first on Windows: slow/refused)")
 def test_K_5_default_ollama_host_is_ipv4():
     from jobhunter import llm
     assert "localhost" not in llm.host({})
     assert "localhost" not in (ROOT / "config.example.yaml").read_text(encoding="utf-8").split("ollama:", 1)[1][:400]
 
 
+def test_K_5b_a_host_you_set_is_kept():
+    from jobhunter import llm
+    assert llm.host({"llm": {"ollama": {"host": "http://localhost:11434/"}}}) == "http://localhost:11434"
+    assert llm.host({"llm": {"ollama": {"host": "http://gpu-box:11434"}}}) == "http://gpu-box:11434"
+
+
+
+@pytest.mark.parametrize("old,new", [
+    ("http://localhost:11434", "http://127.0.0.1:11434"),
+    ("http://localhost:11434/", "http://127.0.0.1:11434/"),
+    ("localhost:11434", "127.0.0.1:11434"),
+    ("http://LOCALHOST:9999", "http://127.0.0.1:9999"),
+])
+def test_K_5c_old_config_localhost_is_rewritten_once(tmp_path, old, new):
+    import yaml
+    from jobhunter import config
+    p = tmp_path / "config.yaml"
+    p.write_text(yaml.safe_dump({"llm": {"ollama": {"host": old, "model": "m"}}, "other": 1}), encoding="utf-8")
+    cfg = config.load_config(p)
+    assert cfg["llm"]["ollama"]["host"] == new
+    saved = yaml.safe_load(p.read_text(encoding="utf-8"))
+    assert saved["llm"]["ollama"]["host"] == new and saved["llm"]["ollama"]["model"] == "m" and saved["other"] == 1
+    assert list(tmp_path.glob("config.yaml.bak-*")), "no backup before the rewrite"
+    before = p.read_text(encoding="utf-8")
+    config.load_config(p)
+    assert p.read_text(encoding="utf-8") == before and len(list(tmp_path.glob("config.yaml.bak-*"))) == 1
+
+
+@pytest.mark.parametrize("host", ["http://gpu-box:11434", "http://localhost.example:11434", "http://192.168.1.5:11434"])
+def test_K_5c_other_hosts_are_left_alone(tmp_path, host):
+    import yaml
+    from jobhunter import config
+    p = tmp_path / "config.yaml"
+    p.write_text(yaml.safe_dump({"llm": {"ollama": {"host": host}}}), encoding="utf-8")
+    before = p.read_text(encoding="utf-8")
+    assert config.load_config(p)["llm"]["ollama"]["host"] == host
+    assert p.read_text(encoding="utf-8") == before and not list(tmp_path.glob("config.yaml.bak-*"))
+
 # ---- K-6 (P1) Quit can hang for ever ----
 
-@_xfail("K-6: Tray._shutdown has no try/finally: one failing step and the process never exits")
 def test_K_6a_quit_exits_even_when_a_step_fails(monkeypatch, quit_reset):
     tr, exits = _quiet_tray(monkeypatch, _QuitWin(close_raises=True))
     try:
@@ -408,7 +437,6 @@ def test_K_6a_quit_exits_even_when_a_step_fails(monkeypatch, quit_reset):
     assert exits == [0], "a failing window close left the app running with no way to quit"
 
 
-@_xfail("K-6: confirm.choose/ask on Windows (MessageBoxW) ignore timeout_s: an unanswered dialog blocks Quit")
 def test_K_6b_windows_dialog_respects_its_timeout(monkeypatch):
     """Runs on Linux by playing user32.MessageBoxW: a dialog nobody answers."""
     from jobhunter.desktop import confirm
@@ -433,9 +461,29 @@ def test_K_6b_windows_dialog_respects_its_timeout(monkeypatch):
     assert finished and out.get("v") is False
 
 
+def test_K_6c_windows_dialog_uses_the_self_closing_message_box(monkeypatch):
+    """Real Windows has MessageBoxTimeoutW: it gets the timeout in ms, and its 'timed out' answer counts as No."""
+    from jobhunter.desktop import confirm
+    calls = []
+
+    class Fn:
+        def __call__(self, hwnd, text, title, flags, lang, ms):
+            calls.append(ms)
+            return 32000  # MB_TIMEDOUT
+
+    class User32:
+        MessageBoxTimeoutW = Fn()
+
+    monkeypatch.setattr(ctypes, "windll", type("W", (), {"user32": User32})(), raising=False)
+    monkeypatch.setattr(confirm.sys, "platform", "win32")
+    monkeypatch.setenv("JOBHUNTER_DESKTOP", "1")
+    assert confirm.choose("Close Ollama too?", timeout_s=7) is False
+    assert confirm.ask("Send this email?", timeout_s=9) is False
+    assert calls == [7000, 9000]
+
+
 # ---- K-7 (P1) gpu_tick piles up behind a long tick ----
 
-@_xfail("K-7: every 2-minute gpu_tick queued during a long tick runs in full afterwards (no expiry/dedupe)")
 def test_K_7_gpu_ticks_do_not_pile_up(monkeypatch):
     from jobhunter import llm, tasks
     runs = []
@@ -455,9 +503,24 @@ def test_K_7_gpu_ticks_do_not_pile_up(monkeypatch):
     assert len(runs) <= 1, f"{len(runs)} full gpu ticks ran back to back"
 
 
+def test_K_7b_a_fresh_gpu_tick_still_runs(monkeypatch):
+    from jobhunter import llm, tasks
+    runs = []
+    monkeypatch.setattr(tasks, "paused", lambda: False)
+    monkeypatch.setattr(llm, "reachable", lambda cfg: runs.append(1) or False)
+    monkeypatch.setattr(tasks, "_autostart_ollama", lambda cfg: False)
+    q = tasks.gpu
+    q.flush()
+    try:
+        q.enqueue(tasks.gpu_tick.s())
+        q.execute(q.dequeue(), timestamp=datetime.now() + timedelta(seconds=30))  # picked up by an idle worker
+    finally:
+        q.flush()
+    assert runs == [1]
+
+
 # ---- K-8 (P1) /api/jobs re-sends everything every 30 s ----
 
-@_xfail("K-8: /api/jobs has no ETag / If-None-Match, so the All jobs poll re-downloads every job every 30 s")
 def test_K_8_unchanged_job_list_is_not_sent_again():
     from fastapi.testclient import TestClient
 
@@ -472,9 +535,29 @@ def test_K_8_unchanged_job_list_is_not_sent_again():
     assert r2.status_code == 304 and not r2.content
 
 
+def test_K_8b_a_changed_job_list_is_sent_and_the_page_asks_with_its_etag(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from jobhunter.db import DB
+    from jobhunter.review import app as review
+
+    from . import test_phase2 as t2
+    db = DB(tmp_path / "k8.db")
+    monkeypatch.setattr(review, "_db", lambda: db)
+    c = TestClient(review.app, base_url="http://localhost")
+    h = {"X-Jobhunter": "1"}
+    r1 = c.get("/api/jobs", headers=h)
+    db.upsert_job(t2.job(external_id="k8b", title="Field engineer"))
+    r2 = c.get("/api/jobs", headers={**h, "If-None-Match": r1.headers["etag"]})
+    assert r2.status_code == 200 and r2.headers["etag"] != r1.headers["etag"]
+    assert any(j["title"] == "Field engineer" for j in r2.json()["jobs"])
+    page = (PKG / "review" / "index.html").read_text(encoding="utf-8")
+    load = page[page.index("async function loadJobs()"):].split("\n", 1)[0]
+    assert "If-None-Match" in load and "304" in load
+
+
 # ---- K-9 (P2) report preview hardware probes ----
 
-@_xfail("K-9: on Windows the report preview can wait up to 50 s for powershell/nvidia-smi probes")
 def test_K_9_report_preview_hardware_probes_are_bounded(monkeypatch):
     from jobhunter import feedback, hardware
     budget = []
@@ -490,7 +573,6 @@ def test_K_9_report_preview_hardware_probes_are_bounded(monkeypatch):
 
 # ---- K-10 (P2) report page shows a blank message on a server error ----
 
-@_xfail("K-10: a server error on Send gives plain 'Internal Server Error'; the page shows d.detail||statusText = ''")
 def test_K_10_report_send_error_has_a_message(monkeypatch):
     from fastapi.testclient import TestClient
 
@@ -516,7 +598,6 @@ def test_K_10_report_send_error_has_a_message(monkeypatch):
 
 @pytest.mark.parametrize("content,err", [("{not json", None), (None, RuntimeError("Report refused: too large"))],
                          ids=["corrupt-file", "refused-by-script"])
-@_xfail("K-11: retry_outbox leaves corrupt/refused reports in the outbox and retries them on every start")
 def test_K_11_bad_outbox_reports_do_not_stay_for_ever(tmp_path, monkeypatch, content, err):
     from jobhunter import feedback
     box = tmp_path / "outbox"
@@ -537,7 +618,6 @@ def test_K_11_bad_outbox_reports_do_not_stay_for_ever(tmp_path, monkeypatch, con
 
 # ---- K-12 (P2) notify / update state saved without locks; backup during install ----
 
-@_xfail("K-12: notify.send loads, extends and saves the queue with no lock: parallel alerts are lost")
 def test_K_12a_parallel_alerts_are_all_queued(tmp_path, monkeypatch):
     from jobhunter import config, notify
     monkeypatch.setattr(config, "DATA", tmp_path)
@@ -569,7 +649,6 @@ def test_K_12a_parallel_alerts_are_all_queued(tmp_path, monkeypatch):
     assert not errors and len(real(notify.QUEUE, [])) == 2, errors
 
 
-@_xfail("K-12: updater.check saves the state it read before the network call, undoing a Skip pressed meanwhile")
 def test_K_12b_skip_during_an_update_check_is_kept(tmp_path, monkeypatch):
     from jobhunter import updater
     monkeypatch.setattr(updater, "_state_path", lambda: tmp_path / "updater_state.json")
@@ -585,7 +664,6 @@ def test_K_12b_skip_during_an_update_check_is_kept(tmp_path, monkeypatch):
     assert updater.load_state().get("skipped") == "9.9.9"
 
 
-@_xfail("K-12: two backups at once (install-time + hourly) delete each other's .part file: the install fails")
 def test_K_12c_concurrent_backups_both_succeed(tmp_path, monkeypatch):
     from jobhunter import backup, sqldb
     db = tmp_path / "jobhunter.db"
@@ -623,7 +701,6 @@ def test_K_12c_concurrent_backups_both_succeed(tmp_path, monkeypatch):
 
 # ---- K-13 (P2) quick restarts right after an update roll a healthy version back ----
 
-@_xfail("K-13: three clean starts+quits inside HEALTHY_AFTER count as failed starts and trigger a rollback")
 def test_K_13_clean_restarts_after_an_update_do_not_roll_back(tmp_path, monkeypatch, quit_reset):
     from jobhunter import updater, updater_install
     monkeypatch.setattr(updater_install, "_pending_path", lambda: tmp_path / "pending.json")
@@ -644,9 +721,25 @@ def test_K_13_clean_restarts_after_an_update_do_not_roll_back(tmp_path, monkeypa
     assert rolled == [] and "exit" not in results
 
 
+def test_K_13b_crashed_starts_still_roll_back(tmp_path, monkeypatch):
+    from jobhunter import updater, updater_install
+    monkeypatch.setattr(updater_install, "_pending_path", lambda: tmp_path / "pending.json")
+    monkeypatch.setattr(updater, "_state_path", lambda: tmp_path / "updater_state.json")
+    rolled = []
+    monkeypatch.setattr(updater_install, "rollback", lambda cfg, p: rolled.append(p) or True)
+    cur = str(updater.parse(updater.current()))
+    updater_install._save_pending({"status": "installing", "from": "0.0.1", "to": cur, "starts": 0,
+                                   "at": time.time()})
+    assert updater_install.startup({}) == ""
+    updater_install.clean_exit()  # one normal quit
+    updater_install.clean_exit()  # never below zero
+    assert updater_install.load_pending()["starts"] == 0
+    results = [updater_install.startup({}) for _ in range(3)]  # then three starts that crash (no quit)
+    assert results == ["", "", "exit"] and len(rolled) == 1
+
+
 # ---- K-14 (P2) one Gmail client shared by every thread ----
 
-@_xfail("K-14: gmail.service() hands the same httplib2-backed client to every thread (not thread-safe)")
 def test_K_14_each_thread_gets_its_own_gmail_client(monkeypatch):
     import googleapiclient.discovery
 
@@ -668,7 +761,6 @@ def test_K_14_each_thread_gets_its_own_gmail_client(monkeypatch):
 
 # ---- K-15 (P2) window.cmd loses a request sent < 0.8 s after another ----
 
-@_xfail("K-15: window.cmd holds one request: Dark mode then Report a problem within 0.8 s loses the theme switch")
 def test_K_15_two_quick_tray_clicks_both_happen(tmp_path, monkeypatch):
     from jobhunter.desktop import window
     wm = window.WindowManager(tmp_path)
@@ -698,6 +790,20 @@ def test_K_15_two_quick_tray_clicks_both_happen(tmp_path, monkeypatch):
     assert any("jhSetTheme" in s and "dark" in s for s in scripts), "the Dark mode click was lost"
 
 
+def test_K_15b_a_click_posted_while_the_window_takes_the_queue_is_kept(tmp_path):
+    from jobhunter.desktop import window
+    cmd = tmp_path / "window.cmd"
+    window.post(cmd, {"theme": "dark"})
+    window.post(cmd, {"path": "/report"})
+    assert [r.get("theme") or r.get("path") for r in window.take(cmd)] == ["dark", "/report"]
+    assert window.take(cmd) == [] and not cmd.exists()
+    window.post(cmd, {"path": "/"})  # the next click starts a new queue
+    assert [r["path"] for r in window.take(cmd)] == ["/"]
+    cmd.write_text('{"path": "/old"}', encoding="utf-8")  # the one-request format (self-test) still reads
+    cmd.with_name("window.cmd.tmp").write_text("half a li", encoding="utf-8")  # never read
+    assert [r["path"] for r in window.take(cmd)] == ["/old"]
+
+
 # =====================================================================================================================
 # Status audit P1s
 # =====================================================================================================================
@@ -707,7 +813,6 @@ def _workflow() -> dict:
     return yaml.safe_load((ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8"))
 
 
-@_xfail("K-17: the windows/macos build jobs don't need the tests job: a red suite still builds and releases")
 def test_K_17_builds_wait_for_the_tests():
     jobs = _workflow()["jobs"]
     for name in ("windows", "macos"):
@@ -745,17 +850,31 @@ def test_K_16_telegram_test_passes_at_night(tmp_path):
     assert r.returncode == 0, r.stdout[-1500:]
 
 
-@_xfail("K-19: requirements.txt has only lower bounds (>=): a new upstream release can break or poison a build")
-def test_K_19_dependencies_are_pinned():
-    loose = []
-    for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
+def _pins(name):
+    pins, loose = {}, []
+    for line in (ROOT / name).read_text(encoding="utf-8").splitlines():
         spec = line.split("#", 1)[0].split(";", 1)[0].strip()
-        if spec and "==" not in spec:
+        if not spec:
+            continue
+        if "==" not in spec:
             loose.append(spec)
-    assert not loose, loose
+        else:
+            pkg, ver = spec.split("==", 1)
+            pins[pkg.strip().lower()] = ver.strip()
+    return pins, loose
 
 
-@_xfail("K-20 (security N1): the job that holds UPDATE_SIGNING_KEY pip-installs unpinned packages")
+@pytest.mark.parametrize("name", ["requirements.txt", "requirements-app.txt"])
+def test_K_19_dependencies_are_pinned(name):
+    assert not _pins(name)[1]
+
+
+def test_K_19_dev_and_app_requirements_pin_the_same_versions():
+    dev, app = _pins("requirements.txt")[0], _pins("requirements-app.txt")[0]
+    differ = {k: (dev[k], app[k]) for k in dev.keys() & app.keys() if dev[k] != app[k]}
+    assert not differ, differ
+
+
 def test_K_20_signing_job_installs_only_pinned_packages():
     jobs = _workflow()["jobs"]
     for name, job in jobs.items():
@@ -771,7 +890,6 @@ def test_K_20_signing_job_installs_only_pinned_packages():
 # Security N2: enrich._get follows redirects to private addresses
 # =====================================================================================================================
 
-@_xfail("K-21 (security N2): enrich._get checks only the first URL; a redirect reaches 127.0.0.1 / the LAN")
 def test_K_21_redirect_to_a_private_address_is_not_followed(monkeypatch):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import urlparse

@@ -115,8 +115,15 @@ function morphNode(o,n){
 function toast(m,ms=4000){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),ms)}
 const busy={n:0,t:0,go(){if(!this.n++)this.t=setTimeout(()=>$('#busy').classList.add('on'),150)},done(){if(!--this.n){clearTimeout(this.t);$('#busy').classList.remove('on')}}};
 async function api(path,body){busy.go();try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}finally{busy.done()}}
+// a stored UTC time (ISO) as this computer's local time, like the backup list next to it: 2026-12-03 23:12
+const localTime=s=>{const d=new Date(s),p=n=>String(n).padStart(2,'0');return isNaN(d)?String(s||'').replace('T',' ').slice(0,16):`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
 const pill=(cls,t)=>`<span class="st ${cls}">${esc(t)}</span>`;
 function gmailPill(g){return {ok:pill('ok','⟦Signed in⟧'),expiring:pill('warn','⟦Expires soon⟧'),expired:pill('bad','⟦Sign-in expired⟧'),missing:pill('bad','⟦Not signed in⟧'),no_client:pill('bad','⟦Needs OAuth client⟧'),error:pill('warn','⟦Could not check⟧')}[g.state]||pill('mute',g.state)}
+// the section to open on (#updates, #appearance, #backups): in the app window the page's own location has no hash
+const HASH=window.JH_HASH||location.hash;
+// scroll there, and again each time a card above it fills in and moves it, until you scroll or click yourself
+let jumpOn=!!HASH;for(const ev of ['wheel','mousedown','keydown','touchstart'])addEventListener(ev,()=>{jumpOn=false},{once:true,passive:true});
+function jump(){if(!jumpOn)return;let el=null;try{el=document.querySelector(HASH)}catch(e){}if(el)el.scrollIntoView()}
 async function load(refresh,soft){
   try{S=await api('/api/connections'+(refresh?'?refresh=1':''))}catch(e){if(!soft)$('#main').innerHTML=`<p class="bad">${esc(e.message)}</p>`;return}
   render(soft);
@@ -163,7 +170,7 @@ function render(soft){
     <p>⟦Copies settings, CVs, facts, jobs and letters. The database is encrypted on the way in, and keys from <code>.env</code> and the Gmail token go into the keychain. The old folder keeps working until you retire it below.⟧</p>
     <div class="row"><select id="legacy" class="btn">${S.legacy.map(p=>`<option>${esc(p)}</option>`).join('')}</select><button class="btn go" onclick="doImport()">⟦Import⟧</button></div></div>`;
 
-  h+=`<h3 id="aih">⟦Local AI⟧</h3><div class="card" id="aicard">${aiHtml()}</div>`;
+  h+=`<h3 id="aih">⟦Local AI⟧</h3><div class="card" id="aicard" style="min-height:${aiRoom()}">${aiHtml()}</div>`;
   h+=`<h3>⟦Email⟧</h3><div class="card" id="gmail">${gmailHtml(g)}</div>`;
   h+=`<h3>⟦Notifications⟧</h3><div class="card" id="notify">${notifyHtml(S.notify,S.telegram)}</div><div class="card" id="telegram">${tgHtml(S.telegram)}</div>`;
   if(S.updates) h+=`<h3 id="updates">⟦Updates⟧</h3><div class="card" id="upd">${updHtml(S.updates)}</div>`;
@@ -177,7 +184,7 @@ function render(soft){
     if(s.user_set) st+=' '+pill('warn','⟦Your choice⟧');else if(s.managed&&s.suggested) st+=' '+pill('ok','⟦Suggested⟧');
     const how=KEYHOW[s.key], t=TESTS[s.key];
     let extra=`<div class="row"><button class="btn" onclick="toggleSource('${s.key}',${!s.enabled})">${s.enabled?'⟦Turn off⟧':'⟦Turn on⟧'}</button></div>`;
-    if(s.key==='adzuna'&&s.usage) extra+=`<p><small>⟦Calls:⟧ ${s.usage.today}/${s.usage.per_day} today · ${s.usage.month}/${s.usage.per_month} this month${s.usage.blocked?` · <b class="warn">${esc(s.usage.blocked)}</b>`:''}</small></p>`;
+    if(s.key==='adzuna'&&s.usage) extra+=`<p><small>⟦Calls: ${s.usage.today}/${s.usage.per_day} today · ${s.usage.month}/${s.usage.per_month} this month⟧${s.usage.blocked?` · <b class="warn">${esc(s.usage.blocked)}</b>`:''}</small></p>`;
     if(s.secret){
       const body=`${how?stepsHtml(how.steps):''}<div class="row"><input type="password" id="key_${s.key}" placeholder="⟦Paste the ${esc(s.name.replace(/ \(.*\)/,''))} key here${s.optional_key?' (optional)':''}⟧" autocomplete="off"><button class="btn go" onclick="saveKey('${s.key}','${s.secret}')">⟦Save⟧</button>${s.state==='ok'&&s.key!=='themuse'?`<button class="btn" onclick="testKey('${s.key}')">⟦Test⟧</button>`:''}</div>`;
       extra+=s.state==='ok'&&!(t&&!t.ok)?`<details><summary class="muted"><small>⟦Change the key⟧</small></summary>${body}</details>`:`<details ${s.enabled&&s.state!=='ok'&&!s.optional_key?'open':''}><summary><small>⟦<b>How to get the free key</b>⟧</small></summary>${body}</details>`;
@@ -186,7 +193,7 @@ function render(soft){
     if(s.alert_portals&&s.alert_portals.length) extra+=`<p><small>⟦Set up alerts for your countries on:⟧ ${s.alert_portals.map(p=>ext(p.url,p.name)).join(' · ')}</small></p>`;
     if(s.extra_secrets&&s.extra_secrets.length&&(s.relevant||s.enabled||s.state==='ok')) extra+=s.extra_secrets.map(x=>`<div class="row"><small style="min-width:12em"><b>${esc(x.label)}</b> ${x.saved?pill('ok','⟦Saved⟧'):pill('mute','⟦Not set⟧')}${x.signup?`<br>${ext(x.signup,'⟦get it here⟧')}`:''}</small><input type="${x.plain?'text':'password'}" id="x_${x.secret}" placeholder="${esc(x.placeholder||'⟦Paste it here⟧')}" autocomplete="off"><button class="btn go" onclick="saveExtra('${x.secret}')">⟦Save⟧</button></div>`).join('');
     if(s.key==='adzuna') extra+=`<details><summary class="muted"><small>⟦I have Adzuna keys⟧</small></summary><div class="row"><input type="text" id="az_id" placeholder="App ID"><input type="password" id="az_key" placeholder="⟦App key⟧"><button class="btn go" onclick="adzuna()">⟦Save and test⟧</button>${s.state==='ok'?`<button class="btn" onclick="adzunaTest()">⟦Test⟧</button>`:''}</div></details>`;
-    const why=s.why&&s.managed?`<br><small><b>${s.suggested===false&&!s.user_set&&!s.relevant?'⟦Not picked⟧':s.managed?'⟦Why⟧':'⟦Note⟧'}:</b> ${esc(s.why)}${s.user_set?` (suggested: ${s.suggested?'on':'off'})`:''}</small>`:'';
+    const why=s.why&&s.managed?`<br><small><b>${s.suggested===false&&!s.user_set&&!s.relevant?'⟦Not picked⟧':s.managed?'⟦Why⟧':'⟦Note⟧'}:</b> ${esc(s.why)}${s.user_set?' '+(s.suggested?'⟦(suggested: on)⟧':'⟦(suggested: off)⟧'):''}</small>`:'';
     return `<tr><td><b>${esc(s.name)}</b><br>${st}</td><td><small class="muted">${esc(how?how.what:s.note)}</small>${why}${extra}</td></tr>`}).join('')+
     `<tr><td>⟦<b>Glassdoor, and searching Indeed or InfoJobs directly</b>⟧<br>${pill('mute','⟦Not used⟧')}</td><td><small class="muted">⟦These sites don't let personal apps search them, so Lock &amp; Land never visits them. Their jobs still arrive through their alert emails (Job-alert emails above), and Jooble and Careerjet cover many of their ads.⟧</small></td></tr></table></div>`;
 
@@ -201,7 +208,7 @@ function render(soft){
     ${db.health&&db.health.ok===false?`<p class="bad"><small>⟦The daily check found a problem with the database: see <b>Daily check and backups</b> under Advanced.⟧</small></p>`:''}</div>`;
 
   // ---------- advanced: everything a tester can ignore ----------
-  const advOpen=(db.health&&db.health.ok===false)||(db.enabled&&db.plain_files.length)||S.legacy_secret_files.length||location.hash==='#backups';
+  const advOpen=(db.health&&db.health.ok===false)||(db.enabled&&db.plain_files.length)||S.legacy_secret_files.length||HASH==='#backups';
   h+=`<details id="adv" ${advOpen?'open':''}><summary><h3 style="display:inline">⟦Advanced (you can ignore this)⟧</h3></summary>`;
   h+=`<div class="card"><h2>⟦Where passwords and keys are kept⟧ ${pill(S.keychain.startsWith('unavailable')?'bad':'ok',keychainName())}</h2><p class="muted"><small>⟦Backend:⟧ <code>${esc(S.keychain)}</code>. ⟦Look for entries named⟧ <b>jobhunter</b> (⟦the app's internal name)⟧${IS_WIN?' ⟦in Credential Manager &rarr; Windows Credentials⟧':IS_MAC?' ⟦in Keychain Access⟧':''}.</small></p></div>`;
   h+=`<div class="card"><h2>⟦Database encryption⟧ ${db.enabled&&!db.plain_files.length?pill('ok','⟦AES-256 (SQLCipher)⟧'):db.enabled?pill('warn',db.plain_files.length+' ⟦plain file(s)⟧'):pill('bad','⟦Off⟧')}</h2>
@@ -209,7 +216,7 @@ function render(soft){
     ${db.plain_files.length&&db.enabled?`<div class="row"><button class="btn go" onclick="encryptAll()">⟦Encrypt them now⟧</button></div>`:''}</div>`;
   {const hl=db.health||{}, bk=db.backups||[];
    h+=`<div class="card" id="backups"><h2>⟦Daily check and backups⟧ ${hl.ok===true?pill('ok','⟦Healthy⟧'):hl.ok===false?pill('bad','⟦Problem found⟧'):pill('mute','⟦Not checked yet⟧')}</h2>
-    <p class="muted"><small>⟦Every day the database is checked and an encrypted copy is kept (the last 7).⟧ ${hl.at?'⟦Last check:⟧ '+esc(hl.at.replace('T',' ').slice(0,16))+' UTC'+(hl.ok===false?' · '+esc(hl.detail):''):''}</small></p>
+    <p class="muted"><small>⟦Every day the database is checked and an encrypted copy is kept (the last 7).⟧ ${hl.at?'⟦Last check:⟧ '+esc(localTime(hl.at))+(hl.ok===false?' · '+esc(hl.detail):''):''}</small></p>
     ${bk.length?`<div class="row"><select id="bkname">${bk.map(b=>`<option value="${esc(b.name)}">${esc(b.date)} · ${Math.round(b.bytes/1024)} KB</option>`).join('')}</select><button class="btn" onclick="restoreBackup()">⟦Restore this backup⟧</button></div>`:''}
     <div class="row"><button class="btn" onclick="act(()=>api('/api/connections/backup/now',{}),'⟦Checked and backed up⟧')">⟦Check and back up now⟧</button></div></div>`}
   h+=`<div class="card"><h2>⟦Disk encryption⟧ ${d.on?pill('ok',d.tool+' ⟦on⟧'):d.on===null?pill('mute','⟦not checked⟧'):pill('warn',d.tool+' ⟦off⟧')}</h2><p class="muted"><small>${d.on?'⟦Letters and logs are also protected by disk encryption.⟧':'⟦Optional extra protection. Your database is already encrypted; turning on⟧ '+esc(d.tool)+' ⟦also protects letters and logs if the computer is stolen.⟧'}</small></p></div>`;
@@ -222,9 +229,12 @@ function render(soft){
     <div class="row"><button class="btn go" onclick="moveHome('move')">⟦Move my data there⟧</button><button class="btn" onclick="moveHome('use')">⟦Use that folder (already has Lock &amp; Land data)⟧</button></div>
     <p class="muted"><small>⟦Lock &amp; Land restarts to do it⟧${S.can_restart?'':' ⟦(quit and reopen it yourself: it is not running as the desktop app)⟧'}. ⟦The old folder is renamed, not deleted.⟧</small></p></div>`;
   h+=`</details>`;
+  // a full redraw (after a button) keeps the sections you opened, like Advanced, open
+  const opened=[...document.querySelectorAll('#main details[id][open]')].map(x=>x.id);
   if(soft)morph($('#main'),h);else $('#main').innerHTML=h;
+  for(const id of opened){const x=document.getElementById(id);if(x)x.open=true}
   apMount();
-  if(location.hash&&!render._jumped){render._jumped=true;const el=document.querySelector(location.hash);if(el)el.scrollIntoView()}
+  jump();
 }
 
 // ---------- Gmail: app password (easy, recommended) or Google sign-in (advanced) ----------
@@ -276,9 +286,18 @@ async function testKey(key){try{TESTS[key]=await api('/api/connections/source/te
 
 // ---------- Local AI: hardware, Ollama and the suggested models ----------
 let AI=null, aiPoll=null, aiWasDown=false;
+// The Local AI card's answer takes seconds (it checks this computer), and it is above Email: so the card keeps room
+// for its answer while it waits (the height it had last time here, else a typical one), and Email's buttons don't
+// move under your mouse when it lands. The room stays while the page is open; the real height is kept for next time.
+const AI_H='jh_ai_card_h';let aiH=null;
+function aiRoom(){if(aiH===null){let h=0;try{h=+localStorage.getItem(AI_H)||0}catch(e){}
+  aiH=h?h+'px':S&&S.ollama&&S.ollama.state==='ok'?'0':'26em'}return aiH}
+function aiKeep(c){const r=c.style.minHeight;c.style.minHeight='';const h=c.offsetHeight;c.style.minHeight=r;
+  try{if(Math.abs((+localStorage.getItem(AI_H)||0)-h)>2)localStorage.setItem(AI_H,String(h))}catch(e){}}
 async function loadAI(refresh,soft){
   try{AI=await api('/api/connections/ai'+(refresh?'?refresh=1':''))}catch(e){AI={error:e.message}}
-  const c=$('#aicard'); if(c){if(soft)morph(c,aiHtml());else c.innerHTML=aiHtml()}
+  const c=$('#aicard'); if(c){if(soft)morph(c,aiHtml());else c.innerHTML=aiHtml();if(AI&&!AI.error)aiKeep(c)}
+  jump();
   clearTimeout(aiPoll); if(AI&&!AI.error&&[AI.pull,AI.start].some(j=>j&&j.state==='running')) aiPoll=setTimeout(()=>loadAI(false,true),2500);
   else if(AI&&!AI.error&&AI.plan.ollama_state!=='ok') aiPoll=setTimeout(()=>loadAI(false,true),10000);
   if(AI&&!AI.error){const up=AI.plan.ollama_state==='ok';if(up&&aiWasDown)load(false,true);aiWasDown=!up}
@@ -391,7 +410,7 @@ function updHtml(u){
     } else act=`<div class="row"><a class="btn go" href="${esc(u.release_url)}" target="_blank" rel="noopener">⟦Open the download page⟧</a><button class="btn" onclick="skipUpd('${esc(u.latest)}')">⟦Skip this version⟧</button></div>
       <small class="muted">${u.has_build?'⟦Download the installer for your computer from that page and run it. Your data and settings are kept.⟧':'⟦There is no installer for your computer in this release yet.⟧'}</small>${u.install_note==='mac_perm'?`<p class="muted"><small>⟦Lock &amp; Land can't update itself where it is installed with this account (only an administrator can change the Applications folder). Install it from the download page, or move the app to the Applications folder in your home folder and it will update itself from then on.⟧</small></p>`:''}`;
     h+=`<div class="banner"><b>${u.security?'⟦Security fix:⟧ ':''}⟦Version⟧ ${esc(u.latest)} ⟦is available.⟧</b>${u.notes?`<div style="white-space:pre-wrap;margin-top:.5em">${esc(u.notes)}</div>`:''}${act}</div>`;
-  } else if(u.disabled!=='off') h+=`<p>${pill('ok','⟦Up to date⟧')}</p>`;
+  } else if(u.disabled!=='off') h+=`<p>${u.error?pill('warn','⟦Could not check⟧'):pill('ok','⟦Up to date⟧')}</p>`;  // a failed check proves nothing
   const err={offline:'⟦Could not reach GitHub. It will try again later.⟧',rate_limited:'⟦GitHub asked us to wait. It will try again later.⟧'}[u.error]||(u.error?'⟦The last check failed:⟧ '+esc(u.error):'');
   h+=`<p class="muted"><small>⟦Last checked:⟧ ${esc(when)}${err?' · '+err:''}${u.kind==='source'?' · ⟦Running from source: update with git.⟧':''}</small></p>
     <div class="row"><label>⟦Check for new versions⟧ ${sel('updch',u.settings.channel,[['stable','⟦Once a day⟧'],...(u.beta_available?[['beta','⟦Once a day, including test versions⟧']]:[]),['off','⟦Never⟧']])}</label>
@@ -400,7 +419,7 @@ function updHtml(u){
     <div class="row"><button class="btn go" onclick="saveUpd()">⟦Save⟧</button><button class="btn" onclick="checkUpd()">⟦Check now⟧</button></div>`;
   return h}
 const saveUpd=()=>act(()=>api('/api/connections/updates',{channel:$('#updch').value,mode:$('#updmode').value}),'⟦Update settings saved⟧');
-const checkUpd=()=>act(()=>api('/api/connections/updates/check',{}),r=>r.updates.available?'⟦A new version is available⟧':'⟦You have the latest version⟧');
+const checkUpd=()=>act(()=>api('/api/connections/updates/check',{}),r=>r.updates.available?'⟦A new version is available⟧':r.updates.error?'⟦The update check failed. It will try again later.⟧':'⟦You have the latest version⟧');
 const downloadUpd=()=>act(()=>api('/api/connections/updates/download',{}),'⟦Downloading the update…⟧');
 const installUpd=()=>{if(confirm('⟦Close Lock & Land now, install the update and open it again?⟧'))act(()=>api('/api/connections/updates/install',{}),'⟦Closing to install the update…⟧')};
 const onQuitUpd=on=>act(()=>api('/api/connections/updates/install-on-quit',{on}),on?'⟦The update will install when you quit⟧':'⟦OK, it will not install when you quit⟧');
@@ -487,7 +506,7 @@ const PNAME={lockland:'Lock &amp; Land',contrast:'⟦High contrast⟧',ocean:'�
 const KNAME={bg:'⟦Background⟧',card:'⟦Cards⟧',ink:'⟦Text⟧',acc:'⟦Accent⟧'};
 const FGNAME={ink:'⟦Text⟧',muted:'⟦Grey text⟧',ok:'⟦Green status text⟧',warn:'⟦Amber status text⟧',bad:'⟦Red status text⟧',acc:'⟦Accent text and links⟧','on-acc':'⟦Text on accent buttons⟧','field-line':'⟦Text box edges⟧',focus:'⟦Focus ring⟧'};
 const BGNAME={bg:'⟦the page background⟧',card:'⟦cards⟧',chip:'⟦labels⟧',field:'⟦text boxes⟧',claim:'⟦highlighted rows⟧',acc:'⟦accent buttons⟧'};
-const AP={el:null,draft:null};
+const AP={el:null,draft:null,custom:null};  // custom: your own colours as last saved or edited, so a preset preview doesn't lose them
 const JP=window.JHPalette;
 const apCopy=b=>({light:{...b.light},dark:{...b.dark}});
 function apSaved(){const p=window.jhPalette&&window.jhPalette();
@@ -509,14 +528,14 @@ function apMount(){const slot=$('#apslot');if(!slot||!JP)return;
   if(!AP.el){AP.el=document.createElement('div');AP.el.className='card';AP.el.id='appearance';AP.draft=apSaved();apDraw()}
   slot.replaceWith(AP.el)}
 function apDraw(){const d=AP.draft,b=apBase(d);
-  const sw=k=>{const p=k==='custom'?(d.key==='custom'?d:null):JP.PRESETS[k];
+  const sw=k=>{const p=k==='custom'?(d.key==='custom'?d:AP.custom):JP.PRESETS[k];
     return `<button class="btn" type="button" data-k="${k}" aria-pressed="${d.key===k}" onclick="apPick('${k}')">${p?`<span class="dots">${['bg','card','ink','acc'].map(c=>`<span style="background:${p.light[c]}"></span>`).join('')}</span>`:''}${PNAME[k]}</button>`};
   AP.el.innerHTML=`<h2>⟦Colour theme⟧</h2><p class="muted"><small>⟦Pick a theme or set your own four colours for light and dark mode. The preview shows the app in them; nothing changes until you press <b>Apply</b>. Grey text, status colours and text box edges are worked out from your four and kept readable.⟧</small></p>
     <div class="aps">${Object.keys(JP.PRESETS).map(sw).join('')}${sw('custom')}</div>
     <table class="apc"><tr><th></th><th>⟦Light mode⟧</th><th>⟦Dark mode⟧</th></tr>${Object.keys(KNAME).map(k=>`<tr><td>${KNAME[k]}</td>${['light','dark'].map(m=>`<td><input type="color" id="apc-${m}-${k}" value="${JP.hex(b[m][k])}" aria-label="${KNAME[k]}, ${m==='dark'?'⟦Dark mode⟧':'⟦Light mode⟧'}" oninput="apSet('${m}','${k}',this.value)"></td>`).join('')}</tr>`).join('')}</table>
     <div id="apv"></div>`;
   apUpdate()}
-function apUpdate(){const d=AP.draft,b=apBase(d),iss=apIssues(b),same=JSON.stringify(apStore(d))===JSON.stringify(apStore(apSaved()));
+function apUpdate(){const d=AP.draft,b=apBase(d),iss=apIssues(b),same=JSON.stringify(apStore(d))===JSON.stringify(apStore(apSaved()));if(d.key==='custom')AP.custom=apCopy(d);
   AP.el.querySelectorAll('.aps .btn').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k===d.key));
   const tl=JP.derive(b.light),td=JP.derive(b.dark);
   const verdict=iss.length?`<p class="bad"><small><b>⟦Some text would be hard to read:⟧</b></small></p><ul class="apx">${iss.slice(0,8).map(x=>{const f=FGNAME[x.fg]||x.fg,g=BGNAME[x.bg]||x.bg,r=x.ratio.toFixed(1),n=x.need;return `<li>${x.mode==='dark'?'⟦Dark mode⟧':'⟦Light mode⟧'}: ${`⟦${f} on ${g}: ${r} to 1, needs ${n} to 1⟧`}</li>`}).join('')}${iss.length>8?`<li>${`⟦and ${iss.length-8} more⟧`}</li>`:''}</ul>`
@@ -524,7 +543,7 @@ function apUpdate(){const d=AP.draft,b=apBase(d),iss=apIssues(b),same=JSON.strin
   AP.el.querySelector('#apv').innerHTML=`<div class="pvs">${pvHtml(tl,'light')}${pvHtml(td,'dark')}</div>${verdict}
     <div class="row"><button class="btn go" type="button" onclick="apApply()" ${iss.length||same?'disabled':''}>⟦Apply⟧</button>${iss.length?`<button class="btn" type="button" onclick="apFix()">⟦Fix it for me⟧</button>`:''}<button class="btn" type="button" onclick="apCancel()" ${same?'disabled':''}>⟦Cancel⟧</button>${d.key!=='lockland'?`<button class="btn" type="button" onclick="apPick('lockland')">⟦Back to the default colours⟧</button>`:''}</div>
     ${iss.length?'<p class="muted"><small>⟦Apply stays off until everything is readable. <b>Fix it for me</b> moves your colours just enough.⟧</small></p>':''}`}
-function apPick(k){AP.draft=k==='custom'?{key:'custom',...apCopy(apBase(AP.draft))}:{key:k};apDraw()}
+function apPick(k){AP.draft=k==='custom'?(AP.draft.key==='custom'?AP.draft:{key:'custom',...apCopy(AP.custom||apBase(AP.draft))}):{key:k};apDraw()}
 function apSet(m,k,v){if(AP.draft.key!=='custom')AP.draft={key:'custom',...apCopy(apBase(AP.draft))};AP.draft[m][k]=v;apUpdate()}
 function apFix(){const b=apBase(AP.draft);AP.draft={key:'custom',light:JP.fix(b.light,'light'),dark:JP.fix(b.dark,'dark')};apDraw();toast('⟦Colours adjusted. Check the preview, then press Apply.⟧')}
 function apCancel(){AP.draft=apSaved();apDraw()}

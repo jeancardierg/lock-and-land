@@ -12,7 +12,7 @@ from typing import Iterator
 import requests
 
 from ..config import DATA, env
-from .base import UA, Job, html_to_text, is_recent, throttled
+from .base import UA, Job, fetched, html_to_text, is_recent, throttled
 
 USAGE = "jooble_usage.json"
 OLD_DEFAULT = ["Barcelona", "España"]  # the old example config's locations
@@ -94,3 +94,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
                     if is_recent(job["posted_at"], days):
                         yield job
                 time.sleep(0.5)
+    fetched("jooble")  # only a fetch that got through counts for min_hours_between

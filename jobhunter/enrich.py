@@ -10,7 +10,7 @@ import json
 import logging
 import re
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -76,13 +76,57 @@ def public_url(url: str) -> bool:
     return True
 
 
+MAX_REDIRECTS = 10
+
+
+def _public_peer(r: requests.Response) -> bool:
+    """The address the app actually connected to. A name can answer with a public address for public_url() and a
+    private one a moment later for the fetch (DNS rebinding). Through a proxy the proxy looks the name up, so there
+    is nothing to check here."""
+    import ipaddress
+    if requests.utils.select_proxy(r.url, requests.utils.get_environ_proxies(r.url)):
+        return True
+    try:
+        sock = r.raw._connection.sock  # urllib3 keeps the connection on a streamed response
+        ip = ipaddress.ip_address(sock.getpeername()[0].split("%")[0])
+    except Exception:
+        return True  # no socket to look at (already closed, or a stand-in response in tests)
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_global
+
+
 def _get(url: str, **kw) -> requests.Response:
-    if not public_url(url):
-        raise ValueError(f"not fetching a non-public link: {url[:120]}")
-    r = requests.get(url, headers={"User-Agent": UA, "Accept": "application/json, text/html"}, timeout=TIMEOUT,
-                     allow_redirects=True, **kw)
-    r.raise_for_status()
-    return r
+    """GET a link from outside. Redirects are followed one at a time so every hop is checked: a public ad page must
+    not be able to send the app on to this computer or the home network with a 302."""
+    for _ in range(MAX_REDIRECTS + 1):
+        if not public_url(url):
+            raise ValueError(f"not fetching a non-public link: {url[:120]}")
+        r = requests.get(url, headers={"User-Agent": UA, "Accept": "application/json, text/html"}, timeout=TIMEOUT,
+                         allow_redirects=False, stream=True, **kw)
+        if not _public_peer(r):
+            r.close()
+            raise ValueError(f"not fetching a link that leads to a non-public address: {url[:120]}")
+        if not r.is_redirect:
+            r.content  # read the body now, while the connection is still the one checked above
+            r.raise_for_status()
+            return r
+        url = urljoin(r.url, r.headers.get("location", ""))
+        r.close()
+        kw.pop("params", None)  # the query belongs to the first address only
+    raise ValueError("not fetching a link that redirects too many times")
+
+
+def _site(url: str) -> str:
+    """Just the host of a job link, for the log: the path names the company and the job, and "Report a problem"
+    sends the log."""
+    return urlparse(url or "").netloc or "?"
+
+
+def _no_paths(e: Exception) -> str:
+    """An error message without the link paths that requests puts in it ("... with url: /acme/jobs/1")."""
+    s = re.sub(r"(https?://[^/\s'\"]+)[^\s'\")]*", r"\1/...", str(e))
+    return re.sub(r"(url: )\S+", r"\1...", s)
 
 
 def resolve(url: str) -> str:
@@ -93,7 +137,7 @@ def resolve(url: str) -> str:
     try:
         r = _get(url)
     except Exception as e:
-        log.info("resolve %s failed: %s", url, e)
+        log.info("resolve %s failed: %s", _site(url), _no_paths(e))
         return url
     final = r.url
     if "adzuna" in urlparse(final).netloc and "text/html" in r.headers.get("content-type", ""):
@@ -203,7 +247,7 @@ def enrich(job: dict, cfg: dict | None = None) -> dict[str, Any]:
     try:
         full = fetch_full(ats or "generic", ids, url) if ats != "greenhouse_embed" else {}
     except Exception as e:
-        log.info("enrich %s (%s) failed: %s", url, ats, e)
+        log.info("enrich %s (%s) failed: %s", _site(url), ats, _no_paths(e))
         full = {}
     desc = (full.get("description") or "").strip()
     if len(desc) > len(job.get("description") or "") + 200:

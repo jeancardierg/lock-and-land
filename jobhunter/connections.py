@@ -24,6 +24,7 @@ WINDOW_HOOK = None  # set by the desktop app: shows a page in the app window
 QUIT_HOOK = None  # set by the desktop app: quit(ask_ollama=True) — the window's X when you choose Quit
 QUIT_STATUS = None  # set by the desktop app while quitting: () -> {remaining, sending, waiting}
 QUIT_NOW_HOOK = None  # set by the desktop app: the Stopping window's Quit now button
+MENU_HOOK = None  # set by the desktop app: rebuilds the tray menu (after the language changed on a page)
 INSTALL_HOOK = None  # set by the desktop app: install the downloaded update (safe quit, then the installer)
 RESTART_HOOK = None  # set by the desktop app: restarts it (used after a data-folder change)  # background actions (gmail sign-in, model pulls): name -> {state, detail}
 
@@ -101,6 +102,7 @@ def _run_bg(name: str, fn) -> dict:
             log.exception("%s failed", name)
             _jobs[name] = {"state": "failed", "detail": f"{type(e).__name__}: {e}", "t": time.time()}
         _gmail_cache["t"] = 0.0
+        _ollama_cache.clear()   # a pull or a start changes what Ollama has: check it again on the next open
 
     _jobs[name] = {"state": "running", "detail": "", "t": time.time()}
     threading.Thread(target=wrap, name=f"bg-{name}", daemon=True).start()
@@ -224,15 +226,13 @@ def _has_client() -> bool:
 
 def _edit_config(fn) -> None:
     """Change config.yaml through fn(raw), keeping a dated backup (same as the criteria page)."""
-    import yaml
     from . import criteria
+    from .config import edit_config
     path = criteria.config_path()
     if not path.exists():
         ensure_home()
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    shutil.copy2(path, path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}"))
-    fn(raw)
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
+    with edit_config(path) as raw:
+        fn(raw)
 
 
 # ---------------- Notifications: which events, which channel, how often ----------------
@@ -248,6 +248,8 @@ def set_notify_prefs(body: dict) -> dict:
     """Save the Notifications card. Unknown events/modes are refused, times must be HH:MM."""
     import re
     from . import notify
+    if not isinstance(body.get("events") or {}, dict) or not isinstance(body.get("quiet_hours") or {}, dict):
+        raise ValueError("events and quiet_hours are groups of fields")
     events = {}
     for k, v in (body.get("events") or {}).items():
         if k not in notify.EVENTS or not isinstance(v, dict):
@@ -584,14 +586,46 @@ def adzuna_test(cfg: dict) -> dict:
 
 # ---------------- Ollama ----------------
 
-def ollama_state(cfg: dict) -> dict:
+_OLLAMA_TTL = 15.0   # seconds a model check stays fresh for the Configuration page
+_ollama_cache: dict = {}   # {"key", "t", "value", "busy"}: the last check, so opening the page doesn't wait on it
+_ollama_lock = threading.Lock()
+
+
+def _ollama_check(cfg: dict) -> dict:
     from . import llm
     try:
         missing = llm.missing_models(cfg)
-        return {"state": "ok" if not missing else "missing_models", "missing": missing, "host": llm.host(cfg),
-                "pull": job("ollama_pull"), "fallbacks": llm.fallbacks()}
+        return {"state": "ok" if not missing else "missing_models", "missing": missing, "host": llm.host(cfg)}
     except Exception as e:
-        return {"state": "down", "missing": [], "host": llm.host(cfg), "detail": str(e), "pull": job("ollama_pull")}
+        return {"state": "down", "missing": [], "host": llm.host(cfg), "detail": str(e)}
+
+
+def ollama_state(cfg: dict) -> dict:
+    """Ollama's state for the Configuration page. Asking Ollama for its model list can take seconds (Ollama busy
+    loading a model, localhost answering on IPv6 first), so the last answer is reused: only the very first check
+    waits, and an old answer is shown while a fresh one is fetched in the background."""
+    from . import llm
+    key = (llm.host(cfg), tuple(llm.configured_model(cfg, t) for t in ("writer", "extractor", "checker", "embed")))
+    with _ollama_lock:
+        hit = _ollama_cache.get("value") if _ollama_cache.get("key") == key else None
+        stale = hit is None or time.monotonic() - _ollama_cache.get("t", 0.0) > _OLLAMA_TTL
+        start = hit is not None and stale and not _ollama_cache.get("busy")
+        if start:
+            _ollama_cache["busy"] = True
+
+    def refresh():
+        value = _ollama_check(cfg)
+        with _ollama_lock:
+            _ollama_cache.update(key=key, t=time.monotonic(), value=value, busy=False)
+        return value
+    if hit is None:
+        hit = refresh()
+    elif start:
+        threading.Thread(target=refresh, name="ollama-check", daemon=True).start()
+    out = dict(hit, pull=job("ollama_pull"))
+    if out["state"] != "down":
+        out["fallbacks"] = llm.fallbacks()
+    return out
 
 
 def ollama_pull(cfg: dict) -> dict:
@@ -852,43 +886,39 @@ def set_source(key: str, enabled: bool, user: bool = True) -> dict:
 
     user=True (a button on the Configuration page) saves it as your choice (user_set), which then wins over the
     automatic selection. user=False (saving a key) only records the state and leaves the choice to the selection."""
-    import yaml
     from . import criteria
+    from .config import edit_config
     if key not in SOURCES:
         raise ValueError(f"Unknown source {key!r}")
     path = criteria.config_path()
     if not path.exists():
         ensure_home()
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    shutil.copy2(path, path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}"))
     from .sources import select
-    select.migrate(raw)
-    src = raw.setdefault("sources", {})
-    if not isinstance(src.get(key), dict):
-        src[key] = {}
-    src[key]["enabled"] = bool(enabled)
-    if user:
-        src[key]["user_set"] = True
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
+    with edit_config(path) as raw:
+        select.migrate(raw)
+        src = raw.setdefault("sources", {})
+        if not isinstance(src.get(key), dict):
+            src[key] = {}
+        src[key]["enabled"] = bool(enabled)
+        if user:
+            src[key]["user_set"] = True
     return {"ok": True, "key": key, "enabled": bool(enabled)}
 
 
 def reset_sources() -> dict:
     """Forget your own source on/off choices: every source follows the automatic selection again."""
-    import yaml
     from . import criteria
+    from .config import edit_config
     from .sources import select
     path = criteria.config_path()
     if not path.exists():
         ensure_home()
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    shutil.copy2(path, path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}"))
     n = 0
-    for key, v in (raw.get("sources") or {}).items():
-        if isinstance(v, dict) and v.pop("user_set", None):
-            n += 1
-    raw["source_selection"] = {"version": select.VERSION}
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
+    with edit_config(path) as raw:
+        for key, v in (raw.get("sources") or {}).items():
+            if isinstance(v, dict) and v.pop("user_set", None):
+                n += 1
+        raw["source_selection"] = {"version": select.VERSION}
     return {"ok": True, "cleared": n}
 
 
@@ -936,12 +966,14 @@ def ensure_home() -> None:
 
 def status(refresh: bool = False) -> dict:
     cfg = load_config()
+    from .i18n import t
     from .sources import select
     eff = select.effective(cfg)
     sources = []
     for key, meta in SOURCES.items():
         e = eff.get(key) or {}
-        s = {"key": key, **meta, "enabled": bool(e.get("enabled")), "suggested": e.get("suggested"),
+        s = {"key": key, **meta, "name": t(meta["name"]), "note": t(meta["note"]),  # in the app's language
+             "enabled": bool(e.get("enabled")), "suggested": e.get("suggested"),
              "why": e.get("why", ""), "user_set": bool(e.get("user_set")), "relevant": e.get("relevant", True),
              "managed": e.get("managed", False)}
         src_cfg = cfg.get("sources") or {}

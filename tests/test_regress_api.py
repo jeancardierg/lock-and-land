@@ -65,7 +65,6 @@ def _filtered(db, **kw) -> int:  # noqa: F811
 # are written in Cyrillic, Greek, CJK, Arabic, Hebrew... count as "the same job".
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-1: dedup_key drops non-Latin letters: different Cyrillic/CJK jobs collide")
 def test_add_job_with_non_latin_titles_are_different_jobs(client, monkeypatch):  # noqa: F811
     c, rv = client
     _no_drafting(rv, monkeypatch)
@@ -76,7 +75,6 @@ def test_add_job_with_non_latin_titles_are_different_jobs(client, monkeypatch): 
     assert r2.status_code == 200, r2.text   # now: 409 "This job is already in your list"
 
 
-@pytest.mark.xfail(strict=True, reason="H-API-1: dedup_key('東京のエンジニア') == dedup_key('Ηλεκτρολόγος')")
 def test_dedup_key_keeps_non_latin_titles_apart():
     from jobhunter.db import dedup_key
     keys = {dedup_key("東京のエンジニア", None), dedup_key("Ηλεκτρολόγος", None), dedup_key("مهندس شبكات", None),
@@ -95,7 +93,6 @@ def test_dedup_key_still_matches_the_same_latin_job():
 # back a config with almost nothing in it (profile, search, sources gone).
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-2: concurrent config saves (no lock): one save's change is lost")
 def test_two_config_saves_at_once_keep_both_changes(cfgfile, monkeypatch):
     import yaml
     from jobhunter import connections as C
@@ -128,7 +125,6 @@ def test_two_config_saves_at_once_keep_both_changes(cfgfile, monkeypatch):
     assert raw["notify"]["digest_time"] == "07:15"
 
 
-@pytest.mark.xfail(strict=True, reason="H-API-2: config.yaml written in place: a reader mid-save gets an empty/partial config")
 def test_config_reader_never_sees_a_half_written_file(cfgfile, monkeypatch):
     from jobhunter import connections as C
     from jobhunter.config import load_config
@@ -161,13 +157,13 @@ def test_config_reader_never_sees_a_half_written_file(cfgfile, monkeypatch):
     t.join(5)
     assert "err" not in seen, seen.get("err")
     assert "profile" in seen["cfg"] and "sources" in seen["cfg"]
+    assert "llm" in seen["cfg"], "only the first half of config.yaml was read"  # a section near the end of the file
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # H-API-3: "Write letter" on a skipped/filtered job moves it to 'scored' before checking it can write a letter.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-3: redraft un-rejects the job even when it then refuses (no profile)")
 def test_redraft_refused_leaves_a_skipped_job_skipped(client, db, monkeypatch):  # noqa: F811
     c, rv = client
     db.upsert_job(job())
@@ -185,7 +181,6 @@ def test_redraft_refused_leaves_a_skipped_job_skipped(client, db, monkeypatch): 
 # H-API-4: two "Write letter" presses on a filtered job: the second one's move isn't guarded -> 500.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-4: concurrent redraft of a filtered job: IllegalTransition escapes as a 500")
 def test_double_write_letter_on_filtered_job_is_not_a_server_error(tmp_path, monkeypatch):
     from fastapi import HTTPException
     from jobhunter.review import app as rv
@@ -238,7 +233,6 @@ def _with_tailored_cv(db, fake, tmp_path) -> tuple[int, Path]:  # noqa: F811
     return jid, pdf
 
 
-@pytest.mark.xfail(strict=True, reason="H-API-5: a failed CV rebuild sets notes.tailored_cv=None, losing the good CV")
 def test_failed_cv_rebuild_keeps_the_previous_cv(client, db, fake, tmp_path, monkeypatch):  # noqa: F811
     from jobhunter import tailored_cv
     c, rv = client
@@ -258,7 +252,6 @@ def test_failed_cv_rebuild_keeps_the_previous_cv(client, db, fake, tmp_path, mon
 # H-API-6: "Tailor CV" pressed twice starts two builds of the same job at once, both writing the same files.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-6: cv/build has no in-progress guard: two builds of one job run at once")
 def test_cv_build_twice_runs_one_build(client, db, fake, tmp_path, monkeypatch):  # noqa: F811
     c, rv = client
     jid = ready(db, fake, tmp_path)
@@ -288,7 +281,6 @@ def test_cv_build_twice_runs_one_build(client, db, fake, tmp_path, monkeypatch):
 # and the first one then fails with FileNotFoundError (500 on the Configuration page).
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-7: two backups in the same minute share a .part file; one crashes")
 def test_back_up_now_twice_at_once_both_succeed(tmp_path, monkeypatch):
     from jobhunter import backup, sqldb
     monkeypatch.setattr(backup, "DATA", tmp_path)
@@ -329,7 +321,6 @@ def test_back_up_now_twice_at_once_both_succeed(tmp_path, monkeypatch):
 # "fails the database check; pick another backup" message request_restore was written to give.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-8: restore of an unreadable backup raises RuntimeError/DatabaseError -> 500")
 def test_restore_of_unreadable_backup_is_a_clear_400(conn_client, tmp_path, monkeypatch):
     from jobhunter import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
@@ -346,7 +337,6 @@ def test_restore_of_unreadable_backup_is_a_clear_400(conn_client, tmp_path, monk
 # whatever the app process's working folder happens to be (on Windows often the install folder or System32).
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-9: data-folder move accepts a relative path, resolved against the process cwd")
 def test_data_folder_move_refuses_a_relative_path(conn_client, tmp_path, monkeypatch):
     from jobhunter import connections as C
     from jobhunter.desktop import move
@@ -396,7 +386,6 @@ BAD_BODIES = [
 
 @pytest.mark.parametrize("kind,route,body", BAD_BODIES, ids=[f"{r.strip('/').replace('/', '_')}-{i}"
                                                               for i, (_k, r, _b) in enumerate(BAD_BODIES)])
-@pytest.mark.xfail(strict=True, reason="H-API-10: wrong-typed JSON fields crash the route (500) instead of a 400")
 def test_wrong_typed_fields_are_a_400_not_a_500(kind, route, body, client, db, fake, tmp_path, cfgfile,  # noqa: F811
                                                monkeypatch):
     from jobhunter import connections as C
@@ -433,7 +422,6 @@ def test_every_job_button_on_a_missing_job_is_404(client):  # noqa: F811
         assert r.status_code == 404, (path, r.status_code, r.text)
 
 
-@pytest.mark.xfail(strict=True, reason="H-API-11: a job id beyond SQLite's 64-bit range is an OverflowError 500, not 404")
 def test_huge_job_id_is_404(client):  # noqa: F811
     c, rv = client
     r = _client(rv).get("/api/jobs/99999999999999999999999/card")
@@ -469,8 +457,6 @@ def test_applied_job_cannot_be_moved_again(client, db, fake, tmp_path):  # noqa:
     assert db.submitted_today() == 1
 
 
-@pytest.mark.xfail(strict=True, reason="H-API-12: a second Approve while the first email is still sending moves "
-                   "submitting -> approved -> submitting and sends the application email a second time")
 def test_email_approve_pressed_again_while_sending_sends_once(client, db, fake, tmp_path, monkeypatch):  # noqa: F811
     """Deterministic: the second press arrives while the first one is inside gmail.send (state 'submitting').
     states.ALLOWED lets submitting -> approved, so the second press passes db.move(..., "approved") and sends the
@@ -598,7 +584,6 @@ def test_secret_endpoint_refuses_unknown_names(conn_client):
 # localhost resolving to IPv6 first on Windows (known #5) or Ollama busy loading a model, each open waits 2-5 s.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-PHX-1: /api/connections waits on an uncached Ollama probe every call")
 def test_configuration_status_does_not_wait_on_ollama_each_time(monkeypatch):
     import time
     from jobhunter import connections as C
@@ -624,7 +609,6 @@ def test_configuration_status_does_not_wait_on_ollama_each_time(monkeypatch):
 # GET /api/jobs/{id}/card for the full card; the queue is reloaded after every approve/reject/edit/answer.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-PHX-2: /api/queue is ~3.5 KB per job (full cards), budget 1.5 KB")
 def test_review_queue_payload_per_job_budget(client, db, fake, tmp_path):  # noqa: F811
     c, rv = client
     for i in range(10):
@@ -641,7 +625,6 @@ def test_review_queue_payload_per_job_budget(client, db, fake, tmp_path):  # noq
 # Writers: connections._edit_config, connections.set_source, connections.reset_sources, criteria.apply.
 # ---------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="H-API-PHX-3: config.yaml.bak-* files are never pruned")
 def test_config_backups_are_pruned(cfgfile):
     from jobhunter import connections as C
     from jobhunter import criteria

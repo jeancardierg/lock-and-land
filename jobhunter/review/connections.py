@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .. import connections as C
+from . import fields
 from .. import secrets
 from ..config import load_config
 from ..i18n import t as tr
@@ -59,7 +60,7 @@ def get_status(refresh: int = 0) -> dict:
 
 @router.post("/api/connections/secret")
 def set_secret(body: dict = Body(...)) -> dict:
-    name, value = body.get("name"), (body.get("value") or "").strip()
+    name, value = fields.text(body, "name"), fields.text(body, "value").strip()
     if name not in SETTABLE and not _extra_jooble(name):
         raise HTTPException(400, f"Unknown setting {name!r}")
     if name == "TELEGRAM_BOT_TOKEN":
@@ -257,6 +258,8 @@ def ui_lang(body: dict = Body(...)) -> dict:
     from .. import i18n
     from ..i18n import ai_text
     code = i18n.set_lang(str((body or {}).get("lang") or ""))
+    if C.MENU_HOOK:
+        C.MENU_HOOK()  # the tray menu switches language straight away
     threading.Thread(target=ai_text.prewarm, args=(code,), daemon=True).start()  # AI notes follow the language
     return {"lang": code}
 
@@ -355,6 +358,12 @@ def setup_get() -> dict:
 @router.post("/api/setup")
 def setup_save(body: dict = Body(...)) -> dict:
     from .. import criteria
+    for k in ("roles", "title_words", "must_have", "exclude_titles", "skills", "avoid", "seniority", "languages",
+              "commute_towns", "remote_regions", "relocation_countries", "jooble_locations"):
+        fields.text_or_list(body, k)
+    for k in ("max_age_days", "min_salary", "onsite_min_salary"):
+        fields.number(body, k)
+    fields.obj(body, "about")
     try:
         return criteria.apply(body)
     except ValueError as e:
@@ -364,7 +373,7 @@ def setup_save(body: dict = Body(...)) -> dict:
 @router.post("/api/connections/source")
 def set_source(body: dict = Body(...)) -> dict:
     try:
-        return C.set_source(body.get("key") or "", bool(body.get("enabled")))
+        return C.set_source(fields.text(body, "key"), bool(body.get("enabled")))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -372,7 +381,7 @@ def set_source(body: dict = Body(...)) -> dict:
 @router.post("/api/window")
 def show_window(body: dict = Body(...)) -> dict:
     """A second start of the app asks the running one to show its window."""
-    path = body.get("path") or "/"
+    path = fields.text(body, "path") or "/"
     if not path.startswith("/"):
         raise HTTPException(400, "path must start with /")
     if not C.WINDOW_HOOK:
@@ -457,7 +466,7 @@ def restore_key(body: dict = Body(...)) -> dict:
     require("Replace the database key with the recovery key you typed?",
             "Only say Yes if you just pressed 'Restore' yourself.")
     try:
-        return C.restore_key(body.get("key") or "")
+        return C.restore_key(fields.text(body, "key"))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

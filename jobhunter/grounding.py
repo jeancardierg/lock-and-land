@@ -234,9 +234,8 @@ def write_letter(cfg: dict, prof: Profile, job: dict, jf: JobFacts, ret: Retriev
             letter = Letter.model_validate(raw)
             _strip_inline_ids(letter, prof)
         except Exception as e:
-            import requests
-            if isinstance(e, (requests.ConnectionError, llm.Paused)):
-                raise  # Ollama stopped, or Pause: retrying the prompt can't help; the pipeline requeues the job
+            if isinstance(e, llm.Paused) or llm.unavailable(e):
+                raise  # Ollama stopped or crashed, or Pause: retrying the prompt can't help; the pipeline requeues it
             log.warning("writer attempt %s failed: %s", attempts, e)
             feedback = "\n\nREWRITE: your last output was not valid JSON for the schema."
             continue

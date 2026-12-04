@@ -143,7 +143,7 @@ sources:
 
 llm:
   ollama:
-    host: "http://localhost:11434"
+    # host: unset = Ollama on this computer (port 11434). Another computer: "http://<its address>:11434"
     model: "qwen2.5:14b"            # fallback for anything not listed under models
     timeout_s: 180
     keep_alive: "10m"

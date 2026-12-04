@@ -61,19 +61,10 @@ def lang() -> str:
 
 
 def set_lang(value: str | None) -> str:
-    f = _prefs_file()
-    try:
-        p = json.loads(f.read_text(encoding="utf-8"))
-        if not isinstance(p, dict):
-            p = {}
-    except (OSError, ValueError):
-        p = {}
-    if value in LANGS:
-        p[KEY] = value
-    else:
-        p.pop(KEY, None)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(p), encoding="utf-8")
+    """Save the choice (anything else: follow the computer). Saved the same way as the window's other prefs, so
+    a language change at the same moment as a theme or filter change never loses either."""
+    from jobhunter.desktop.window import save_pref
+    save_pref(_prefs_file(), KEY, value if value in LANGS else None)
     return lang()
 
 

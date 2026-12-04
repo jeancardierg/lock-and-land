@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from . import sqldb
 from . import sqldb as sqlite3  # Row / IntegrityError from the same driver as the connection
 from datetime import datetime, timezone
@@ -69,8 +70,23 @@ def now() -> str:
 
 
 def dedup_key(title: str, company: str | None) -> str:
-    norm = lambda s: re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+    """Same job across sources: title and company lowercased, punctuation dropped. Letters of every script count
+    (a Cyrillic or Japanese title is not thrown away), so different non-Latin jobs no longer share one key."""
+    norm = lambda s: re.sub(r"[\W_]+", " ", (s or "").lower()).strip()
     return f"{norm(title)}|{norm(company)}"
+
+
+def _legacy_dedup_key(title: str, company: str | None) -> str | None:
+    """The key versions up to 0.6.2 stored (only a-z and 0-9 kept), when it still means something: for Latin text
+    with accents ("Café") it finds the job already stored under the old key, so a re-fetch is not a duplicate.
+    Not for other scripts: their old key had lost the title and matched unrelated jobs."""
+    text = f"{title or ''} {company or ''}"
+    if text.isascii() or any(ch.isalnum() and not ch.isascii() and not unicodedata.name(ch, "").startswith("LATIN")
+                             for ch in text):
+        return None
+    norm = lambda s: re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+    key = f"{norm(title)}|{norm(company)}"
+    return key if key.split("|")[0] else None
 
 
 import threading
@@ -124,7 +140,8 @@ class DB:
     def upsert_job(self, job: dict[str, Any]) -> bool:
         """Insert job if new (by source id and cross-source dedup key). Returns True if inserted."""
         key = dedup_key(job["title"], job.get("company"))
-        if self.conn.execute("SELECT 1 FROM jobs WHERE dedup_key=?", (key,)).fetchone():
+        keys = [key] + [k for k in [_legacy_dedup_key(job["title"], job.get("company"))] if k and k != key]
+        if self.conn.execute(f"SELECT 1 FROM jobs WHERE dedup_key IN ({','.join('?' * len(keys))})", keys).fetchone():
             return False
         try:
             self._write(
@@ -174,9 +191,10 @@ class DB:
         q = f"SELECT * FROM jobs WHERE state IN ({','.join('?' * len(states))}) ORDER BY {order}"
         return self.conn.execute(q, states).fetchall()
 
-    def move(self, job_id: int, to: str, actor: str = "system", reason: str = "", **fields: Any) -> str:
+    def move(self, job_id: int, to: str, actor: str = "system", reason: str = "",
+             only_from: Iterable[str] | None = None, **fields: Any) -> str:
         from .states import transition
-        return transition(self.conn, job_id, to, actor, reason, **fields)
+        return transition(self.conn, job_id, to, actor, reason, only_from=only_from, **fields)
 
     def try_move(self, job_id: int, to: str, actor: str = "system", reason: str = "", **fields: Any) -> bool:
         from .states import IllegalTransition

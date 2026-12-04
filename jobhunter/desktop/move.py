@@ -20,13 +20,36 @@ def cfg_dir() -> Path:  # same as config.app_config_dir(), duplicated on purpose
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "jobhunter"
 
 
+def current_home() -> Path:
+    """The data folder this start would use, found like config._home() (duplicated on purpose, see module doc):
+    a restart waits for the app using it to exit before anything is moved."""
+    if os.environ.get("JOBHUNTER_HOME"):
+        return Path(os.environ["JOBHUNTER_HOME"]).expanduser()
+    if getattr(sys, "frozen", False) or os.environ.get("JOBHUNTER_APP"):
+        try:
+            txt = (cfg_dir() / "home.txt").read_text(encoding="utf-8").strip()
+            if txt:
+                return Path(txt).expanduser()
+        except OSError:
+            pass
+        if sys.platform == "win32":
+            return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "jobhunter"
+        if sys.platform == "darwin":
+            return Path.home() / "Library" / "Application Support" / "jobhunter"
+        return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "jobhunter"
+    return Path(__file__).resolve().parents[2]  # running from source: the source folder
+
+
 PENDING, RESULT = "pending_move.json", "last_move.json"
 
 
 def request(src: Path, dst: Path, mode: str) -> dict:
-    src, dst = Path(src).resolve(), Path(dst).expanduser().resolve()
     if mode not in ("move", "use"):
         raise ValueError("mode is move or use")
+    if not Path(dst).expanduser().is_absolute():  # a bare name would land in whatever folder the app runs from
+        raise ValueError("Give the folder's full path (for example C:\\Users\\you\\Documents\\Lock and Land "
+                         "or /Users/you/Documents/Lock and Land)")
+    src, dst = Path(src).resolve(), Path(dst).expanduser().resolve()
     if dst == src:
         raise ValueError("That is already the data folder")
     if mode == "move" and (dst == src or src in dst.parents):
@@ -37,7 +60,9 @@ def request(src: Path, dst: Path, mode: str) -> dict:
         raise ValueError("No jobhunter data (config.yaml) in that folder: choose 'Move my data there' instead")
     cfg_dir().mkdir(parents=True, exist_ok=True)
     job = {"src": str(src), "dst": str(dst), "mode": mode, "at": datetime.now().isoformat(timespec="seconds")}
-    (cfg_dir() / PENDING).write_text(json.dumps(job), encoding="utf-8")
+    tmp = cfg_dir() / (PENDING + ".tmp")
+    tmp.write_text(json.dumps(job), encoding="utf-8")
+    os.replace(tmp, cfg_dir() / PENDING)  # in one step: a crash never leaves half a request behind
     return job
 
 
@@ -50,9 +75,30 @@ def run_pending() -> dict | None:
     pend = cfg_dir() / PENDING
     if not pend.exists():
         return None
-    job = json.loads(pend.read_text(encoding="utf-8"))
+    try:
+        text = pend.read_text(encoding="utf-8")
+    except OSError:
+        return None  # can't read it now (another program has it open): try again at the next start
+    try:
+        job = json.loads(text)
+        src, dst = Path(job["src"]), Path(job["dst"])
+        if job.get("mode") not in ("move", "use"):
+            raise ValueError("unknown mode")
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        # Damaged (cut short by a power cut, edited by hand): drop it and start normally in the current folder,
+        # instead of crashing at every start. Nothing was copied or changed.
+        try:
+            pend.unlink()
+        except OSError:
+            pass
+        res = {"ok": False, "error": f"The data-folder change request was damaged ({type(e).__name__}); nothing "
+                                     "changed. Ask for it again on the Configuration page."}
+        try:
+            (cfg_dir() / RESULT).write_text(json.dumps(res), encoding="utf-8")
+        except OSError:
+            pass
+        return res
     pend.unlink()
-    src, dst = Path(job["src"]), Path(job["dst"])
     res = {**job, "ok": False}
     try:
         if job["mode"] == "move":
