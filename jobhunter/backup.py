@@ -16,6 +16,7 @@ import os
 import shutil
 import threading
 import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -219,3 +220,48 @@ def run_pending_restore() -> dict | None:
     log.warning("restored the database from %s (previous file kept as jobhunter.db.replaced-%s)", name, stamp)
     _write_health(True, f"restored from {name}", name)
     return {"restored": name, "kept": f"jobhunter.db.replaced-{stamp}"}
+
+
+# ---------------- export: one zip to keep somewhere else (another drive, a USB stick) ----------------
+
+_NOT_EXPORTED = {".env", "token.json", "credentials.json"}   # old plain-text secret files (secrets.import_legacy)
+
+
+def _exportable(p: Path) -> bool:
+    return (p.is_file() and p.name.lower() not in _NOT_EXPORTED and not p.name.startswith((".", "~$"))
+            and p.suffix not in (".part", ".tmp"))
+
+
+def export(folder: str | Path) -> dict:
+    """Write LockAndLand-backup-YYYY-MM-DD.zip into `folder`: a fresh encrypted database backup (it stays locked
+    with this computer's key: you need the recovery key to open it elsewhere), facts/, cv/ and config.yaml.
+    No logs, caches, updates or secrets (those stay in the keychain). The layout matches the data folder, so on a new
+    computer you unzip it there, restore the recovery key and pick the backup under Daily check and backups."""
+    home = DATA.parent
+    folder = Path(folder).expanduser()
+    if not folder.is_absolute() or not folder.is_dir():
+        raise ValueError("Pick an existing folder")
+    if folder.resolve().is_relative_to(home.resolve()):
+        raise ValueError("Pick a folder outside the Lock & Land data folder (another drive or a USB stick is best)")
+    fresh = daily(force=True)
+    db = fresh.get("backup") or next((b["name"] for b in backups()), None)  # a failed check: the newest good copy
+    files: list[tuple[Path, str]] = []
+    if db:
+        files.append((_dir() / db, f"data/backups/{db}"))
+    if (home / "config.yaml").is_file():
+        files.append((home / "config.yaml", "config.yaml"))
+    for sub in ("facts", "cv"):
+        for p in sorted((home / sub).rglob("*")):
+            if _exportable(p):
+                files.append((p, p.relative_to(home).as_posix()))
+    dst = folder / f"LockAndLand-backup-{datetime.now().strftime('%Y-%m-%d')}.zip"
+    part = dst.with_name(dst.name + ".part")
+    try:
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
+            for src, arc in files:
+                z.write(src, arc)
+        os.replace(part, dst)
+    finally:
+        part.unlink(missing_ok=True)
+    log.info("exported %d files to %s", len(files), dst.name)
+    return {"path": str(dst), "files": len(files), "database": db}
