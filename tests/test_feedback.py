@@ -149,11 +149,23 @@ def test_offline_reports_wait_in_the_outbox_and_go_later(monkeypatch):
 
 def test_a_refused_report_is_not_queued(monkeypatch):
     import requests
-    monkeypatch.setattr(requests, "post", lambda *a, **k: Resp(200, {"ok": False, "error": "rate limited"}))
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Resp(200, {"ok": False, "error": "bad format"}))
     for p in F._outbox().glob("*.json"):
         p.unlink()
     out = F.send(F.build(form()), CFG)
     assert out["route"] == "none" and not out["queued"] and F.waiting() == 0
+
+
+def test_a_busy_service_keeps_the_report_and_sends_it_later(monkeypatch):
+    import requests
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Resp(200, {"ok": False, "error": "rate limited"}))
+    for p in F._outbox().glob("*.json"):
+        p.unlink()
+    out = F.send(F.build(form()), CFG)
+    assert out["route"] == "none" and out["queued"] and out["busy"] and F.waiting() == 1
+    assert F.retry_outbox(CFG) == 0 and F.waiting() == 1  # still busy: kept, not set aside
+    monkeypatch.setattr(requests, "post", lambda *a, **k: Resp())
+    assert F.retry_outbox(CFG) == 1 and F.waiting() == 0
 
 
 def test_own_mailbox_only_when_the_user_chose_it(monkeypatch):
@@ -236,6 +248,16 @@ def test_subject_passes_the_apps_script_check():
     kind = re.search(r"const KIND = /(.+)/;", gs).group(1)
     for k in ("bug", "feature", "question"):
         assert re.match(kind, F.subject(F.build(form(kind=k)))), k
+
+
+def test_apps_script_is_hardened():
+    from pathlib import Path
+    gs = (Path(F.__file__).parents[1] / "packaging" / "feedback" / "apps-script.gs").read_text(encoding="utf-8")
+    assert "bcc" not in gs.lower() and "COPY_TO = " not in gs  # no hidden copy to any personal inbox
+    assert "imageType_(bytes)" in gs and "0x89, 0x50, 0x4E, 0x47" in gs  # screenshots checked by their bytes
+    assert "image/(png" not in gs  # never trust the sender's label
+    assert "MAX_PER_HOUR = 20" in gs and "sentHour >= MAX_PER_HOUR" in gs  # global hourly limit
+    assert "isOneAddress_(replyTo)" in gs and "254" in gs  # Reply-To: one plain address only
 
 
 # ---------------- stability: no duplicate sends, no endless waits ----------------
