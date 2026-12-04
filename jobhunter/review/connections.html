@@ -285,7 +285,7 @@ async function saveExtra(secret){const v=$('#x_'+secret).value.trim();if(!v)retu
 async function testKey(key){try{TESTS[key]=await api('/api/connections/source/test',{key});toast(TESTS[key].detail,6000);render()}catch(e){toast(e.message,6000)}}
 
 // ---------- Local AI: hardware, Ollama and the suggested models ----------
-let AI=null, aiPoll=null, aiWasDown=false;
+let AI=null, aiPoll=null, aiWasDown=false, aiRecheck=0;
 // The Local AI card's answer takes seconds (it checks this computer), and it is above Email: so the card keeps room
 // for its answer while it waits (the height it had last time here, else a typical one), and Email's buttons don't
 // move under your mouse when it lands. The room stays while the page is open; the real height is kept for next time.
@@ -296,11 +296,14 @@ function aiKeep(c){const r=c.style.minHeight;c.style.minHeight='';const h=c.offs
   try{if(Math.abs((+localStorage.getItem(AI_H)||0)-h)>2)localStorage.setItem(AI_H,String(h))}catch(e){}}
 async function loadAI(refresh,soft){
   try{AI=await api('/api/connections/ai'+(refresh?'?refresh=1':''))}catch(e){AI={error:e.message}}
+  if(refresh&&!soft)load(false,true);   // Check again: the badge's status check is redone too
   const c=$('#aicard'); if(c){if(soft)morph(c,aiHtml());else c.innerHTML=aiHtml();if(AI&&!AI.error)aiKeep(c)}
   jump();
   clearTimeout(aiPoll); if(AI&&!AI.error&&[AI.pull,AI.start].some(j=>j&&j.state==='running')) aiPoll=setTimeout(()=>loadAI(false,true),2500);
   else if(AI&&!AI.error&&AI.plan.ollama_state!=='ok') aiPoll=setTimeout(()=>loadAI(false,true),10000);
-  if(AI&&!AI.error){const up=AI.plan.ollama_state==='ok';if(up&&aiWasDown)load(false,true);aiWasDown=!up}
+  if(AI&&!AI.error){const up=AI.plan.ollama_state==='ok';if(up&&aiWasDown)load(false,true);aiWasDown=!up;
+    // Ollama answers here but the status check last found it not answering (busy starting): check again a few times
+    if(up&&S&&S.ollama&&S.ollama.state==='down'&&aiRecheck<5){aiRecheck++;setTimeout(()=>load(false,true),3000)}else if(S&&S.ollama&&S.ollama.state!=='down')aiRecheck=0}
 }
 const WHERE={gpu:pill('ok','⟦On the GPU⟧'),split:pill('warn','⟦Partly on CPU⟧'),cpu:pill('warn','⟦On the CPU⟧'),too_big:pill('bad','⟦Too big⟧')};
 const LEVEL={great:pill('ok','⟦Strong machine⟧'),good:pill('ok','⟦Good fit⟧'),ok:pill('ok','⟦Fits, 7B⟧'),slow:pill('warn','⟦Works, slow⟧'),weak:pill('warn','⟦Weak: 3B only⟧'),too_weak:pill('bad','⟦Too weak⟧')};

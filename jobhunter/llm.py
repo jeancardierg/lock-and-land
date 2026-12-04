@@ -245,10 +245,17 @@ def embed(cfg: dict, texts: list[str]) -> list[list[float]]:
     return r.json()["embeddings"]
 
 
+def installed(cfg: dict) -> set[str]:
+    """Ollama's model names. Raises when Ollama doesn't answer (not running, or busy starting and too slow), so a
+    caller can tell "not answering" from "answered: no models"."""
+    r = requests.get(f"{host(cfg)}/api/tags", timeout=5)
+    r.raise_for_status()
+    return {m["name"] for m in r.json().get("models", [])}
+
+
 def available(cfg: dict) -> set[str]:
     try:
-        r = requests.get(f"{host(cfg)}/api/tags", timeout=5)
-        return {m["name"] for m in r.json().get("models", [])}
+        return installed(cfg)
     except Exception:
         return set()
 
@@ -257,8 +264,9 @@ def _has(names: set[str], want: str) -> bool:
     return want in names or (":" not in want and f"{want}:latest" in names)
 
 
-def missing_models(cfg: dict, tasks: tuple[str, ...] = ("writer", "extractor", "checker", "embed")) -> list[str]:
-    names = available(cfg)
+def missing_models(cfg: dict, tasks: tuple[str, ...] = ("writer", "extractor", "checker", "embed"),
+                   names: set[str] | None = None) -> list[str]:
+    names = available(cfg) if names is None else names
     return sorted({configured_model(cfg, t) for t in tasks if not _has(names, configured_model(cfg, t))})
 
 

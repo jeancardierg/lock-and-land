@@ -182,22 +182,20 @@ def notify_tick():
 
     # recruiter messages, once each, after the AI has decided they are from a recruiter
     try:
-        last = int(st.get("rec_id", 0))
-        new_rec = []
-        for r in db.conn.execute("SELECT id, sender_name, subject, is_recruiter FROM recruiter_msgs WHERE id > ? "
-                                 "ORDER BY id", (last,)).fetchall():
-            if r["is_recruiter"] is None:
-                break
-            last = r["id"]
-            if r["is_recruiter"]:
-                new_rec.append(r)
+        # each recruiter email is announced once, as soon as the AI says it is from a recruiter. One the AI hasn't
+        # judged yet no longer holds back the ones after it (ids announced are kept, like strong matches above).
+        floor = int(st.get("rec_id", 0))   # versions up to 0.6.3 kept only the last id announced
+        seen_rec = set(st.get("rec_seen", []))
+        new_rec = [r for r in db.conn.execute(
+            "SELECT id, sender_name, subject FROM recruiter_msgs WHERE id > ? AND is_recruiter=1 ORDER BY id",
+            (floor,)).fetchall() if r["id"] not in seen_rec]
+        st["rec_seen"] = (list(seen_rec) + [r["id"] for r in new_rec])[-1000:]
         if new_rec and not first:
             title = (t("Lock & Land: {n} recruiter message", n=1) if len(new_rec) == 1
                      else t("Lock & Land: {n} recruiter messages", n=len(new_rec)))
             notify.send(cfg, title,
                         "\n".join(f"{r['sender_name'] or t('Recruiter')}: {r['subject'] or ''}"[:120]
-                                  for r in new_rec[:5]), event="recruiter")
-        st["rec_id"] = last
+                                  for r in new_rec[:5]), path="/#recruiters", event="recruiter")
     except Exception as e:
         log.info("notify: recruiter check skipped: %s", e)
 

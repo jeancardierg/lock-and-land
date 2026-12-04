@@ -432,6 +432,8 @@ def change_home(body: dict = Body(...)) -> dict:
 
 @router.get("/api/connections/ai")
 def ai_advice(refresh: int = 0) -> dict:
+    if refresh:   # "Check again": the status's own model check is redone too (the card's Ready badge reads it)
+        C.forget_ollama_state()
     return C.ai_advice(load_config(), refresh=bool(refresh))
 
 

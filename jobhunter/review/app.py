@@ -37,6 +37,9 @@ app.include_router(_connections)
 from .report import router as _report  # noqa: E402
 
 app.include_router(_report)
+from .recruiters import router as _recruiters  # noqa: E402
+
+app.include_router(_recruiters)
 
 
 @app.middleware("http")
@@ -220,7 +223,12 @@ def queue(open: int | None = None) -> dict:
             "reason_labels": [tr(r) for r in REJECT_REASONS],
             "profile_approved": bool(prof and prof.approved),
             "profile_missing": prof is None, "workers_alive": workers_alive(),
-            "review_links_ui": company_links.ui(cfg)}
+            "review_links_ui": company_links.ui(cfg), "recruiters_open": _recruiters_open(db)}
+
+
+def _recruiters_open(db: DB) -> int:
+    from .recruiters import open_count
+    return open_count(db)
 
 
 # friendly names for the All jobs list

@@ -150,7 +150,7 @@ CV as well. It shows under **To review**.
 | Settings (`config.yaml`), CV, facts profile, letters, tailored CVs (`applications/`), logs | The data folder: `%LOCALAPPDATA%\jobhunter` on Windows (you can move it on Configuration → Data folder), `~/Library/Application Support/jobhunter` on macOS |
 | Jobs database | The data folder, encrypted with SQLCipher (AES-256) |
 
-None of this is ever uploaded anywhere. Don't put the data folder in a public or shared sync folder.
+None of this leaves your computer unless you send it: emails go out only after you approve them, Report a problem sends only what you preview, and update checks just download a file from GitHub without sending anything about you. Don't put the data folder in a public or shared sync folder.
 
 ## If something goes wrong
 

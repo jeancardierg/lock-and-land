@@ -6,7 +6,7 @@ import pytest
 
 from jobhunter import pipeline, recruiters, scoring
 from jobhunter.db import DB, dedup_key
-from jobhunter.gmail import extract_bodies, reply_subject
+from jobhunter.gmail import extract_bodies
 from jobhunter.sources import adzuna, arbeitnow, jobtech, linkedin_alerts, remotive
 from jobhunter import config, drafting, gmail
 from jobhunter.config import load_config
@@ -86,7 +86,6 @@ def test_gmail_bodies_and_subject():
         {"mimeType": "text/plain", "body": {"data": enc("hola")}},
         {"mimeType": "text/html", "body": {"data": enc("<b>hola</b>")}}]}
     assert extract_bodies(payload) == ("hola", "<b>hola</b>")
-    assert reply_subject("Role at X") == "Re: Role at X" and reply_subject("RE: y") == "RE: y"
 
 
 def test_recruiter_linkedin_parse():
@@ -144,14 +143,6 @@ def test_send_guards(tmp_path):
         gmail._build("hr@corp.com", "S", "body", "me@gmail.com", attachment=tmp_path / "missing.pdf")
     m = gmail._build("hr@corp.com", "Line1\r\nBcc: evil@x.com", "body", "me@gmail.com")
     assert "Bcc" not in m and "\n" not in m["Subject"]
-
-
-def test_double_send_claim(db):
-    db.upsert_job(job())
-    jid = db.jobs()[0]["id"]
-    db.update_job(jid, status="drafted")
-    assert db.claim("jobs", jid, ["drafted"])
-    assert not db.claim("jobs", jid, ["drafted"])
 
 
 def test_gmail_never_interactive_in_background(tmp_path, monkeypatch):

@@ -70,8 +70,6 @@ def ingest(db: DB, cfg: dict) -> dict:
     return {"new_jobs": n, "sources": dict(LAST_STATS)}
 
 
-fetch_step = lambda db, cfg: ingest(db, cfg)["new_jobs"]  # noqa: E731  (v0.2 CLI name)
-
 
 # ---------------- enrich: full ad text and ATS questions, on the main queue (network only, no GPU) ----------------
 
@@ -206,6 +204,7 @@ def generate(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = No
     store = store or Store(cfg)
     f = _facts(job)
     jf = JobFacts.model_validate(f["job_facts"]) if f.get("job_facts") else grounding.extract(cfg, job)
+    was = job["state"]
     db.move(job_id, "generated", actor=actor, reason="generating")
     try:
         ret = grounding.retrieve(cfg, prof, job, jf, store)
@@ -218,12 +217,14 @@ def generate(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = No
     except Exception as e:
         if not isinstance(e, llm.Paused):
             log.warning("generate failed job %s: %s", job_id, e)
+        interrupted = isinstance(e, llm.Paused) or _ollama_down(e)
+        if interrupted and _keep_old_letter(db, job_id, was):
+            return "needs_review"
         db.move(job_id, "failed", reason=f"generation error: {e}"[:300])
-        if isinstance(e, llm.Paused):
-            db.try_move(job_id, "scored", reason="requeued: paused while writing")
-            return "scored"
-        if _ollama_down(e):  # Ollama stopped or crashed mid-letter: not the job's fault, draft it again later
-            db.try_move(job_id, "scored", reason="requeued: the local AI stopped during the letter")
+        if interrupted:  # paused, or Ollama stopped or crashed mid-letter: not the job's fault, draft it again later
+            why = "paused while writing" if isinstance(e, llm.Paused) else "the local AI stopped during the letter"
+            # actor="jean" marks a letter you asked for, so the batch writes it again whatever its score
+            db.try_move(job_id, "scored", actor=actor, reason=f"{REQUEUED}{why}")
             return "scored"
         return "failed"
     app_id = db.add_application(job_id, out, answers)
@@ -249,6 +250,25 @@ def generate(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = No
     db.move(job_id, "failed", reason="validator blocked all attempts: " + "; ".join(out["validation"]["hard"][:3]),
             notes=json.dumps(notes, ensure_ascii=False))
     return "failed"
+
+
+REQUEUED = "requeued: "
+
+
+def _keep_old_letter(db: DB, job_id: int, was: str) -> bool:
+    """A Redraft that was cut off: the letter you already had goes back to To review instead of disappearing."""
+    if was != "needs_review" or not db.application(job_id):
+        return False
+    return db.try_move(job_id, "needs_review", reason="redraft interrupted: kept the previous letter")
+
+
+def asked_by_you(db: DB, job_id: int) -> bool:
+    """The job's last move was a requeue of a letter you asked for (Write letter, Redraft, Add a job) that was cut
+    off. Such a job gets its letter whatever its score: the score threshold is only for letters the app picks."""
+    row = db.conn.execute("SELECT actor, to_state, reason FROM job_events WHERE job_id=? ORDER BY id DESC LIMIT 1",
+                          (job_id,)).fetchone()
+    return bool(row and row["actor"] == "jean" and row["to_state"] == "scored"
+                and (row["reason"] or "").startswith(REQUEUED))
 
 
 def _cv_auto(cfg: dict) -> bool:
@@ -403,8 +423,14 @@ def recover_interrupted(db: DB, max_age_min: float = 30) -> int:
             ts = ts.replace(tzinfo=timezone.utc)
         if ts and ts > cutoff:
             continue
+        last = db.conn.execute("SELECT from_state, actor FROM job_events WHERE job_id=? AND to_state='generated' "
+                               "ORDER BY id DESC LIMIT 1", (j["id"],)).fetchone()
+        if last and _keep_old_letter(db, j["id"], last["from_state"]):
+            n += 1
+            continue
+        actor = last["actor"] if last else "system"
         if db.try_move(j["id"], "failed", reason="generation interrupted") and \
-                db.try_move(j["id"], "scored", reason="requeued after interrupted generation"):
+                db.try_move(j["id"], "scored", actor=actor, reason=f"{REQUEUED}after interrupted generation"):
             n += 1
     if n:
         log.info("requeued %s job(s) left in 'generated' by an interrupted run", n)
@@ -422,7 +448,7 @@ def generate_batch(db: DB, cfg: dict, limit: int | None = None) -> dict:
         if _paused():
             out["paused"] = True
             break
-        if (j["score"] or 0) < th:
+        if (j["score"] or 0) < th and not asked_by_you(db, j["id"]):
             continue
         # phase 1: letters and screening answers only, so the writer model stays loaded for the whole batch
         st = generate(db, cfg, j["id"], prof, store, defer_check=True)

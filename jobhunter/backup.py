@@ -1,7 +1,8 @@
 """Daily database health check and rolling backups of jobhunter.db (encrypted like the database itself).
 
 - daily(): once a day (the main queue checks every hour), PRAGMA quick_check, then an encrypted copy in
-  data/backups/jobhunter-YYYYMMDD.db; the newest KEEP copies are kept. A database that fails the check is never
+  data/backups/jobhunter-YYYYMMDD-HHMM.db. Kept: the newest copy of each of the last KEEP days that have one, plus up
+  to KEEP_TODAY copies from today ("Back up now", update installs), plus the copy an update or a restore still needs. A database that fails the check is never
   copied over a good backup: the result is recorded and shown on the Configuration page instead.
 - Restore is staged: request_restore() writes data/restore.pending and the app restarts; at the next start, before
   anything opens the database, run_pending_restore() renames the current file to jobhunter.db.replaced-<time>
@@ -22,7 +23,8 @@ from . import sqldb
 from .config import DATA
 
 log = logging.getLogger(__name__)
-KEEP = 7
+KEEP = 7         # days of history
+KEEP_TODAY = 10  # copies from today ("Back up now" pressed again and again can't push the older days out)
 EVERY_H = 24
 
 
@@ -109,10 +111,48 @@ def daily(force: bool = False, path: Path | None = None) -> dict:
         with _writing_lock:
             _writing.discard(part)
         part.unlink(missing_ok=True)   # only there if the copy failed
-    for old in backups()[KEEP:]:
-        (_dir() / old["name"]).unlink(missing_ok=True)
+    for old in to_rotate([b["name"] for b in backups()], _needed()):
+        (_dir() / old).unlink(missing_ok=True)
     log.info("database ok, backed up to %s", dst.name)
     return {"health": _write_health(True, "ok", dst.name), "backup": dst.name}
+
+
+def _day(name: str) -> str:
+    return name[len("jobhunter-"):len("jobhunter-") + 8]   # jobhunter-YYYYMMDD[-HHMM].db
+
+
+def to_rotate(names: list[str], needed: set[str] = frozenset(), today: str | None = None) -> list[str]:
+    """Which backups to delete, newest first in `names`: everything except up to KEEP_TODAY from today, the newest
+    of each of the last KEEP days that have a backup (today counts as one), and the ones still `needed`."""
+    today = today or datetime.now().strftime("%Y%m%d")
+    keep, days, today_n = set(needed), [], 0
+    for n in sorted(names, reverse=True):
+        d = _day(n)
+        if d == today and today_n < KEEP_TODAY:
+            keep.add(n)
+            today_n += 1
+        if d not in days:
+            days.append(d)
+            if len(days) <= KEEP:
+                keep.add(n)
+    return [n for n in sorted(names, reverse=True) if n not in keep]
+
+
+def _needed() -> set[str]:
+    """Backups something still relies on: the pre-update copy a rollback would restore, a staged restore."""
+    out = set()
+    try:
+        from .updater_install import load_pending
+        p = load_pending() or {}
+        if p.get("backup") and p.get("status") in ("installing", "rolled_back"):
+            out.add(p["backup"])
+    except Exception as e:  # never stop a backup over this
+        log.info("backup rotation: could not read the pending update: %s", e)
+    try:
+        out.add(_pending().read_text(encoding="utf-8").strip())
+    except OSError:
+        pass
+    return out
 
 
 def _pending() -> Path:

@@ -587,6 +587,7 @@ def adzuna_test(cfg: dict) -> dict:
 # ---------------- Ollama ----------------
 
 _OLLAMA_TTL = 15.0   # seconds a model check stays fresh for the Configuration page
+_OLLAMA_TTL_DOWN = 2.0   # ...and when Ollama didn't answer, so it shows as ready soon after it starts answering
 _ollama_cache: dict = {}   # {"key", "t", "value", "busy"}: the last check, so opening the page doesn't wait on it
 _ollama_lock = threading.Lock()
 
@@ -594,10 +595,18 @@ _ollama_lock = threading.Lock()
 def _ollama_check(cfg: dict) -> dict:
     from . import llm
     try:
-        missing = llm.missing_models(cfg)
+        # installed() raises when Ollama doesn't answer in time (e.g. busy starting right after an update): that is
+        # "down" for now, not "every model missing", which showed a false "Models to download" banner
+        missing = llm.missing_models(cfg, names=llm.installed(cfg))
         return {"state": "ok" if not missing else "missing_models", "missing": missing, "host": llm.host(cfg)}
     except Exception as e:
         return {"state": "down", "missing": [], "host": llm.host(cfg), "detail": str(e)}
+
+
+def forget_ollama_state() -> None:
+    with _ollama_lock:
+        if not _ollama_cache.get("busy"):
+            _ollama_cache.clear()
 
 
 def ollama_state(cfg: dict) -> dict:
@@ -608,7 +617,8 @@ def ollama_state(cfg: dict) -> dict:
     key = (llm.host(cfg), tuple(llm.configured_model(cfg, t) for t in ("writer", "extractor", "checker", "embed")))
     with _ollama_lock:
         hit = _ollama_cache.get("value") if _ollama_cache.get("key") == key else None
-        stale = hit is None or time.monotonic() - _ollama_cache.get("t", 0.0) > _OLLAMA_TTL
+        ttl = _OLLAMA_TTL_DOWN if hit is not None and hit.get("state") == "down" else _OLLAMA_TTL
+        stale = hit is None or time.monotonic() - _ollama_cache.get("t", 0.0) > ttl
         start = hit is not None and stale and not _ollama_cache.get("busy")
         if start:
             _ollama_cache["busy"] = True

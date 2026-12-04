@@ -837,7 +837,7 @@ def pytest_runtest_setup(item):
 '''
 
 
-@_xfail("K-16: test_notify_settings leaves quiet hours 23:00-07:00 on, so test_telegram fails between 23:00 and 07:00")
+# K-16 (fixed): test_notify_settings left quiet hours 23:00-07:00 on, so test_telegram failed at night
 def test_K_16_telegram_test_passes_at_night(tmp_path):
     (tmp_path / "night_clock.py").write_text(_CLOCK_PLUGIN, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "JOBHUNTER_HOME"))}
