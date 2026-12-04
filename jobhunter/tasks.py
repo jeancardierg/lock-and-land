@@ -143,7 +143,22 @@ def recruiters_poll():
         return {"error": str(e)}
 
 
-_notified: dict = {}
+NOTIFIED_FILE = "problem_alerts.json"  # in data/: problems already announced, so a restart doesn't repeat them
+
+
+def _load_notified() -> dict:
+    from . import notify
+    d = notify._load(NOTIFIED_FILE, {})
+    return d if isinstance(d, dict) else {}
+
+
+def _save_notified() -> None:
+    from . import notify
+    with notify._lock:
+        notify._save(NOTIFIED_FILE, _notified)
+
+
+_notified: dict = _load_notified()
 
 
 def _since(days: int) -> str:
@@ -320,6 +335,7 @@ def db_backup():
                     t("The daily check found a problem. Open Configuration to restore a backup."), "/connections",
                     event="problems")
         _notified["db"] = h.get("detail")
+        _save_notified()
     return out
 
 
@@ -336,7 +352,9 @@ def auth_check():
                 "import": t("import your old data")}
         notify.send(cfg, t("Lock & Land: sign-in needed"), "; ".join(what.get(n, n) for n in new) + ". " + t("Open Configuration."),
                     "/connections", event="problems")
-    _notified["auth"] = need
+    if need != _notified.get("auth"):
+        _notified["auth"] = need
+        _save_notified()
     return {"needs": need}
 
 

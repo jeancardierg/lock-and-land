@@ -1117,5 +1117,9 @@
  "Export backup": "Exportar copia",
  "<b>Export backup</b> saves one zip to a folder you pick, best on another drive or a USB stick: the encrypted database, your facts, CVs and settings (no passwords: those stay in the keychain). To use it on a new computer you also need your <b>recovery key</b>.": "<b>Exportar copia</b> guarda un zip en la carpeta que elijas, mejor en otro disco o en una memoria USB: la base de datos cifrada, tus datos, tus CV y tu configuración (sin contraseñas: siguen en el llavero). Para usarla en un ordenador nuevo también necesitas tu <b>clave de recuperación</b>.",
  "Folder to save the backup in (another drive or a USB stick is best):": "Carpeta donde guardar la copia (mejor otro disco o una memoria USB):",
- "Backup saved:": "Copia guardada:"
+ "Backup saved:": "Copia guardada:",
+ "Lock & Land: job site not working": "Lock & Land: una web de empleo no funciona",
+ "{sites} failed {n} times in a row. See Job sites on the Configuration page.": "{sites} falló {n} veces seguidas. Mira Webs de empleo en la página de Configuración.",
+ "Failing": "Falla",
+ "The last ${s.fails} fetches failed. It stays on and is tried again on the next fetch.": "Las últimas ${s.fails} búsquedas fallaron. Sigue activo y se vuelve a probar en la próxima búsqueda."
 }
