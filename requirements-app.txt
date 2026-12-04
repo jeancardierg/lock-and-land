@@ -11,7 +11,7 @@ python-docx==1.2.0
 google-api-python-client==2.203.0
 google-auth-oauthlib==1.5.0
 google-auth-httplib2==0.4.4
-pypdf==6.17.0
+pypdf==6.21.4
 fpdf2==2.9.0             # tailored CV PDFs (pure Python)
 pydantic==2.13.5
 numpy==2.4.6
