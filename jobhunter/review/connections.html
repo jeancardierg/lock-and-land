@@ -79,7 +79,7 @@ ul.apx{margin:8px 0 0;padding-left:20px;font-size:13.5px}
 </style>
 </head>
 <body>
-<header><h1>Lock &amp; Land</h1><a href="/">&larr; ⟦Review⟧</a><a href="/setup">⟦Job criteria⟧</a><span class="muted" style="margin-left:auto;font-size:13px" id="home"></span><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<header><h1>Lock &amp; Land</h1><a href="/">&larr; ⟦Review⟧</a><a href="/setup">⟦Job criteria⟧</a><a href="/report">⟦Report a problem⟧</a><span class="muted" style="margin-left:auto;font-size:13px" id="home"></span><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
 <div id="toast" role="status" aria-live="polite"></div><div id="busy" aria-hidden="true"></div>
 <main id="main"><p class="muted">⟦Loading…⟧</p></main>
 <script>
@@ -87,16 +87,41 @@ const copyText=t=>window.jhCopy?window.jhCopy(t):navigator.clipboard?navigator.c
 window.jhGo=window.jhGo||(p=>{location.href=p});  // in the app window, pages load through the app
 const $=s=>document.querySelector(s), esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S=null, poll=null;
+// Background refreshes (download progress, sign-in wait) patch the page in place instead of rebuilding it,
+// so the box being typed in keeps its focus, caret and text, and folds stay open or closed as the person left them.
+function morph(el,html){const t=document.createElement('template');t.innerHTML=html;morphKids(el,t.content)}
+const sameNode=(o,n)=>o.nodeType===n.nodeType&&o.nodeName===n.nodeName&&(o.nodeType!==1||((o.id||'')===(n.id||'')&&o.getAttribute('type')===n.getAttribute('type')));
+function morphKids(a,b){
+  const keyed=new Map();for(const c of a.children)if(c.id)keyed.set(c.id==='appearance'?'apslot':c.id,c);  // the theme card replaces its slot
+  let cur=a.firstChild;
+  for(const n of [...b.childNodes]){
+    let k=n.nodeType===1&&n.id?keyed.get(n.id):null;
+    if(k&&k.nodeName!==n.nodeName)k=null;
+    if(k){if(k!==cur)a.insertBefore(k,cur);else cur=cur.nextSibling;morphNode(k,n);continue}
+    if(cur&&!sameNode(cur,n)&&!cur.id&&cur.nextSibling&&sameNode(cur.nextSibling,n)){const x=cur;cur=cur.nextSibling;x.remove()}  // something was dropped
+    if(cur&&sameNode(cur,n)){const o=cur;cur=cur.nextSibling;morphNode(o,n)}
+    else a.insertBefore(n,cur);
+  }
+  while(cur){const x=cur.nextSibling;cur.remove();cur=x}
+}
+function morphNode(o,n){
+  if(o.nodeType!==1){if(o.nodeValue!==n.nodeValue)o.nodeValue=n.nodeValue;return}
+  if(o.id==='appearance')return;  // lives outside the refresh (apMount)
+  const keepOpen=o.tagName==='DETAILS';
+  for(const {name,value} of [...n.attributes])if(!(keepOpen&&name==='open')&&o.getAttribute(name)!==value)o.setAttribute(name,value);
+  for(const {name} of [...o.attributes])if(!n.hasAttribute(name)&&!(keepOpen&&name==='open'))o.removeAttribute(name);
+  morphKids(o,n);
+}
 function toast(m,ms=4000){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),ms)}
 const busy={n:0,t:0,go(){if(!this.n++)this.t=setTimeout(()=>$('#busy').classList.add('on'),150)},done(){if(!--this.n){clearTimeout(this.t);$('#busy').classList.remove('on')}}};
 async function api(path,body){busy.go();try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}finally{busy.done()}}
 const pill=(cls,t)=>`<span class="st ${cls}">${esc(t)}</span>`;
 function gmailPill(g){return {ok:pill('ok','⟦Signed in⟧'),expiring:pill('warn','⟦Expires soon⟧'),expired:pill('bad','⟦Sign-in expired⟧'),missing:pill('bad','⟦Not signed in⟧'),no_client:pill('bad','⟦Needs OAuth client⟧'),error:pill('warn','⟦Could not check⟧')}[g.state]||pill('mute',g.state)}
-async function load(refresh){
-  try{S=await api('/api/connections'+(refresh?'?refresh=1':''))}catch(e){$('#main').innerHTML=`<p class="bad">${esc(e.message)}</p>`;return}
-  render();
-  const busy=[S.gmail.signin,S.ollama.pull].some(j=>j&&j.state==='running');
-  clearTimeout(poll); if(busy) poll=setTimeout(()=>load(false),2500);
+async function load(refresh,soft){
+  try{S=await api('/api/connections'+(refresh?'?refresh=1':''))}catch(e){if(!soft)$('#main').innerHTML=`<p class="bad">${esc(e.message)}</p>`;return}
+  render(soft);
+  const busy=[S.gmail.signin,S.ollama.pull].some(j=>j&&j.state==='running')||!!(S.updates&&S.updates.progress&&['downloading','verifying'].includes(S.updates.progress.state));
+  clearTimeout(poll); if(busy) poll=setTimeout(()=>load(false,true),2500);
 }
 const IS_MAC=/mac/i.test(navigator.platform||navigator.userAgent), IS_WIN=/win/i.test(navigator.platform||navigator.userAgent);
 const ext=(u,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
@@ -114,7 +139,7 @@ const KEYHOW={
   themuse:{what:'⟦Works without a key. A free key only helps if The Muse starts refusing searches.⟧',steps:[`⟦Optional: get a free key at⟧ ${ext('https://www.themuse.com/developers','themuse.com/developers')}.`]},
 };
 function stepsHtml(list){return `<ol class="steps">${list.map(s=>`<li>${s}</li>`).join('')}</ol>`}
-function render(){
+function render(soft){
   const g=S.gmail, db=S.database, d=S.disk, o=S.ollama; let h='';
   $('#home').textContent='⟦Data folder:⟧ '+S.home;
   // ---------- Getting started: the five things a new person does, in order ----------
@@ -141,6 +166,8 @@ function render(){
   h+=`<h3 id="aih">⟦Local AI⟧</h3><div class="card" id="aicard">${aiHtml()}</div>`;
   h+=`<h3>⟦Email⟧</h3><div class="card" id="gmail">${gmailHtml(g)}</div>`;
   h+=`<h3>⟦Notifications⟧</h3><div class="card" id="notify">${notifyHtml(S.notify,S.telegram)}</div><div class="card" id="telegram">${tgHtml(S.telegram)}</div>`;
+  if(S.updates) h+=`<h3 id="updates">⟦Updates⟧</h3><div class="card" id="upd">${updHtml(S.updates)}</div>`;
+  h+=`<h3>⟦Employer review links⟧</h3><div class="card" id="revlinks">${rlHtml(S.review_links)}</div>`;
 
   const sel=S.selection||{},anyMine=S.sources.some(s=>s.user_set);
   h+=`<h3>⟦Job sites⟧</h3><p class="muted"><small>${sel.country_name?`⟦Picked for you from where you live (⟧<b>${esc(sel.country_name)}</b>)${sel.relocation&&sel.relocation.length?`, ⟦the countries you would move to (⟧<b>${esc(sel.relocation.join(', '))}</b>)`:''} ⟦and your work mode. Change these on⟧ <a href="/setup">⟦Job criteria⟧</a>.`:`⟦Set the country you live in on⟧ <a href="/setup">⟦Job criteria⟧</a> ⟦and the job sites for it are picked for you.⟧`} ⟦Sites marked⟧ <b>⟦Free, no key⟧</b> ⟦work straight away. The others need a free key: open one to see how to get it.⟧</small></p>${anyMine?`<div class="row"><button class="btn" onclick="resetSources()">⟦Reset to suggested⟧</button><small class="muted">⟦Forget your own on/off choices below.⟧</small></div>`:''}<div class="card" id="sources"><table>`+S.sources.map(s=>{
@@ -195,7 +222,7 @@ function render(){
     <div class="row"><button class="btn go" onclick="moveHome('move')">⟦Move my data there⟧</button><button class="btn" onclick="moveHome('use')">⟦Use that folder (already has Lock &amp; Land data)⟧</button></div>
     <p class="muted"><small>⟦Lock &amp; Land restarts to do it⟧${S.can_restart?'':' ⟦(quit and reopen it yourself: it is not running as the desktop app)⟧'}. ⟦The old folder is renamed, not deleted.⟧</small></p></div>`;
   h+=`</details>`;
-  $('#main').innerHTML=h;
+  if(soft)morph($('#main'),h);else $('#main').innerHTML=h;
   apMount();
   if(location.hash&&!render._jumped){render._jumped=true;const el=document.querySelector(location.hash);if(el)el.scrollIntoView()}
 }
@@ -249,12 +276,12 @@ async function testKey(key){try{TESTS[key]=await api('/api/connections/source/te
 
 // ---------- Local AI: hardware, Ollama and the suggested models ----------
 let AI=null, aiPoll=null, aiWasDown=false;
-async function loadAI(refresh){
+async function loadAI(refresh,soft){
   try{AI=await api('/api/connections/ai'+(refresh?'?refresh=1':''))}catch(e){AI={error:e.message}}
-  const c=$('#aicard'); if(c) c.innerHTML=aiHtml();
-  clearTimeout(aiPoll); if(AI&&!AI.error&&[AI.pull,AI.start].some(j=>j&&j.state==='running')) aiPoll=setTimeout(()=>loadAI(false),2500);
-  else if(AI&&!AI.error&&AI.plan.ollama_state!=='ok') aiPoll=setTimeout(()=>loadAI(false),10000);
-  if(AI&&!AI.error){const up=AI.plan.ollama_state==='ok';if(up&&aiWasDown)load(false);aiWasDown=!up}
+  const c=$('#aicard'); if(c){if(soft)morph(c,aiHtml());else c.innerHTML=aiHtml()}
+  clearTimeout(aiPoll); if(AI&&!AI.error&&[AI.pull,AI.start].some(j=>j&&j.state==='running')) aiPoll=setTimeout(()=>loadAI(false,true),2500);
+  else if(AI&&!AI.error&&AI.plan.ollama_state!=='ok') aiPoll=setTimeout(()=>loadAI(false,true),10000);
+  if(AI&&!AI.error){const up=AI.plan.ollama_state==='ok';if(up&&aiWasDown)load(false,true);aiWasDown=!up}
 }
 const WHERE={gpu:pill('ok','⟦On the GPU⟧'),split:pill('warn','⟦Partly on CPU⟧'),cpu:pill('warn','⟦On the CPU⟧'),too_big:pill('bad','⟦Too big⟧')};
 const LEVEL={great:pill('ok','⟦Strong machine⟧'),good:pill('ok','⟦Good fit⟧'),ok:pill('ok','⟦Fits, 7B⟧'),slow:pill('warn','⟦Works, slow⟧'),weak:pill('warn','⟦Weak: 3B only⟧'),too_weak:pill('bad','⟦Too weak⟧')};
@@ -341,6 +368,69 @@ function notifyHtml(n,t){
     <p class="muted"><small>⟦During quiet hours nothing is sent. Alerts wait and arrive together when quiet hours end.⟧</small></p>
     <div class="row"><button class="btn go" onclick="saveNotify()">⟦Save⟧</button><button class="btn" onclick="testNotify()">⟦Send a test to both⟧</button></div>`;
 }
+// Updates: the check against the public repo's GitHub Releases. Nothing downloads or installs without you.
+function updHtml(u){
+  const sel=(id,v,list)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  const when=u.last_check?new Date(u.last_check*1000).toLocaleString():'⟦never⟧';
+  const why={store:'⟦This copy came from the Microsoft Store, which keeps it up to date.⟧',
+    no_key:'⟦Update checks are not switched on in this build yet.⟧',error:'⟦The update check could not be read. It will try again later.⟧'}[u.disabled];
+  let h=`<h2>⟦Keep Lock &amp; Land up to date⟧</h2><p>⟦Installed version:⟧ <b>${esc(u.current)}</b></p>`;
+  if(why) return h+`<p class="muted"><small>${why}</small></p>`;
+  const mb=n=>(n/1048576).toFixed(1)+' MB', pr=u.progress||{};
+  if(u.updated&&u.updated.to===u.current&&Date.now()/1000-u.updated.at<7*86400) h+=`<p>${pill('ok','⟦Updated⟧')} ⟦Updated from⟧ ${esc(u.updated.from)} ⟦to⟧ <b>${esc(u.current)}</b>.</p>`;
+  if(u.failed&&u.failed.version) h+=`<p class="warn"><small>${u.failed.rolled_back?'⟦The update to⟧ '+esc(u.failed.version)+' ⟦did not start properly, so the version you had was put back.⟧':u.failed.manual?'⟦The update to⟧ '+esc(u.failed.version)+' ⟦is not starting properly. Reinstall the version you had from the download page; your data is kept.⟧':'⟦The update to⟧ '+esc(u.failed.version)+' ⟦did not install. Nothing changed.⟧'}</small></p>`;
+  if(u.available){
+    let act='';
+    if(u.can_install&&u.has_build){
+      if(['downloading','verifying'].includes(pr.state)&&pr.version===u.latest) act=`<p>${pr.state==='downloading'?`⟦Downloading…⟧ ${mb(pr.done||0)} / ${mb(pr.total||0)}`:'⟦Checking the download and keeping a copy of your current version…⟧'}</p><progress max="${pr.total||1}" value="${pr.state==='downloading'?pr.done||0:pr.total||1}" style="width:100%"></progress>`;
+      else if(u.downloaded) act=`<p><small>⟦Downloaded and checked. Installing closes Lock &amp; Land safely (it waits for any email being sent and backs up your data first), installs, and opens it again. It takes about a minute.⟧</small></p>
+        <div class="row"><button class="btn go" onclick="installUpd()">⟦Install now⟧</button><label><input type="checkbox" id="updonquit" ${u.install_on_quit?'checked':''} onchange="onQuitUpd(this.checked)"> ⟦Install when I quit instead⟧</label></div>`;
+      else act=`${pr.state==='failed'&&pr.version===u.latest?`<p class="warn"><small>⟦The download failed:⟧ ${esc(pr.error||'')}</small></p>`:''}<div class="row"><button class="btn go" onclick="downloadUpd()">⟦Download the update⟧</button><button class="btn" onclick="skipUpd('${esc(u.latest)}')">⟦Skip this version⟧</button></div>
+        <small class="muted">⟦Nothing is installed until you press Install.⟧</small>`;
+      act+=`<p><small>${ext(u.release_url,'⟦Release page on GitHub⟧')}</small></p>`;
+    } else act=`<div class="row"><a class="btn go" href="${esc(u.release_url)}" target="_blank" rel="noopener">⟦Open the download page⟧</a><button class="btn" onclick="skipUpd('${esc(u.latest)}')">⟦Skip this version⟧</button></div>
+      <small class="muted">${u.has_build?'⟦Download the installer for your computer from that page and run it. Your data and settings are kept.⟧':'⟦There is no installer for your computer in this release yet.⟧'}</small>${u.install_note==='mac_perm'?`<p class="muted"><small>⟦Lock &amp; Land can't update itself where it is installed with this account (only an administrator can change the Applications folder). Install it from the download page, or move the app to the Applications folder in your home folder and it will update itself from then on.⟧</small></p>`:''}`;
+    h+=`<div class="banner"><b>${u.security?'⟦Security fix:⟧ ':''}⟦Version⟧ ${esc(u.latest)} ⟦is available.⟧</b>${u.notes?`<div style="white-space:pre-wrap;margin-top:.5em">${esc(u.notes)}</div>`:''}${act}</div>`;
+  } else if(u.disabled!=='off') h+=`<p>${pill('ok','⟦Up to date⟧')}</p>`;
+  const err={offline:'⟦Could not reach GitHub. It will try again later.⟧',rate_limited:'⟦GitHub asked us to wait. It will try again later.⟧'}[u.error]||(u.error?'⟦The last check failed:⟧ '+esc(u.error):'');
+  h+=`<p class="muted"><small>⟦Last checked:⟧ ${esc(when)}${err?' · '+err:''}${u.kind==='source'?' · ⟦Running from source: update with git.⟧':''}</small></p>
+    <div class="row"><label>⟦Check for new versions⟧ ${sel('updch',u.settings.channel,[['stable','⟦Once a day⟧'],...(u.beta_available?[['beta','⟦Once a day, including test versions⟧']]:[]),['off','⟦Never⟧']])}</label>
+      <label>⟦When there is one⟧ ${sel('updmode',u.settings.mode,[['ask','⟦Ask me before downloading and before installing⟧'],['notify','⟦Only tell me⟧']])}</label></div>
+    <p class="muted"><small>⟦The app reads one small signed file from the Lock &amp; Land releases on GitHub. It sends nothing about you; GitHub sees your IP address, as with any download. How the alert reaches you is set under Notifications.⟧</small></p>
+    <div class="row"><button class="btn go" onclick="saveUpd()">⟦Save⟧</button><button class="btn" onclick="checkUpd()">⟦Check now⟧</button></div>`;
+  return h}
+const saveUpd=()=>act(()=>api('/api/connections/updates',{channel:$('#updch').value,mode:$('#updmode').value}),'⟦Update settings saved⟧');
+const checkUpd=()=>act(()=>api('/api/connections/updates/check',{}),r=>r.updates.available?'⟦A new version is available⟧':'⟦You have the latest version⟧');
+const downloadUpd=()=>act(()=>api('/api/connections/updates/download',{}),'⟦Downloading the update…⟧');
+const installUpd=()=>{if(confirm('⟦Close Lock & Land now, install the update and open it again?⟧'))act(()=>api('/api/connections/updates/install',{}),'⟦Closing to install the update…⟧')};
+const onQuitUpd=on=>act(()=>api('/api/connections/updates/install-on-quit',{on}),on?'⟦The update will install when you quit⟧':'⟦OK, it will not install when you quit⟧');
+const skipUpd=v=>act(()=>api('/api/connections/updates/skip',{version:v}),'⟦This version will not be offered again⟧');
+let RL=null;
+function rlHtml(r){RL=RL||JSON.parse(JSON.stringify(r));r=RL;
+  const opt=(id,v,list)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  const chk=(id,on,l)=>`<label><input type="checkbox" id="${id}" ${on?'checked':''}> ${l}</label>`;
+  const sites=r.sites.map((s,i)=>`<div class="row"><label style="min-width:9em"><input type="checkbox" data-rls="${i}" ${s.on?'checked':''}> ${esc(r.names[s.id]||s.id)}</label>
+    <button class="btn" type="button" onclick="rlMove(${i},-1)" ${i?'':'disabled'} aria-label="⟦Move up⟧">↑</button><button class="btn" type="button" onclick="rlMove(${i},1)" ${i<r.sites.length-1?'':'disabled'} aria-label="⟦Move down⟧">↓</button></div>`).join('');
+  const SP={review:'⟦To review⟧',apply:'⟦Waiting for you⟧',all_jobs:'⟦All jobs⟧',tracker:'⟦Tracker⟧'};
+  return `<h2>⟦Links to what employees say about a company⟧</h2>
+    <p class="muted"><small>⟦Point at a company name in a job ad to get links to its employee reviews. They open in your browser; Lock &amp; Land never reads these sites and shows no score.⟧</small></p>
+    <div class="row">${chk('rlon',r.enabled,'⟦Show employer review links⟧')}</div>
+    <p><b>⟦Sites, in the order the card lists them⟧</b></p>${sites}
+    <div class="row">${chk('rldach',r.kununu_dach_only,'⟦Kununu only for jobs in Germany, Austria and Switzerland⟧')}</div>
+    <div class="row"><label>⟦Opens on⟧ ${opt('rltrig',r.trigger,[['hover','⟦Pointing at the name (or Tab)⟧'],['click','⟦Click or Enter only⟧']])}</label>
+      <label>⟦After⟧ <input type="number" id="rldelay" min="0" max="1000" step="50" value="${r.delay_ms}" style="width:5.5em"> ms</label></div>
+    <div class="row"><label>⟦Card position⟧ ${opt('rlplace',r.placement,[['auto','⟦Above if there is room⟧'],['above','⟦Always above⟧'],['below','⟦Always below⟧']])}</label>
+      <label>⟦Name hint⟧ ${opt('rlcue',r.cue,[['icon','⟦Small target icon⟧'],['underline','⟦Dotted underline⟧'],['none','⟦None⟧']])}</label></div>
+    <div class="row"><label>⟦Links as⟧ ${opt('rlstyle',r.style,[['list','⟦List⟧'],['buttons','⟦Buttons⟧']])}</label>
+      <label>⟦Card width⟧ <input type="number" id="rlwidth" min="200" max="380" step="10" value="${r.width_px}" style="width:5.5em"> px</label></div>
+    <div class="row">${chk('rlini',r.initials,'⟦Site initial badges⟧')} ${chk('rlfoot',r.footer_note,'⟦Note that the app doesn’t read these sites⟧')}</div>
+    <p><b>⟦Where it shows⟧</b></p><div class="row">${Object.keys(SP).map(k=>chk('rlsp_'+k,r.spots[k],SP[k])).join(' ')}</div>
+    <div class="row"><button class="btn go" onclick="saveRL()">⟦Save⟧</button></div>`}
+function rlRead(){const r=RL;r.enabled=$('#rlon').checked;r.kununu_dach_only=$('#rldach').checked;r.trigger=$('#rltrig').value;r.delay_ms=+$('#rldelay').value;
+  r.placement=$('#rlplace').value;r.cue=$('#rlcue').value;r.style=$('#rlstyle').value;r.width_px=+$('#rlwidth').value;r.initials=$('#rlini').checked;r.footer_note=$('#rlfoot').checked;
+  document.querySelectorAll('#revlinks [data-rls]').forEach(c=>{r.sites[+c.dataset.rls].on=c.checked});for(const k in r.spots)r.spots[k]=$('#rlsp_'+k).checked}
+function rlMove(i,d){rlRead();const s=RL.sites,k=i+d;[s[i],s[k]]=[s[k],s[i]];$('#revlinks').innerHTML=rlHtml(RL)}
+function saveRL(){rlRead();const {names,...body}=RL;act(()=>api('/api/connections/review-links',body),'⟦Employer review links saved⟧')}
 async function saveNotify(){const events={};document.querySelectorAll('#notify select[data-ev]').forEach(s=>{(events[s.dataset.ev]=events[s.dataset.ev]||{})[s.dataset.ch]=s.value});
   act(()=>api('/api/connections/notify',{events,strong_score:+$('#nscore').value,digest_time:$('#ndigest').value,
     quiet_hours:{enabled:$('#nquiet').checked,start:$('#nqs').value,end:$('#nqe').value}}),'⟦Notification settings saved⟧')}

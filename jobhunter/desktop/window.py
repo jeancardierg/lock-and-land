@@ -312,6 +312,7 @@ class Bridge:
         self._prefs_file = self._data / "window" / "prefs.json"
         self._closing_ok = False  # set when the window may really close (no prompt)
         self._path = "/"
+        self._nav = threading.Lock()  # start-up and the tray's requests both navigate: one at a time, in order
 
     # --- called from JavaScript ---
     def http(self, method, path, headers, body):
@@ -420,7 +421,8 @@ class Bridge:
     def _page(self, path: str) -> str:
         from jobhunter.desktop import ipc
         try:
-            r = ipc.call(self._data, {"op": "http", "method": "GET", "path": path.partition("#")[0]}, wait=20)
+            r = ipc.call(self._data, {"op": "http", "method": "GET", "path": path.partition("#")[0]}, wait=20,
+                         timeout=60)
         except ConnectionError as e:
             return _error_page(f"{e}. Start Lock & Land again from the Start menu or Applications.", path)
         if not r.get("ok") or r.get("status") != 200:
@@ -432,11 +434,33 @@ class Bridge:
             return
         try:
             html = self._page(path)
-            self._win.load_html(inject(html, path, self._prefs()))
-            self._path = path
+            with self._nav:
+                self._win.load_html(inject(html, path, self._prefs()))
+                self._path = path
             log.info("showed %s (%d bytes)", path, len(html))
         except Exception:
             log.exception("couldn't show %s", path)
+
+
+def _js(win, code: str, timeout: float = 5.0):
+    """win.evaluate_js with a time limit. pywebview waits for the script's answer with no limit, and that answer
+    never comes if the page is replaced meanwhile or the window is busy: the caller (the tray watcher, the start-up
+    check) would hang for good and later tray clicks would be ignored. Raises TimeoutError instead."""
+    out: dict = {}
+
+    def go():
+        try:
+            out["v"] = win.evaluate_js(code)
+        except Exception as e:  # noqa: BLE001  (handed to the caller)
+            out["e"] = e
+    t = threading.Thread(target=go, name="evaluate_js", daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise TimeoutError(f"the window didn't answer within {timeout:.0f} s")
+    if "e" in out:
+        raise out["e"]
+    return out.get("v")
 
 
 def _watch(win, bridge: Bridge, cmd: Path) -> None:
@@ -452,25 +476,75 @@ def _watch(win, bridge: Bridge, cmd: Path) -> None:
             continue
         if req.get("reload") and "path" not in req:  # the tray changed the language: show the same page again
             try:
-                win.evaluate_js("window.jhReload&&window.jhReload()")
+                _js(win, "window.jhReload&&window.jhReload()")
             except Exception as e:
                 log.debug("window reload: %s", e)
             continue
         if "theme" in req and "path" not in req:  # the tray's Dark mode item: switch in place, don't navigate
             try:
-                win.evaluate_js(f"window.jhSetTheme&&window.jhSetTheme({json.dumps(req.get('theme'))})")
+                _js(win, f"window.jhSetTheme&&window.jhSetTheme({json.dumps(req.get('theme'))})")
             except Exception as e:
                 log.debug("window theme: %s", e)
             continue
         try:
             bridge._navigate(path)
-            win.restore()
-            win.show()
-            win.on_top = True  # the usual trick to come to the front on Windows and macOS
-            time.sleep(0.3)
-            win.on_top = False
+            _to_front(win)
         except Exception as e:  # window closed meanwhile
             log.debug("window: %s", e)
+
+
+def _to_front(win) -> None:
+    """Show the window and bring it to the front, from a helper thread, without ever stalling the window.
+
+    Not `win.on_top = True` on Windows: pywebview sets the form's TopMost straight from this thread, and a .NET
+    property set keeps Python's GIL while Windows waits for the window's own thread to answer. That thread needs
+    the GIL for the page's first fetch() (or the Activated event) at that very moment, so both wait for ever: the
+    window froze on "Loading…" (Not Responding), most often right after a tray item such as Report a problem.
+    The Win32 calls below go through ctypes (GIL released) and are posted to the window (SWP_ASYNCWINDOWPOS), so
+    nothing here waits on the window's thread."""
+    if sys.platform == "win32":
+        hwnd = _hwnd(win)
+        if hwnd:
+            _win_raise(hwnd)  # restores it only if it is minimised: a maximised window stays maximised
+        else:
+            win.restore()
+        win.show()
+        return
+    win.restore()
+    win.show()
+    win.on_top = True  # macOS: pywebview posts this to the main thread (AppHelper.callAfter), so it can't block
+    time.sleep(0.3)
+    win.on_top = False
+
+
+def _hwnd(win) -> int:
+    try:
+        return int(win.native.Handle.ToInt64())
+    except Exception as e:
+        log.debug("window handle: %s", e)
+        return 0
+
+
+_HWND_TOPMOST, _HWND_NOTOPMOST = -1, -2
+_SWP_NOSIZE, _SWP_NOMOVE, _SWP_NOACTIVATE, _SWP_SHOWWINDOW, _SWP_ASYNC = 0x1, 0x2, 0x10, 0x40, 0x4000
+
+
+def _win_raise(hwnd: int) -> None:
+    import ctypes
+    from ctypes import wintypes
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    u32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                 ctypes.c_int, wintypes.UINT]
+    u32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u32.IsIconic.argtypes = [wintypes.HWND]
+    u32.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+    flags = _SWP_NOMOVE | _SWP_NOSIZE | _SWP_ASYNC
+    if u32.IsIconic(hwnd):
+        u32.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+    u32.SetWindowPos(hwnd, _HWND_TOPMOST, 0, 0, 0, 0, flags | _SWP_SHOWWINDOW)
+    time.sleep(0.3)
+    u32.SetWindowPos(hwnd, _HWND_NOTOPMOST, 0, 0, 0, 0, flags | _SWP_NOACTIVATE)
+    u32.SetForegroundWindow(hwnd)
 
 
 def _macos_front() -> None:
@@ -540,7 +614,7 @@ def run(path: str, cmd: str) -> int:
                 bridge._navigate(path)
                 time.sleep(4 + 4 * attempt)
                 try:
-                    if win.evaluate_js("document.title"):  # every app page has a title; the loading page has none
+                    if _js(win, "document.title"):  # every app page has a title; the loading page has none
                         return
                 except Exception as e:
                     log.debug("title check: %s", e)
@@ -549,7 +623,10 @@ def run(path: str, cmd: str) -> int:
         if sys.platform == "win32":
             kw["gui"] = "edgechromium"
         webview.start(started, **kw)
-        return 0
+        # The window is closed. pywebview runs start-up and page calls in non-daemon threads; one still waiting
+        # (a slow page) would keep this process alive with no window, and the tray's Open would then do nothing.
+        logging.shutdown()
+        os._exit(0)
     except Exception as e:
         log.warning("no app window (%s)", e)
         _no_window(str(e))
@@ -575,7 +652,41 @@ CHECKS = {
     "/": "!!document.querySelector('nav') && !/^\\s*Loading/.test((document.querySelector('#list,#main,main')||{}).innerText||'')",
     "/connections": "!!document.querySelector('#aicard') || !!document.querySelector('.card')",
     "/setup": "!!document.querySelector('#pk_home_city') && !!document.querySelector('#roles')",
+    "/report": "!!document.querySelector('#what') && !!document.querySelector('#dev')",
 }
+TRAY_ROUNDS = 16  # tray clicks the self-test makes (Report a problem / Open, in turn)
+
+
+def _tray_clicks(win, bridge: Bridge, cmd: Path, out: str | None, res: dict) -> dict:
+    """Click the tray the way a person does: ask the open window for a page through window.cmd (the tray's own
+    channel), let it come to the front, and check the window still answers. A window that stops answering is
+    frozen for good (its own thread is stuck), so the result is written and the self-test ends right there."""
+    threading.Thread(target=_watch, args=(win, bridge, cmd), daemon=True).start()
+    front: dict = {"rounds": 0, "ok": False}
+    for i in range(TRAY_ROUNDS):
+        path = "/report" if i % 2 == 0 else "/"
+        cmd.write_text(json.dumps({"path": path, "t": time.time()}), encoding="utf-8")
+        t0 = time.time()
+        while cmd.exists() and time.time() - t0 < 15:
+            time.sleep(0.05)
+        stuck = "the window stopped taking tray requests" if cmd.exists() else ""
+        if not stuck:
+            time.sleep(0.4 + (i % 4) * 0.3)  # the new page's first requests run now
+            try:
+                _js(win, "document.title", 15)
+            except Exception as e:
+                stuck = f"the window stopped answering ({type(e).__name__})"
+        if stuck:
+            front.update(stuck=stuck, at=path)
+            res["front"] = front
+            text = json.dumps(res, indent=1)
+            print(text)
+            if out:
+                Path(out).write_text(text, encoding="utf-8")
+            os._exit(1)  # the window's thread is stuck: closing it would hang too
+        front["rounds"] += 1
+    front["ok"] = True
+    return front
 
 
 def _listening_ports() -> list[str]:
@@ -595,7 +706,8 @@ def _listening_ports() -> list[str]:
 
 def selftest(out: str | None = None) -> int:
     """jobhunter.exe --window-selftest [result.json]: opens the window on a throwaway data folder, shows each page,
-    checks it rendered with no script or CSP errors, tries the map, checks no TCP port is open, then closes."""
+    checks it rendered with no script or CSP errors, tries the map, checks no TCP port is open, clicks the tray's
+    page items many times (the window must keep answering), then closes."""
     from jobhunter import connections
     from jobhunter.config import DATA, HOME
     from jobhunter.desktop import ipc
@@ -633,13 +745,16 @@ def selftest(out: str | None = None) -> int:
                 time.sleep(1.5)
                 res["pages"][path] = {"ok": ok, "seconds": round(time.time() - t0, 1), "title": js("document.title"),
                                       "errors": js("JSON.stringify(window.__jhErrors||[])")}
+            bridge._navigate("/setup")  # the map lives on the job criteria page (the last page checked may be another)
+            time.sleep(3)
             js("toggleMap()")  # the map: bundled library + tiles through the app
             time.sleep(12)
             res["map"] = {"leaflet": js("!!window.L"), "tiles": js("document.querySelectorAll('.leaflet-tile-loaded').length"),
                           "errors": js("JSON.stringify(window.__jhErrors||[])")}
             res["listening_ports"] = _listening_ports()
+            res["front"] = _tray_clicks(win, bridge, DATA / "window.cmd", out, res)
             res["ok"] = (all(p["ok"] and p["errors"] in ("[]", None) for p in res["pages"].values())
-                         and res["map"]["leaflet"] is True and not res["listening_ports"])
+                         and res["map"]["leaflet"] is True and not res["listening_ports"] and res["front"]["ok"])
         except Exception as e:
             res["error"] = f"{type(e).__name__}: {e}"
         finally:

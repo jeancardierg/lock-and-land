@@ -185,6 +185,7 @@ EVENTS = {
     "recruiter": ("New recruiter messages", "instant", "instant"),
     "problems": ("Problems: sign-in expired, database check", "instant", "instant"),
     "daily_summary": ("Daily summary (counts of everything)", "off", "daily"),
+    "update_available": ("New version of Lock & Land", "instant", "off"),  # Telegram only if you turn it on
 }
 MODES = ("instant", "hourly", "daily", "off")
 CHANNELS = ("desktop", "telegram")

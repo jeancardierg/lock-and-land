@@ -24,6 +24,7 @@ WINDOW_HOOK = None  # set by the desktop app: shows a page in the app window
 QUIT_HOOK = None  # set by the desktop app: quit(ask_ollama=True) — the window's X when you choose Quit
 QUIT_STATUS = None  # set by the desktop app while quitting: () -> {remaining, sending, waiting}
 QUIT_NOW_HOOK = None  # set by the desktop app: the Stopping window's Quit now button
+INSTALL_HOOK = None  # set by the desktop app: install the downloaded update (safe quit, then the installer)
 RESTART_HOOK = None  # set by the desktop app: restarts it (used after a data-folder change)  # background actions (gmail sign-in, model pulls): name -> {state, detail}
 
 # What each job source really supports. Shown on the page so nobody expects a LinkedIn login.
@@ -295,6 +296,85 @@ def set_notify_prefs(body: dict) -> dict:
             n["quiet_hours"] = cur
     _edit_config(fn)
     return {"ok": True, "notify": notify_prefs()}
+
+
+# ---------------- Employer review links (hover card on company names) ----------------
+
+def review_links_state(cfg: dict | None = None) -> dict:
+    from . import company_links
+    return {**company_links.settings(cfg if cfg is not None else load_config()), "names": company_links.SITES}
+
+
+def set_review_links(body: dict) -> dict:
+    """Save the Employer review links card. Unknown sites, places or values are refused."""
+    from . import company_links
+    clean = company_links.validate(body)
+
+    def fn(raw):
+        raw["review_links"] = clean
+    _edit_config(fn)
+    return {"ok": True, "review_links": review_links_state()}
+
+
+# ---------------- Updates: the check against the public repo's releases ----------------
+
+def _updates_view(cfg: dict) -> dict:
+    from . import updater
+    try:
+        from . import updater_install
+        v = updater.view(cfg)
+        v.update(updater_install.view_extra(cfg))
+        v["can_install"] = v["can_install"] and INSTALL_HOOK is not None
+        return v
+    except Exception as e:  # the page must open even if the state file is odd
+        log.warning("updates view: %s", e)
+        return {"current": updater.current(), "disabled": "error", "settings": updater.settings(cfg)}
+
+
+def set_update_prefs(body: dict) -> dict:
+    from . import updater
+    clean = updater.validate_settings(body)
+
+    def fn(raw):
+        raw["updates"] = clean
+    _edit_config(fn)
+    return {"ok": True, "updates": updater.view(load_config())}
+
+
+def check_updates() -> dict:
+    from . import updater
+    cfg = load_config()
+    info = updater.check(cfg, force=True)
+    updater.maybe_notify(cfg, info)
+    return {"ok": True, "updates": info}
+
+
+def download_update() -> dict:
+    from . import updater_install
+    return updater_install.start_download(load_config())
+
+
+def install_update() -> dict:
+    """Install now. Errors (no download, database check failed, an email being sent) come back as ValueError."""
+    from . import updater_install
+    if INSTALL_HOOK is None:
+        raise ValueError("Installing needs the desktop app")
+    try:
+        INSTALL_HOOK()
+    except updater_install.InstallError as e:
+        raise ValueError(str(e)) from e
+    return {"ok": True}
+
+
+def install_update_on_quit(on: bool) -> dict:
+    from . import updater_install
+    return updater_install.set_install_on_quit(on)
+
+
+def skip_update(version: str) -> dict:
+    from . import updater
+    updater.skip(version)
+    return {"ok": True, "updates": updater.view(load_config())}
 
 
 # ---------------- Telegram alerts ----------------
@@ -913,7 +993,8 @@ def status(refresh: bool = False) -> dict:
     return {
         "home": str(HOME), "keychain": secrets.backend_name(), "gmail": gm, "sources": sources,
         "selection": selection_state(cfg),
-        "telegram": telegram_state(tg), "notify": notify_prefs(cfg),
+        "telegram": telegram_state(tg), "notify": notify_prefs(cfg), "review_links": review_links_state(cfg),
+        "updates": _updates_view(cfg),
         "database": db, "disk": disk_encryption(refresh=refresh), "ollama": ollama_state(cfg),
         "legacy": legacy_candidates() if not (DATA / "jobhunter.db").exists() else [],
         "legacy_secret_files": [p for p in legacy_candidates_with_secrets()],
