@@ -1110,5 +1110,9 @@
  "Moved back to emails to answer.": "Vuelve a la lista de correos por responder.",
  "No such recruiter email.": "No existe ese correo de reclutador.",
  "Removed from the list.": "Quitado de la lista.",
- "Writing a new reply (under a minute).": "Escribiendo una respuesta nueva (menos de un minuto)."
+ "Writing a new reply (under a minute).": "Escribiendo una respuesta nueva (menos de un minuto).",
+ "Export backup": "Exportar copia",
+ "<b>Export backup</b> saves one zip to a folder you pick, best on another drive or a USB stick: the encrypted database, your facts, CVs and settings (no passwords: those stay in the keychain). To use it on a new computer you also need your <b>recovery key</b>.": "<b>Exportar copia</b> guarda un zip en la carpeta que elijas, mejor en otro disco o en una memoria USB: la base de datos cifrada, tus datos, tus CV y tu configuración (sin contraseñas: siguen en el llavero). Para usarla en un ordenador nuevo también necesitas tu <b>clave de recuperación</b>.",
+ "Folder to save the backup in (another drive or a USB stick is best):": "Carpeta donde guardar la copia (mejor otro disco o una memoria USB):",
+ "Backup saved:": "Copia guardada:"
 }
