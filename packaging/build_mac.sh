@@ -12,8 +12,7 @@ cd "$ROOT"
 APP="dist/Lock & Land.app"
 PY="${PYTHON:-python3.11}"
 [ -x .build-venv/bin/python ] || "$PY" -m venv .build-venv
-.build-venv/bin/python -m pip install --quiet --upgrade pip
-.build-venv/bin/python -m pip install --quiet -r requirements-app.txt
+.build-venv/bin/python -m pip install --quiet --require-hashes -r requirements-app.lock   # exact versions, hash-checked
 .build-venv/bin/python -c "import sqlcipher3; print('sqlcipher', sqlcipher3.connect(':memory:').execute('pragma cipher_version').fetchone()[0])"
 [ "${SKIP_TESTS:-0}" = 1 ] || .build-venv/bin/python -m pytest -q
 .build-venv/bin/python -m jobhunter.desktop.icon build/assets

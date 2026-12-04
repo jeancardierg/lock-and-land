@@ -23,7 +23,7 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +59,8 @@ def sha256(p: Path) -> str:
     return h.hexdigest()
 
 
-def manifest(version: str, dist: Path, out: Path, min_supported: str | None, channel: str) -> int:
+def manifest(version: str, dist: Path, out: Path, min_supported: str | None, channel: str,
+             expires_days: int | None = None) -> int:
     files = {}
     for key, pat in PATTERNS.items():
         p = dist / pat.format(v=version)
@@ -74,6 +75,8 @@ def manifest(version: str, dist: Path, out: Path, min_supported: str | None, cha
         notes["es"] = es
     m = {"version": version, "channel": channel, "published": date.today().isoformat(),
          "min_supported": min_supported, "notes": {k: v for k, v in notes.items() if v}, "files": files}
+    if expires_days:   # newer apps treat an expired manifest as "no update", so an old one can't be replayed forever
+        m["expires"] = (date.today() + timedelta(days=expires_days)).isoformat()
     out.write_bytes(json.dumps(m, indent=1, ensure_ascii=False).encode("utf-8"))
     print(f"{out}: {', '.join(files)}")
     return 0
@@ -110,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     mk.add_argument("--out", type=Path)
     mk.add_argument("--min-supported")
     mk.add_argument("--channel", default="stable", choices=("stable", "beta"))
+    mk.add_argument("--expires-days", type=int)
     sg = sub.add_parser("sign")
     sg.add_argument("path", type=Path)
     vf = sub.add_parser("verify")
@@ -120,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
         return keygen()
     if a.cmd == "manifest":
         version = a.version.lstrip("vV")
-        return manifest(version, a.dist, a.out or a.dist / "release-manifest.json", a.min_supported, a.channel)
+        return manifest(version, a.dist, a.out or a.dist / "release-manifest.json", a.min_supported, a.channel,
+                        a.expires_days)
     if a.cmd == "sign":
         return sign(a.path)
     return verify(a.path, a.key)

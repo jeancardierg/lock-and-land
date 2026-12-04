@@ -131,7 +131,8 @@ class Tray:
         from jobhunter.secrets import log_handler
         DATA.mkdir(parents=True, exist_ok=True)
         if sys.stdout is None or sys.stderr is None:  # windowed build: no console
-            con = open(DATA / "console.log", "a", encoding="utf-8", buffering=1)
+            from jobhunter.secrets import console_stream
+            con = console_stream(DATA / "console.log")  # redacted, rotated at 5 MB
             sys.stdout = sys.stdout or con
             sys.stderr = sys.stderr or con
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",

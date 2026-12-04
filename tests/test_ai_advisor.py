@@ -139,3 +139,12 @@ def test_missing_facts_profile_is_reported_not_crashing(monkeypatch, tmp_path):
     q = c.get("/api/queue")
     assert q.status_code == 200 and q.json()["profile_missing"] is True
     assert "facts" in connections.status()["setup_needed"]
+
+
+def test_remote_ollama_advice_never_says_listen_everywhere():
+    """Security re-audit S8: binding Ollama to 0.0.0.0 opens it to every network the computer joins."""
+    from jobhunter import i18n
+    plan = A.recommend(pc(6), RUNNING)
+    assert plan["fallback"] and "0.0.0.0" not in plan["fallback"] and "Tailscale" in plan["fallback"]
+    es = i18n.t(plan["fallback"], "es")
+    assert es != plan["fallback"] and "0.0.0.0" not in es and "Tailscale" in es

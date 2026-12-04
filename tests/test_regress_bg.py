@@ -58,6 +58,23 @@ def _queued_jobs(db, n=3):
     return [j["id"] for j in db.in_state("queued", order="id")]
 
 
+def _read_request(c):
+    """Read one HTTP request (headers and Content-Length body) so the close that follows is a clean end of stream."""
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = c.recv(65536)
+        if not chunk:
+            return
+        data += chunk
+    head, body = data.split(b"\r\n\r\n", 1)
+    length = next((int(h.split(b":", 1)[1]) for h in head.split(b"\r\n") if h.lower().startswith(b"content-length:")), 0)
+    while len(body) < length:
+        chunk = c.recv(65536)
+        if not chunk:
+            return
+        body += chunk
+
+
 def _ollama_on_socket(mode: str):
     """A one-purpose local 'Ollama' on 127.0.0.1 that misbehaves the way a crashing Ollama does."""
     s = socket.socket()
@@ -70,7 +87,7 @@ def _ollama_on_socket(mode: str):
                 c, _ = s.accept()
             except OSError:
                 return
-            c.recv(65536)
+            _read_request(c)   # read it all: closing with unread bytes makes Windows send a reset instead of an end
             if mode == "die_mid_stream":   # 200, one chunk of the letter, then the runner process dies
                 c.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n")
                 line = b'{"message":{"content":"Dear "}}\n'

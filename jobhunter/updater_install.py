@@ -218,6 +218,19 @@ def _fetch_file(url: str, dest: Path, size: int, digest: str, session=None, prog
     return dest
 
 
+def _signed_manifest(version: str, session=None) -> dict:
+    """That version's own signed manifest, from its release on GitHub."""
+    base = f"https://github.com/{updater.REPO}/releases/download/v{version}/"
+    rm = updater._get(base + updater.MANIFEST, None, session)
+    rs = updater._get(base + updater.SIGNATURE, None, session)
+    if rm.status_code != 200 or rs.status_code != 200:
+        raise InstallError(f"version {version} has no signed manifest")
+    m = updater.verify(updater._body(rm), updater._body(rs))
+    if m["version"] != str(updater.parse(version)):
+        raise InstallError("manifest is for another version")
+    return m
+
+
 def _keep_current_installer(session=None) -> None:
     """Best effort: the installer of the version you have now, verified by its own signed manifest (rollback)."""
     if not is_windows():
@@ -226,16 +239,8 @@ def _keep_current_installer(session=None) -> None:
     have = st.get("rollback_installer")
     if have and have.get("version") == updater.current() and Path(have.get("path", "")).exists():
         return
-    tag = "v" + updater.current()
-    base = f"https://github.com/{updater.REPO}/releases/download/{tag}/"
     try:
-        rm = updater._get(base + updater.MANIFEST, None, session)
-        rs = updater._get(base + updater.SIGNATURE, None, session)
-        if rm.status_code != 200 or rs.status_code != 200:
-            raise InstallError("the installed version has no signed manifest")
-        m = updater.verify(updater._body(rm), updater._body(rs))
-        if m["version"] != str(updater.parse(updater.current())):
-            raise InstallError("manifest is for another version")
+        m = _signed_manifest(updater.current(), session)
         f = m["files"].get(updater.platform_key() or "")
         if not f:
             raise InstallError("no installer for this computer")
@@ -407,7 +412,7 @@ def _say(cfg: dict, title: str, body: str) -> None:
         log.info("update notice: %s", e)
 
 
-def startup(cfg: dict) -> str:
+def startup(cfg: dict, session=None) -> str:
     """Call first thing at start. Returns "exit" when this start hands over to a rollback, else "".
 
     pending.status: installing -> the new version counts its starts; rolled_back -> the old version is back."""
@@ -441,7 +446,7 @@ def startup(cfg: dict) -> str:
     if p["starts"] <= MAX_STARTS:
         _save_pending(p)
         return ""
-    return "exit" if rollback(cfg, p) else ""
+    return "exit" if rollback(cfg, p, session) else ""
 
 
 def clean_exit() -> None:
@@ -455,16 +460,45 @@ def clean_exit() -> None:
         _save_pending(p)
 
 
-def rollback(cfg: dict, p: dict) -> bool:
+def _rollback_target(p: dict, session=None) -> str:
+    """What a rollback may run, checked: pending.json sits in the data folder, so its paths and hashes are never
+    trusted on their own. Windows: an installer in data/updates whose hash matches the old version's signed manifest
+    (fetched now). macOS: the previous app next to the installed one, that version and with a valid signature.
+    "" when it can't be checked (offline, no manifest): then the user reinstalls by hand."""
+    try:
+        if p.get("platform") == "mac":
+            app = mac_app()
+            prev = app.parent / f".{app.name}.previous"
+            if prev.is_symlink() or not prev.is_dir():
+                return ""
+            info = plistlib.loads((prev / "Contents" / "Info.plist").read_bytes())
+            if str(updater.parse(info.get("CFBundleShortVersionString"))) != p.get("from"):
+                return ""
+            _run(["codesign", "--verify", "--deep", "--strict", str(prev)])
+            return str(prev)
+        if not p.get("rollback"):
+            return ""
+        path = Path(p["rollback"]).resolve(strict=True)
+        if path.parent != updates_dir().resolve() or not path.is_file():
+            return ""
+        f = _signed_manifest(str(p.get("from")), session)["files"].get(updater.platform_key() or "") or {}
+        if f.get("name") != path.name or f.get("size") != path.stat().st_size or f.get("sha256") != sha256(path):
+            return ""
+        return str(path)
+    except Exception as e:
+        log.warning("rollback not verified: %s", e)
+        return ""
+
+
+def rollback(cfg: dict, p: dict, session=None) -> bool:
     """Put the old version back. False when there is nothing to roll back with (the app keeps running)."""
     from . import backup
     from .i18n import t
     st = updater.load_state()
     st["skipped"] = p.get("to")
-    path = p.get("rollback") or ""
     mac = p.get("platform") == "mac"
-    usable = Path(path).exists() if mac else (path and Path(path).exists() and sha256(Path(path)) == p.get("rollback_sha256"))
-    if not path or not usable:
+    path = _rollback_target(p, session)
+    if not path:
         st["failed"] = {"version": p.get("to"), "at": time.time(), "rolled_back": False, "manual": True}
         updater.save_state(st)
         _save_pending(None)
@@ -485,7 +519,8 @@ def rollback(cfg: dict, p: dict) -> bool:
     _save_pending(p)
     log.warning("update to %s failed %s times: rolling back to %s", p.get("to"), p.get("starts"), p.get("from"))
     if mac:
-        spawn(mac_swap_cmd(p["app"], path, str(Path(p["app"]).parent / f".{Path(p['app']).name}.failed")))
+        app = mac_app()
+        spawn(mac_swap_cmd(str(app), path, str(app.parent / f".{app.name}.failed")))
     else:
         spawn(installer_cmd(path, f"rollback-{p.get('from')}.log"))
     return True

@@ -69,6 +69,28 @@ def _queue(name: str, file: str) -> Huey:
     return Huey(name, storage_class=EncryptedSqliteStorage, filename=str(DATA / file), utc=False)
 
 
+def remove_old_browser_files(data=None) -> None:
+    """The removed browser feature left its queue file and a Chrome profile folder (site cookies) in data/: delete
+    them if they are still there. Best-effort: never blocks start-up."""
+    import shutil
+    data = data or DATA
+    gone = []
+    for side in ("", "-wal", "-shm"):
+        f = data / f"queue_browser.db{side}"
+        try:
+            if f.exists():
+                f.unlink()
+                gone.append(f.name)
+        except OSError as e:
+            log.info("could not delete %s: %s", f.name, e)
+    if (data / "browser").is_dir():
+        shutil.rmtree(data / "browser", ignore_errors=True)
+        if not (data / "browser").exists():
+            gone.append("browser")
+    if gone:
+        log.info("deleted files left by the removed browser feature: %s", ", ".join(gone))
+
+
 main = _queue("jobhunter-main", "queue_main.db")
 gpu = _queue("jobhunter-gpu", "queue_gpu.db")
 
