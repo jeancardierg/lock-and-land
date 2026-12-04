@@ -515,3 +515,13 @@ def backup_restore(body: dict = Body(...)) -> dict:
 def backup_now() -> dict:
     from .. import backup
     return backup.daily(force=True)
+
+
+@router.post("/api/connections/backup/export")
+def backup_export(body: dict = Body(...)) -> dict:
+    """One zip (encrypted database backup, facts/, cv/, config.yaml) in a folder you pick, e.g. on a USB stick."""
+    from .. import backup
+    try:
+        return backup.export(str(body.get("path") or ""))
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e))

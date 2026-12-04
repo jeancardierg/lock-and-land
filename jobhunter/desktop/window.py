@@ -438,6 +438,16 @@ class Bridge:
             return False
         return False
 
+    def pick_folder(self):
+        """A native folder picker for Export backup. Returns the folder, or None if the person cancelled."""
+        import webview
+        try:
+            got = self._win.create_file_dialog(webview.FileDialog.FOLDER)
+        except Exception as e:
+            log.warning("folder picker failed: %s", type(e).__name__)
+            return None
+        return str(got[0]) if got else None
+
     def close_choice(self, action, remember=False):
         """The "Close Lock & Land?" prompt's answer: "tray" closes only the window, "quit" stops the app."""
         action = str(action)

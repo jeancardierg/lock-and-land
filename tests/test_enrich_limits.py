@@ -16,7 +16,7 @@ def local_is_public(monkeypatch):
     """The test server runs on this computer; let enrich treat it as a public ad host (the SSRF checks are tested
     in test_regress_known.py K-21)."""
     monkeypatch.setattr(enrich, "public_url", lambda u: True)
-    monkeypatch.setattr(enrich, "_public_peer", lambda r: True)
+    monkeypatch.setattr(enrich, "_peer_allowed", lambda peer: True)
     for v in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
@@ -88,3 +88,78 @@ def test_trickling_ad_page_stops_at_the_total_limit(local_is_public, monkeypatch
     finally:
         srv.close()
     assert time.time() - t0 < 3
+
+
+def _counting_server():
+    hits = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            self.send_response(200); self.send_header("Content-Length", "6"); self.end_headers()
+            self.wfile.write(b"secret")
+
+        def log_message(self, *a):
+            pass
+    return _serve(H), hits
+
+
+def _no_proxy(monkeypatch):
+    for v in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy",
+              "no_proxy"):
+        monkeypatch.delenv(v, raising=False)
+
+
+def test_dns_rebinding_to_this_computer_is_refused_before_sending(monkeypatch):
+    """Security re-audit S1: the name answers with a public address for the check and with 127.0.0.1 for the
+    fetch. The connected address is checked before the request goes out, so the local service sees nothing."""
+    _no_proxy(monkeypatch)
+    s, hits = _counting_server()
+    port = s.server_address[1]
+    real = socket.getaddrinfo
+    answers = iter(["93.184.215.14"])
+
+    def fake(host, *a, **kw):
+        if host == "jobs.example.com":
+            ip = next(answers, "127.0.0.1")
+            return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, port))]
+        return real(host, *a, **kw)
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    try:
+        with pytest.raises(Exception, match="non-public address"):
+            enrich._get(f"http://jobs.example.com:{port}/job")
+    finally:
+        s.shutdown(); s.server_close()
+    assert hits == []
+
+
+def test_peer_check_fails_closed(monkeypatch):
+    """No public_url shortcut at all: the connection itself refuses a name that resolves to this computer, and an
+    unreadable peer address counts as refused."""
+    _no_proxy(monkeypatch)
+    monkeypatch.setattr(enrich, "public_url", lambda u: True)
+    s, hits = _counting_server()
+    port = s.server_address[1]
+    real = socket.getaddrinfo
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **kw: real("127.0.0.1", *a, **kw)
+                        if host == "jobs.example.com" else real(host, *a, **kw))
+    try:
+        with pytest.raises(Exception, match="non-public address"):
+            enrich._get(f"http://jobs.example.com:{port}/job")
+
+        def boom(peer):
+            raise OSError("no peer")
+        monkeypatch.setattr(enrich, "_peer_allowed", boom)
+        with pytest.raises(Exception, match="non-public address"):
+            enrich._get(f"http://jobs.example.com:{port}/job")
+    finally:
+        s.shutdown(); s.server_close()
+    assert hits == []
+
+
+def test_public_ip_rules():
+    for bad in ("127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "100.64.0.1", "224.0.0.1", "0.0.0.0",
+                "240.0.0.1", "::1", "::", "fe80::1", "fc00::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:192.168.0.1"):
+        assert not enrich._public_ip(bad), bad
+    for good in ("93.184.215.14", "2606:4700::1111", "::ffff:93.184.215.14"):
+        assert enrich._public_ip(good), good
