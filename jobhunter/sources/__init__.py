@@ -9,6 +9,8 @@ from . import (adzuna, arbeitnow, ba_jobsuche, careerjet, findwork, getonbrd, hi
 
 log = logging.getLogger(__name__)
 LAST_STATS: dict[str, str] = {}  # source -> "ok: N jobs" | "failed: reason" (filled by fetch_all)
+FAILS_FILE = "source_fails.json"  # in data/: source -> fetches failed in a row (gone once it works again)
+SOURCE_ALERT_AFTER = 3
 
 REGISTRY: dict[str, Callable[[dict], Iterator[Job]]] = {
     "jobtech": jobtech.fetch,
@@ -45,6 +47,31 @@ def with_defaults(cfg: dict) -> dict:
     """Set each source's on/off in this in-memory config from the automatic selection plus your own choices."""
     from . import select
     return select.apply(cfg)
+
+
+def fail_counts() -> dict[str, int]:
+    from .. import notify
+    d = notify._load(FAILS_FILE, {})
+    return {k: v for k, v in d.items() if isinstance(v, int)} if isinstance(d, dict) else {}
+
+
+def record_source_results(stats: dict[str, str]) -> list[str]:
+    """Count failed fetches in a row per site (a success resets it). Returns the sites that just reached
+    SOURCE_ALERT_AFTER, so they are announced once. A failing site is never turned off."""
+    from .. import notify
+    hit = []
+    with notify._lock:
+        counts = fail_counts()
+        for name, s in stats.items():
+            if not s.startswith("failed"):
+                counts.pop(name, None)
+                continue
+            counts[name] = counts.get(name, 0) + 1
+            if counts[name] == SOURCE_ALERT_AFTER:
+                hit.append(name)
+        if stats:
+            notify._save(FAILS_FILE, counts)
+    return hit
 
 
 def _run_source(name: str, fn, cfg: dict) -> list[Job]:

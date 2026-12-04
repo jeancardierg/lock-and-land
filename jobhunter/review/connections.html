@@ -182,8 +182,10 @@ function render(soft){
     if(s.paid) st=pill('mute','⟦Paid, optional⟧')+' '+(s.state==='ok'?pill('ok','⟦Keys saved⟧'):'');
     if(!s.enabled) st=pill('mute','⟦Off⟧')+' '+st;
     if(s.user_set) st+=' '+pill('warn','⟦Your choice⟧');else if(s.managed&&s.suggested) st+=' '+pill('ok','⟦Suggested⟧');
+    if(s.fails>=3) st+=' '+pill('bad','⟦Failing⟧');
     const how=KEYHOW[s.key], t=TESTS[s.key];
     let extra=`<div class="row"><button class="btn" onclick="toggleSource('${s.key}',${!s.enabled})">${s.enabled?'⟦Turn off⟧':'⟦Turn on⟧'}</button></div>`;
+    if(s.fails>=3) extra+=`<p class="bad"><small>&#9888; ⟦The last ${s.fails} fetches failed. It stays on and is tried again on the next fetch.⟧</small></p>`;
     if(s.key==='adzuna'&&s.usage) extra+=`<p><small>⟦Calls: ${s.usage.today}/${s.usage.per_day} today · ${s.usage.month}/${s.usage.per_month} this month⟧${s.usage.blocked?` · <b class="warn">${esc(s.usage.blocked)}</b>`:''}</small></p>`;
     if(s.secret){
       const body=`${how?stepsHtml(how.steps):''}<div class="row"><input type="password" id="key_${s.key}" placeholder="⟦Paste the ${esc(s.name.replace(/ \(.*\)/,''))} key here${s.optional_key?' (optional)':''}⟧" autocomplete="off"><button class="btn go" onclick="saveKey('${s.key}','${s.secret}')">⟦Save⟧</button>${s.state==='ok'&&s.key!=='themuse'?`<button class="btn" onclick="testKey('${s.key}')">⟦Test⟧</button>`:''}</div>`;
