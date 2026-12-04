@@ -3,6 +3,7 @@ after checks and a backup, count the new version's starts, roll back after two b
 No network and no real installer: a fake session serves files and spawn() is recorded."""
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -287,6 +288,7 @@ def test_mac_without_write_access_offers_the_download_page(mac, monkeypatch):
     monkeypatch.undo()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the macOS sh swap script")
 def test_swap_script_really_swaps(tmp_path):
     """Run the actual shell script: the app is replaced, the old one kept, and a failed move puts it back."""
     import subprocess

@@ -595,6 +595,7 @@ def test_configuration_status_does_not_wait_on_ollama_each_time(monkeypatch):
         time.sleep(1.0)
         return set()
     monkeypatch.setattr(llm, "available", slow_tags)
+    monkeypatch.setattr(llm, "installed", slow_tags)
     monkeypatch.setattr(C, "legacy_candidates", lambda: [])
     C.status()                       # the first open may start the probe
     t = time.monotonic()

@@ -267,18 +267,3 @@ def send(to: str, subject: str, body: str, sender: str, thread_id: str | None = 
     if thread_id:
         payload["threadId"] = thread_id
     return service().users().messages().send(userId="me", body=payload).execute()["id"]
-
-
-def reply_headers(gmail_id: str) -> dict[str, str]:
-    """Message-ID and Reply-To of a received message, from whichever backend is configured."""
-    kind, user = backend()
-    if kind == "imap":
-        from . import mailimap
-        return mailimap.headers_for(user, gmail_id)
-    full = service().users().messages().get(userId="me", id=gmail_id, format="metadata",
-                                            metadataHeaders=["Message-ID", "Reply-To"]).execute()
-    return {"Message-ID": header(full, "Message-ID"), "Reply-To": header(full, "Reply-To")}
-
-
-def reply_subject(subject: str) -> str:
-    return subject if re.match(r"(?i)^re:", subject or "") else f"Re: {subject}"

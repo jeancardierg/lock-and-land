@@ -92,28 +92,72 @@ def check_reply(text: str, lang: str = "en") -> list[str]:
     return rep.hard + rep.soft
 
 
+MAX_FAILS = 3  # an email the local AI can't handle this many times in a row is set aside, so it can't block the rest
+_fails: dict[int, int] = {}
+
+
+def _cv(cfg: dict) -> str:
+    from .config import read_cv
+    try:
+        return read_cv(cfg)
+    except FileNotFoundError:  # no CV text file: the verified facts say the same, and nothing more
+        from . import master, scoring
+        return scoring.candidate_text(master.get())
+
+
 def classify_and_draft(db, cfg: dict, cv: str | None) -> int:
     if cv is None:
-        from .config import read_cv
-        try:
-            cv = read_cv(cfg)
-        except FileNotFoundError:  # no CV text file: the verified facts say the same, and nothing more
-            from . import master, scoring
-            cv = scoring.candidate_text(master.get())
+        cv = _cv(cfg)
     drafted = 0
     for m in db.msgs(["new"]):
-        text = f"From: {m['sender_name']} <{m['sender_email']}>\nSubject: {m['subject']}\n\n{m['body'][:4000]}"
         try:
-            c = llm.ollama_json(cfg, CLASSIFY_SYSTEM, text)
-        except Exception as e:
-            log.warning("classify failed for %s: %s", m["id"], e)
-            continue
-        if not c.get("is_recruiter"):
-            db.update_msg(m["id"], is_recruiter=0, status="ignored")
-            continue
-        p = cfg["profile"]
-        name = master.display_name(cfg) or p["name"]
-        prompt = f"""PROFILE: {name} (sign as {p.get('first_name') or name.split()[0]}) | {p.get('location')} | {p.get('work_mode')} | {p.get('work_authorization')}
+            drafted += _classify_and_draft_one(db, cfg, cv, m)
+            _fails.pop(m["id"], None)
+        except Exception as e:  # one email must never stop the others
+            if isinstance(e, llm.Paused) or llm.unavailable(e):  # paused, or Ollama off: not this email's fault
+                log.warning("recruiters: the local AI is not answering (%s); trying again next time", e)
+                break
+            n = _fails[m["id"]] = _fails.get(m["id"], 0) + 1
+            log.warning("recruiter email %s failed (%s of %s): %s", m["id"], n, MAX_FAILS, e)
+            if n >= MAX_FAILS:
+                _fails.pop(m["id"], None)
+                if (db.msg(m["id"]) or {"is_recruiter": None})["is_recruiter"] == 1:  # a recruiter: keep it, no draft
+                    db.update_msg(m["id"], status="drafted", draft_reply="",
+                                  issues=f"could not draft a reply after {MAX_FAILS} tries: {e}"[:300])
+                else:
+                    db.update_msg(m["id"], is_recruiter=0, status="ignored",
+                                  issues=f"could not classify after {MAX_FAILS} tries: {e}"[:300])
+    return drafted
+
+
+def _text(m) -> str:
+    return f"From: {m['sender_name']} <{m['sender_email']}>\nSubject: {m['subject']}\n\n{(m['body'] or '')[:4000]}"
+
+
+def _classify_and_draft_one(db, cfg: dict, cv: str, m) -> int:
+    """Classify one email and draft a reply if it is from a recruiter. Returns 1 if a reply was drafted."""
+    c = llm.ollama_json(cfg, CLASSIFY_SYSTEM, _text(m))
+    if not isinstance(c, dict):
+        raise ValueError(f"the local AI answered {type(c).__name__}, not a JSON object")
+    if not c.get("is_recruiter"):
+        db.update_msg(m["id"], is_recruiter=0, status="ignored")
+        return 0
+    # it is a recruiter: say so now, so the phone alert doesn't wait for the draft
+    db.update_msg(m["id"], is_recruiter=1, fit=c.get("fit"))
+    _draft(db, cfg, cv, m, c)
+    return 1
+
+
+def redraft(db, cfg: dict, m) -> None:
+    """Recruiters tab, Redraft: a new reply for an email already known to be from a recruiter."""
+    _draft(db, cfg, _cv(cfg), m, {"fit": m["fit"], "summary": ""})
+
+
+def _draft(db, cfg: dict, cv: str, m, c: dict) -> None:
+    text = _text(m)
+    p = cfg["profile"]
+    name = master.display_name(cfg) or p["name"]
+    prompt = f"""PROFILE: {name} (sign as {p.get('first_name') or name.split()[0]}) | {p.get('location')} | {p.get('work_mode')} | {p.get('work_authorization')}
 Current title: {p.get('current_title')}
 Salary: {p.get('salary_expectation') or 'do not state a number; ask for their range'}
 Notice period: {p.get('notice_period') or 'not stated'}
@@ -127,44 +171,6 @@ CV:
 
 RECRUITER MESSAGE:
 {text}"""
-        try:
-            reply = llm.draft_text(cfg, REPLY_SYSTEM.format(rules=drafting_rules(cfg)), prompt, max_tokens=600)
-        except Exception as e:
-            log.warning("draft failed for %s: %s", m["id"], e)
-            db.update_msg(m["id"], is_recruiter=1, fit=c.get("fit"))
-            continue
-        issues = check_reply(reply)
-        db.update_msg(m["id"], is_recruiter=1, fit=c.get("fit"), draft_reply=reply, status="drafted",
-                      issues="\n".join(issues))
-        drafted += 1
-    return drafted
-
-
-def reply_target(m) -> tuple[str, str]:
-    """Return (recipient, in_reply_to) for an email reply. Shown to the user before sending."""
-    h = gmail.reply_headers(m["gmail_id"])
-    return gmail.single_recipient(h.get("Reply-To") or m["sender_email"]), h.get("Message-ID", "")
-
-
-def send_email_reply(db, cfg: dict, msg_id: int, text: str, to: str) -> str:
-    """Send one approved reply to `to` (the address the user saw). Never called by the pipeline."""
-    m = db.msg(msg_id)
-    if m["channel"] != "gmail":
-        raise ValueError("LinkedIn messages are sent by you on LinkedIn. The app never touches LinkedIn.")
-    recipient, in_reply_to = reply_target(m)
-    if recipient.lower() in own_emails(cfg):
-        raise gmail.SendBlocked("That address is one of your own mailboxes. Not sent.")
-    if recipient.lower() != to.lower():
-        raise gmail.SendBlocked(f"Recipient changed since review ({to} -> {recipient}). Not sent.")
-    from .shutdown import sending
-    with sending():  # quitting waits for this: sent and recorded, or neither
-        if not db.claim("recruiter_msgs", msg_id, ["drafted", "new"]):
-            raise gmail.SendBlocked("Already sent or being sent.")
-        try:
-            sent = gmail.send(to=recipient, subject=gmail.reply_subject(m["subject"]), body=text,
-                              sender=cfg["profile"]["email"], thread_id=m["thread_id"], in_reply_to=in_reply_to)
-        except Exception:
-            db.update_msg(msg_id, status="drafted")
-            raise
-        db.update_msg(msg_id, draft_reply=text, status="sent")
-    return sent
+    reply = llm.draft_text(cfg, REPLY_SYSTEM.format(rules=drafting_rules(cfg)), prompt, max_tokens=600)
+    issues = check_reply(reply)
+    db.update_msg(m["id"], draft_reply=reply, status="drafted", issues="\n".join(issues))

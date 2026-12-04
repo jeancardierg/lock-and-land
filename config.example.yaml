@@ -24,7 +24,7 @@ profile:
   languages: ["English (native)", "Spanish (native)"]
   work_authorization: "EU work authorization"   # confirm wording
   notice_period: ""                 # e.g. "1 month"; left blank = not stated
-  min_salary_eur: 35000             # used for scoring only; never stated in replies
+  min_salary_eur: 30000             # used for scoring only; never stated in replies
   salary_expectation: ""            # leave blank: replies ask for the range instead of naming a number
 
 targets:
@@ -180,7 +180,7 @@ tailored_cv:
 preferences:
   # Remote is the ideal, hybrid in Barcelona is fine, fully on-site only if the pay is high enough.
   remote_bonus: 5               # points added to remote jobs
-  onsite_min_salary_eur: 40000  # fully on-site below this (stated pay) is filtered out; pay not stated = no auto letter
+  onsite_min_salary_eur: 36000  # fully on-site below this (stated pay) is filtered out; pay not stated = no auto letter
   onsite_penalty: 5             # points taken off on-site jobs that do pay enough
 
 thresholds:

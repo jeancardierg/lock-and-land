@@ -79,7 +79,10 @@ def test_save_settings_api(sent):
                   headers=h).status_code == 400
     assert c.post("/api/connections/notify", json={"digest_time": "9am"}, headers=h).status_code == 400
     assert c.post("/api/connections/notify", json=body).status_code == 403
-    C._edit_config(lambda raw: raw.get("notify", {}).pop("events", None) or raw["notify"].pop("quiet_hours", None))
+    def _clean(raw):   # remove both settings this test added (an `or` chain would stop after the first pop)
+        raw.get("notify", {}).pop("events", None)
+        raw.get("notify", {}).pop("quiet_hours", None)
+    C._edit_config(_clean)
 
 
 def test_tick_announces_once_and_not_on_first_run(sent, monkeypatch):

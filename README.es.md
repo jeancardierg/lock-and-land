@@ -161,7 +161,7 @@ escribir la carta**. Se puntúa como cualquier otra oferta, se escribe una carta
 | Ajustes (`config.yaml`), CV, perfil de datos, cartas, CV adaptados (`applications/`), registros | La carpeta de datos: `%LOCALAPPDATA%\jobhunter` en Windows (puedes moverla en Configuración → Carpeta de datos), `~/Library/Application Support/jobhunter` en macOS |
 | Base de datos de ofertas | La carpeta de datos, cifrada con SQLCipher (AES-256) |
 
-Nada de esto se sube nunca a ningún sitio. No pongas la carpeta de datos en una carpeta sincronizada pública o compartida.
+Nada de esto sale de tu ordenador salvo que tú lo envíes: los correos salen solo cuando los apruebas, Informar de un problema envía solo lo que ves en la vista previa, y la búsqueda de actualizaciones solo descarga un archivo de GitHub sin enviar nada sobre ti. No pongas la carpeta de datos en una carpeta sincronizada pública o compartida.
 
 ## Si algo va mal
 

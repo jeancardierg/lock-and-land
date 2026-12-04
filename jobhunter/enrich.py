@@ -108,13 +108,40 @@ def _get(url: str, **kw) -> requests.Response:
             r.close()
             raise ValueError(f"not fetching a link that leads to a non-public address: {url[:120]}")
         if not r.is_redirect:
-            r.content  # read the body now, while the connection is still the one checked above
+            _read_body(r)  # read the body now, while the connection is still the one checked above
             r.raise_for_status()
             return r
         url = urljoin(r.url, r.headers.get("location", ""))
         r.close()
         kw.pop("params", None)  # the query belongs to the first address only
     raise ValueError("not fetching a link that redirects too many times")
+
+
+MAX_BYTES = 2_000_000   # an ad page is a few hundred KB at most; a link to a big file must not fill the memory
+BODY_SECONDS = 60       # in total: requests' own timeout restarts with every byte, so a trickling server never ends
+
+
+def _read_body(r: requests.Response) -> None:
+    """Read the reply into r.content, refusing more than MAX_BYTES or longer than BODY_SECONDS in total."""
+    import time
+    deadline = time.monotonic() + BODY_SECONDS
+    read1 = getattr(r.raw, "read1", None)  # urllib3 2: whatever has arrived, instead of waiting for a full chunk
+    chunks, n = [], 0
+    try:
+        while True:
+            chunk = read1(64 * 1024, decode_content=True) if read1 else r.raw.read(64 * 1024, decode_content=True)
+            if not chunk:
+                break
+            n += len(chunk)
+            if n > MAX_BYTES:
+                raise ValueError(f"ad page too big (over {MAX_BYTES // 1_000_000} MB)")
+            chunks.append(chunk)
+            if time.monotonic() > deadline:
+                raise requests.Timeout(f"ad page too slow (over {BODY_SECONDS} s)")
+    except Exception:
+        r.close()
+        raise
+    r._content, r._content_consumed = b"".join(chunks), True
 
 
 def _site(url: str) -> str:

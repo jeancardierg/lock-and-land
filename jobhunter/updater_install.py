@@ -477,6 +477,9 @@ def rollback(cfg: dict, p: dict) -> bool:
             backup.request_restore(p["backup"])  # runs on the old version's first start, before the database opens
         except Exception as e:
             log.error("rollback restore: %s", e)
+            _say(cfg, t("Restore your database after the undo"),
+                 t("The backup made before the update ({name}) could not be restored: {error}. If the app misbehaves, restore the newest backup from before the update in Configuration > Backups.",  # noqa: E501
+                   name=p["backup"], error=e))
     updater.save_state(st)
     p["status"] = "rolled_back"
     _save_pending(p)

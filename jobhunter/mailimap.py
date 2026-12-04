@@ -148,25 +148,6 @@ def search(user: str, query: str, max_results: int = 100) -> Iterator[dict]:
             pass
 
 
-def headers_for(user: str, gm_msgid: str) -> dict[str, str]:
-    """Reply-To and Message-ID for one message, looked up by its Gmail id (used right before a reply)."""
-    m = _connect(user)
-    try:
-        typ, data = m.uid("SEARCH", "X-GM-MSGID", gm_msgid)
-        uids = (data[0] or b"").split()
-        if not uids:
-            raise RuntimeError(f"message {gm_msgid} not found")
-        typ, parts = m.uid("FETCH", uids[0], "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID REPLY-TO FROM)])")
-        msg = email.message_from_bytes(parts[0][1])
-        return {"Message-ID": msg.get("Message-ID", ""), "Reply-To": _dec(msg.get("Reply-To")),
-                "From": _dec(msg.get("From"))}
-    finally:
-        try:
-            m.logout()
-        except Exception:
-            pass
-
-
 def send(user: str, message: email.message.EmailMessage) -> str:
     u, pw = _creds(user)
     with smtplib.SMTP_SSL(SMTP_HOST, 465, timeout=60) as s:

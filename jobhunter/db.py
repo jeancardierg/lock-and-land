@@ -62,9 +62,6 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 """
 
-JOB_STATUSES_V02 = ["new", "filtered", "scored", "shortlisted", "drafted", "relocation", "sending", "approved", "applied", "skipped", "error"]
-
-
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -173,15 +170,6 @@ class DB:
         cols = ", ".join(f"{k}=?" for k in fields)
         self._write(f"UPDATE jobs SET {cols} WHERE id=?", (*fields.values(), job_id))
 
-    def claim(self, table: str, row_id: int, from_statuses: Iterable[str]) -> bool:
-        """Atomically move a row to 'sending' so a double click can never send twice."""
-        assert table in ("jobs", "recruiter_msgs")
-        st = list(from_statuses)
-        cur = self._write(
-            f"UPDATE {table} SET status='sending', updated_at=? WHERE id=? AND status IN ({','.join('?'*len(st))})",
-            (now(), row_id, *st))
-        return cur.rowcount == 1
-
     # ---------- v0.3: states, applications, form runs ----------
     def count_in_state(self, *states: str) -> int:
         q = f"SELECT count(*) FROM jobs WHERE state IN ({','.join('?' * len(states))})"
@@ -230,31 +218,12 @@ class DB:
         cols = ", ".join(f"{k}=?" for k in fields)
         self._write(f"UPDATE applications SET {cols} WHERE id=?", (*fields.values(), app_id))
 
-    def add_form_run(self, job_id: int, application_id: int | None, adapter: str) -> int:
-        cur = self._write("INSERT INTO form_runs (job_id, application_id, adapter) VALUES (?,?,?)",
-                          (job_id, application_id, adapter))
-        return cur.lastrowid
-
-    def finish_form_run(self, run_id: int, **fields: Any) -> None:
-        fields["finished_at"] = now()
-        for k, v in list(fields.items()):
-            if isinstance(v, (list, dict)):
-                fields[k] = json.dumps(v, ensure_ascii=False)
-        cols = ", ".join(f"{k}=?" for k in fields)
-        self._write(f"UPDATE form_runs SET {cols} WHERE id=?", (*fields.values(), run_id))
-
-    def note_form_run(self, run_id: int, blocker: str) -> None:
-        """What a running fill is waiting on (e.g. a security check), shown on the Waiting tab meanwhile."""
-        self._write("UPDATE form_runs SET blocker=? WHERE id=?", (blocker[:300], run_id))
-
-    def form_runs(self, job_id: int) -> list[sqlite3.Row]:
-        return self.conn.execute("SELECT * FROM form_runs WHERE job_id=? ORDER BY id DESC", (job_id,)).fetchall()
-
     def submitted_today(self) -> int:
-        # a Tracker stage change is logged as submitted -> submitted: not a new application
+        # a Tracker stage change is logged as submitted -> submitted: not a new application. Events are stored in
+        # UTC; "today" is your own day (in Madrid the UTC day flips at 01:00).
         return self.conn.execute("SELECT count(*) FROM job_events WHERE to_state='submitted' "
                                  "AND COALESCE(from_state, '') != 'submitted' "
-                                 "AND date(at)=date('now')").fetchone()[0]
+                                 "AND date(at, 'localtime')=date('now', 'localtime')").fetchone()[0]
 
     def set_track_stage(self, job_id: int, stage: str, actor: str = "jean") -> str | None:
         """Change an applied job's Tracker stage, with a job_events row, in one transaction. Returns the previous

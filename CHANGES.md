@@ -1,3 +1,18 @@
+# v0.6.4: Recruiters tab, safer letters and backups (4 Dec 2026)
+
+- **New: Recruiters tab.** Every recruiter email with the reply the local AI drafted for it, newest first: copy the
+  reply, open the email in Gmail or LinkedIn, mark it Answered, ask for a new draft, or mark Not a recruiter. Their
+  email is shown as plain text only, and the app never sends these replies. Phone alerts for recruiter emails open
+  this tab.
+- **Fixed:** every page broke with opentelemetry-api 1.46.0; it is now pinned to 1.45.3.
+- **Letters you asked for** survive Pause, quitting or an Ollama crash instead of being dropped.
+- **Recruiter emails:** one problem email can no longer block the others.
+- **Job ad pages** are capped at 2 MB and 60 s, so a huge or slow page can't hold up fetching.
+- **Backups** keep a real week of copies and always keep the rollback copy from the last update.
+- **Sent today** counts in your local time.
+- Removed leftover code from dropped features (form filling, the old recruiter send path).
+- Build: pull requests run the tests only; installers are built for release tags or a manual run.
+
 # v0.6.3: stability release, about 60 fixes from the bug hunt (4 Dec 2026)
 
 - **No more double sends:** pressing Send again while an application email is sending, double clicks on Add a job,

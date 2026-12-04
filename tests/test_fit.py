@@ -47,14 +47,14 @@ def test_unknown_mode_with_remote_flag_counts_as_remote():
 
 
 def test_low_paid_onsite_job_is_filtered_at_scoring(db, fake, tmp_path):  # noqa: F811
-    fake.push("extractor", {**EXTRACTED, "work_mode": "onsite", "salary": {"min_eur": 28000, "max_eur": 32000,
+    fake.push("extractor", {**EXTRACTED, "work_mode": "onsite", "salary": {"min_eur": 26000, "max_eur": 30000,
                                                                           "period": "year"}})
     db.upsert_job(job())
     jid = db.jobs()[0]["id"]
     cfg = cfg_for_tests(tmp_path)
     pipeline.prepare(db, cfg, jid)
     assert pipeline.score(db, cfg, jid) == "filtered"
-    assert "below €40k" in db.job(jid)["notes"]
+    assert "below €36k" in db.job(jid)["notes"]
 
 
 def test_refit_applies_rule_to_old_scores_once(db, fake, tmp_path):  # noqa: F811
