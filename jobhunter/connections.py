@@ -977,15 +977,16 @@ def ensure_home() -> None:
 def status(refresh: bool = False) -> dict:
     cfg = load_config()
     from .i18n import t
-    from .sources import select
+    from .sources import fail_counts, select
     eff = select.effective(cfg)
+    fails = fail_counts()
     sources = []
     for key, meta in SOURCES.items():
         e = eff.get(key) or {}
         s = {"key": key, **meta, "name": t(meta["name"]), "note": t(meta["note"]),  # in the app's language
              "enabled": bool(e.get("enabled")), "suggested": e.get("suggested"),
              "why": e.get("why", ""), "user_set": bool(e.get("user_set")), "relevant": e.get("relevant", True),
-             "managed": e.get("managed", False)}
+             "managed": e.get("managed", False), "fails": fails.get(key, 0)}
         src_cfg = cfg.get("sources") or {}
         s["extra_secrets"] = extra_secrets(key, cfg)
         if key == "job_alerts":

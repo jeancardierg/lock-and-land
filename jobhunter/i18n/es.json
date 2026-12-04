@@ -1110,5 +1110,9 @@
  "Moved back to emails to answer.": "Vuelve a la lista de correos por responder.",
  "No such recruiter email.": "No existe ese correo de reclutador.",
  "Removed from the list.": "Quitado de la lista.",
- "Writing a new reply (under a minute).": "Escribiendo una respuesta nueva (menos de un minuto)."
+ "Writing a new reply (under a minute).": "Escribiendo una respuesta nueva (menos de un minuto).",
+ "Lock & Land: job site not working": "Lock & Land: una web de empleo no funciona",
+ "{sites} failed {n} times in a row. See Job sites on the Configuration page.": "{sites} falló {n} veces seguidas. Mira Webs de empleo en la página de Configuración.",
+ "Failing": "Falla",
+ "The last ${s.fails} fetches failed. It stays on and is tried again on the next fetch.": "Las últimas ${s.fails} búsquedas fallaron. Sigue activo y se vuelve a probar en la próxima búsqueda."
 }
