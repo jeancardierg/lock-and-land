@@ -458,31 +458,29 @@ async function saveNotify(){const events={};document.querySelectorAll('#notify s
     quiet_hours:{enabled:$('#nquiet').checked,start:$('#nqs').value,end:$('#nqe').value}}),'⟦Notification settings saved⟧')}
 const testNotify=()=>act(()=>api('/api/connections/notify/test',{}),r=>`⟦Desktop:⟧ ${r.desktop?'sent':'⟦not shown on this system⟧'} · Telegram: ${r.telegram?'sent':'⟦not set up or failed (see the Telegram card)⟧'}`);
 // Telegram: four steps a non-technical tester can follow; the token stays in the keychain and never comes back.
-let TGMSG=null;
+let TGMSG=null,TGCODE=null;
 function tgHtml(t){
   const st=t.enabled&&t.has_token&&t.chat_set?pill('ok','⟦On⟧'):t.has_token&&t.chat_set?pill('mute','⟦Off⟧'):t.has_token?pill('warn','⟦Needs step 3⟧'):pill('mute','⟦Not set up⟧');
   const bot=t.bot?ext('https://t.me/'+encodeURIComponent(t.bot),'@'+esc(t.bot)):'⟦your bot⟧';
   const steps=[
     `⟦In Telegram, open⟧ ${ext('https://t.me/BotFather','@BotFather')}, send <b>/newbot</b> ⟦and follow its two questions (a name, then a username ending in⟧ <i>bot</i>⟦). It replies with a⟧ <b>token</b>: ⟦a long code like⟧ <code>123456789:AAH…</code>.${t.has_token?' '+pill('ok','⟦Done⟧'):''}`,
     `⟦Copy the token, paste it below and press <b>Save</b>. Lock &amp; Land checks it straight away.⟧<div class="row"><input type="password" id="tg" placeholder="${t.has_token?'⟦Token saved. Paste a new one to replace it⟧':'⟦Paste the bot token here⟧'}"><button class="btn${t.has_token?'':' go'}" onclick="saveTg()">⟦Save⟧</button></div>`,
-    `⟦Open⟧ ${bot} ⟦in Telegram and press⟧ <b>⟦Start⟧</b> (⟦or send it any message). Then press⟧ <b>⟦Find my chat⟧</b>.${t.chat_set?' '+pill('ok',t.who?'⟦Connected:⟧ '+t.who:'⟦Connected⟧'):''}<div class="row"><button class="btn${t.has_token&&!t.chat_set?' go':''}" onclick="tgConnect()" ${t.has_token?'':'disabled'}>⟦Find my chat⟧</button></div>`,
+    `⟦Press⟧ <b>⟦Find my chat⟧</b>. ⟦It shows a 6-digit code: send it to⟧ ${bot} ⟦in Telegram (or tap the link), then press⟧ <b>⟦Find my chat⟧</b> ⟦again. The code works for 10 minutes.⟧${t.chat_set?' '+pill('ok',t.who?'⟦Connected:⟧ '+t.who:'⟦Connected⟧'):''}${TGCODE&&t.bot?`<p>⟦Your code:⟧ <b><code>${esc(TGCODE)}</code></b> · ${ext('https://t.me/'+encodeURIComponent(t.bot)+'?start='+encodeURIComponent(TGCODE),'⟦Open the bot with this code⟧')}</p>`:''}<div class="row"><button class="btn${t.has_token&&!t.chat_set?' go':''}" onclick="tgConnect()" ${t.has_token?'':'disabled'}>⟦Find my chat⟧</button></div>`,
     `⟦Press <b>Send test message</b>. A message should arrive in Telegram within a few seconds.⟧<div class="row"><button class="btn${t.has_token&&t.chat_set?' go':''}" onclick="tgTest()" ${t.has_token&&t.chat_set?'':'disabled'}>⟦Send test message⟧</button>${t.has_token&&t.chat_set?`<button class="btn" onclick="tgEnable(${!t.enabled})">${t.enabled?'⟦Turn alerts off⟧':'⟦Turn alerts on⟧'}</button>`:''}</div>`,
   ];
   const last=TGMSG||(t.last&&t.last.at?{ok:t.last.ok,detail:(t.last.ok?'⟦Last message sent⟧ ':'⟦Last message failed⟧ ')+t.last.at.replace('T',' ')+(t.last.ok?'':': '+t.last.detail)}:null);
   return `<h2>Telegram ${st}</h2>
     <p class="muted"><small>⟦Optional and free: alerts on your phone. Choose which alerts come here, and how often, in the card above. Only short notices (job titles, counts) are sent, never your letters or personal details.⟧</small></p>
     ${stepsHtml(steps)}
-    ${last?`<p class="${last.ok?'ok':'bad'}"><small>${last.ok?'&#10003; ':'&#9888; '}${esc(last.detail)}</small></p>`:''}
-    <details><summary class="muted"><small>⟦Type the chat id by hand instead⟧</small></summary><div class="row"><input type="text" id="tgchat" placeholder="123456789"><button class="btn" onclick="tgChat()">⟦Save⟧</button></div><p class="muted"><small>⟦Only if Find my chat can't work (for example the bot already has a webhook). @userinfobot in Telegram tells you your id.⟧</small></p></details>`;
+    ${last?`<p class="${last.ok?'ok':'bad'}"><small>${last.ok?'&#10003; ':'&#9888; '}${esc(last.detail)}</small></p>`:''}`;
 }
-async function tgRun(path,body){TGMSG=null;const r=await act(()=>api(path,body||{}));if(r&&r.detail!==undefined){TGMSG={ok:r.ok!==false,detail:r.detail};const c=$('#telegram');if(c)c.innerHTML=tgHtml(S.telegram)}return r}
+async function tgRun(path,body){TGMSG=null;const r=await act(()=>api(path,body||{}));if(r)TGCODE=r.code||null;if(r&&r.detail!==undefined){TGMSG={ok:r.ok!==false,detail:r.detail};const c=$('#telegram');if(c)c.innerHTML=tgHtml(S.telegram)}return r}
 async function saveTg(){if(!$('#tg').value.trim())return toast('⟦Paste the token from @BotFather first⟧');TGMSG=null;
   const r=await act(()=>api('/api/connections/secret',{name:'TELEGRAM_BOT_TOKEN',value:$('#tg').value}));
   if(r&&r.test){TGMSG={ok:r.test.ok,detail:r.test.ok?r.test.detail+'⟦. Now do step 3.⟧':r.test.detail};const c=$('#telegram');if(c)c.innerHTML=tgHtml(S.telegram)}}
 const tgConnect=()=>tgRun('/api/connections/telegram/connect');
 const tgTest=()=>tgRun('/api/connections/telegram/test');
 const tgEnable=on=>act(()=>api('/api/connections/telegram/enabled',{enabled:on}),on?'⟦Telegram alerts on⟧':'⟦Telegram alerts off⟧');
-const tgChat=()=>act(()=>api('/api/connections/telegram/chat',{chat_id:$('#tgchat').value}),'⟦Chat id saved. Now press Send test message.⟧');
 async function act(fn,msg){try{const r=await fn();if(msg)toast(typeof msg==='function'?msg(r):msg);await load(true);return r}catch(e){toast(e.message,6000)}}
 const toggleSource=(k,on)=>act(()=>api('/api/connections/source',{key:k,enabled:on}),on?'⟦Turned on: the next fetch uses it⟧':'⟦Turned off⟧');
 const resetSources=()=>act(()=>api('/api/connections/sources/reset',{}),'⟦Back to the suggested job sites⟧');

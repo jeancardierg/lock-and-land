@@ -20,6 +20,9 @@ SETTABLE = {"ADZUNA_APP_ID", "ADZUNA_APP_KEY", "GMAIL_APP_PASSWORD", "TELEGRAM_B
             "CAREERJET_API_KEY", "FINDWORK_API_KEY", "MUSE_API_KEY", "USAJOBS_API_KEY", "USAJOBS_EMAIL",
             "NAV_API_TOKEN", "TMT_API_KEY"}
 
+# Credentials that decide where alerts and mail go: a new value needs a native Yes (a script in a page can't fake it).
+CONFIRM_CHANGE = {"TELEGRAM_BOT_TOKEN": "Telegram bot token", "GMAIL_APP_PASSWORD": "Gmail app password"}
+
 
 def _extra_jooble(name) -> bool:
     """JOOBLE_API_KEY_<ISO code>: the Jooble key of a country you'd move to."""
@@ -66,6 +69,9 @@ def set_secret(body: dict = Body(...)) -> dict:
     if name == "TELEGRAM_BOT_TOKEN":
         from ..notify import clean_token
         value = clean_token(value)
+    if name in CONFIRM_CHANGE and value and value != (secrets.get(name) or ""):
+        from ..desktop.confirm import require
+        require(f"Save a new {CONFIRM_CHANGE[name]}?", "Only say Yes if you just pasted it yourself.")
     if value:
         secrets.set(name, value)
     else:
@@ -151,14 +157,6 @@ def telegram_connect() -> dict:
     return C.telegram_connect()
 
 
-@router.post("/api/connections/telegram/chat")
-def telegram_chat(body: dict = Body(...)) -> dict:
-    try:
-        return C.telegram_set_chat(str(body.get("chat_id") or ""))
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
 @router.post("/api/connections/telegram/enabled")
 def telegram_enabled(body: dict = Body(...)) -> dict:
     return C.telegram_enable(bool(body.get("enabled")))
@@ -229,6 +227,8 @@ def adzuna_test() -> dict:
 @router.post("/api/connections/gmail/client")
 def gmail_client(body: dict = Body(...)) -> dict:
     from .. import gmail
+    from ..desktop.confirm import require
+    require("Save a new Google sign-in file (OAuth client)?", "Only say Yes if you just chose it yourself.")
     try:
         gmail.save_client(body.get("json") or "")
     except (ValueError, TypeError) as e:

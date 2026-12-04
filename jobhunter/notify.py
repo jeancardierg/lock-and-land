@@ -2,8 +2,9 @@
 
 Optional Telegram (plain HTTPS to the Bot API). It only ever sends short alerts (how many letters are ready,
 something waits for you, a sign-in or database problem), never letter text. Set up on the Configuration page:
-save the bot token (OS keychain), press Start in the bot, press "Find my chat" (getUpdates fills
-notify.telegram.chat_id and turns alerts on), then "Send test message". The token is never logged.
+save the bot token (OS keychain), press "Find my chat" to get a 6-digit code, send it to the bot, press "Find my
+chat" again (getUpdates fills notify.telegram.chat_id and turns alerts on), then "Send test message". The token is
+never logged.
 """
 from __future__ import annotations
 
@@ -11,8 +12,10 @@ import json
 import logging
 import os
 import re
+import secrets
 import sys
 import threading
+import time
 from datetime import datetime, timedelta
 
 import requests
@@ -108,7 +111,7 @@ def _call(token: str, method: str, **params) -> tuple[bool, object]:
         return False, "Telegram does not recognise this bot token. Copy it again from @BotFather and save it."
     if r.status_code == 409:
         return False, ("This bot is set up with a webhook, so Lock & Land can't see your messages. Use a new bot "
-                       "from @BotFather, or type your chat id by hand.")
+                       "from @BotFather.")
     if r.status_code == 403:
         return False, "The bot can't message you: press Start in the bot's chat (or unblock it) and try again."
     if r.status_code == 400 and "chat not found" in desc.lower():
@@ -167,24 +170,39 @@ def telegram_bot(token: str | None = None) -> dict:
             "detail": f"Token works: your bot is @{res.get('username', '')}"}
 
 
+PAIR_TTL = 600  # a pairing code works for 10 minutes
+_pair: dict = {}  # {"code", "at"}: the code shown on the Configuration page (one at a time, this process only)
+
+
 def telegram_find_chat() -> dict:
-    """The chat of whoever last wrote to the bot (they press Start). The Bot API keeps messages for 24 h."""
+    """The private chat that sent this app's pairing code (/start <code>, or just the code) after it was shown.
+    The first press shows a code; a message from anyone else, or without the code, is ignored. The Bot API keeps
+    messages for 24 h."""
     token = _token()
     bot = telegram_bot(token)
     if not bot["ok"]:
         return bot
-    ok, res = _call(token, "getUpdates", timeout=0, allowed_updates=["message", "my_chat_member"])
+    fresh = not _pair or time.time() - _pair["at"] > PAIR_TTL
+    if fresh:  # no code yet, or it expired: a new random one
+        _pair.update(code=f"{secrets.randbelow(10 ** 6):06d}", at=time.time())
+    code, since = _pair["code"], _pair["at"] - 60  # a minute's slack for this computer's clock
+    ask = (f"In Telegram open @{bot['username']} and send it: /start {code} (or tap the link). Then press "
+           "Find my chat again. The code works for 10 minutes.")
+    if fresh:
+        return {"ok": False, "bot": bot["username"], "code": code, "detail": ask}
+    ok, res = _call(token, "getUpdates", timeout=0, allowed_updates=["message"])
     if not ok:
-        return {"ok": False, "detail": res, "bot": bot["username"]}
+        return {"ok": False, "detail": res, "bot": bot["username"], "code": code}
     for u in reversed(res or []):
-        m = u.get("message") or u.get("my_chat_member") or {}
+        m = u.get("message") or {}
         chat = m.get("chat") or {}
-        if chat.get("id") is not None and chat.get("type") == "private":
+        text = str(m.get("text") or "").strip()
+        if (chat.get("id") is not None and chat.get("type") == "private" and (m.get("date") or 0) >= since
+                and text in (code, f"/start {code}")):
+            _pair.clear()
             who = " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username") or ""
             return {"ok": True, "chat_id": str(chat["id"]), "who": who, "bot": bot["username"]}
-    return {"ok": False, "bot": bot["username"],
-            "detail": f"No message found yet. In Telegram open @{bot['username']}, press Start (or send hi), "
-                      "then press Find my chat again within a few minutes."}
+    return {"ok": False, "bot": bot["username"], "code": code, "detail": "No message with the code yet. " + ask}
 
 
 # ---------------- what to send, where, and how often ----------------
