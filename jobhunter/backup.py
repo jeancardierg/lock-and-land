@@ -6,7 +6,7 @@
   copied over a good backup: the result is recorded and shown on the Configuration page instead.
 - Restore is staged: request_restore() writes data/restore.pending and the app restarts; at the next start, before
   anything opens the database, run_pending_restore() renames the current file to jobhunter.db.replaced-<time>
-  (never deleted) and puts the backup in its place.
+  (the newest one is kept, older ones go with the backup rotation) and puts the backup in its place.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import os
 import shutil
 import threading
 import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -113,8 +114,24 @@ def daily(force: bool = False, path: Path | None = None) -> dict:
         part.unlink(missing_ok=True)   # only there if the copy failed
     for old in to_rotate([b["name"] for b in backups()], _needed()):
         (_dir() / old).unlink(missing_ok=True)
+    _prune_replaced()
     log.info("database ok, backed up to %s", dst.name)
     return {"health": _write_health(True, "ok", dst.name), "backup": dst.name}
+
+
+def _prune_replaced() -> None:
+    """Keep only the newest jobhunter.db.replaced-<time> (with its -wal/-shm) that restores leave behind."""
+    def stamp(f: Path) -> str:
+        return f.name.split(".replaced-")[1][:15]  # YYYYMMDD-HHMMSS
+
+    files = list(DATA.glob("jobhunter.db.replaced-*"))
+    newest = max(map(stamp, files), default="")
+    for f in files:
+        if stamp(f) != newest:
+            try:
+                f.unlink()
+            except OSError as e:
+                log.info("could not delete %s: %s", f.name, e)
 
 
 def _day(name: str) -> str:
@@ -219,3 +236,48 @@ def run_pending_restore() -> dict | None:
     log.warning("restored the database from %s (previous file kept as jobhunter.db.replaced-%s)", name, stamp)
     _write_health(True, f"restored from {name}", name)
     return {"restored": name, "kept": f"jobhunter.db.replaced-{stamp}"}
+
+
+# ---------------- export: one zip to keep somewhere else (another drive, a USB stick) ----------------
+
+_NOT_EXPORTED = {".env", "token.json", "credentials.json"}   # old plain-text secret files (secrets.import_legacy)
+
+
+def _exportable(p: Path) -> bool:
+    return (p.is_file() and p.name.lower() not in _NOT_EXPORTED and not p.name.startswith((".", "~$"))
+            and p.suffix not in (".part", ".tmp"))
+
+
+def export(folder: str | Path) -> dict:
+    """Write LockAndLand-backup-YYYY-MM-DD.zip into `folder`: a fresh encrypted database backup (it stays locked
+    with this computer's key: you need the recovery key to open it elsewhere), facts/, cv/ and config.yaml.
+    No logs, caches, updates or secrets (those stay in the keychain). The layout matches the data folder, so on a new
+    computer you unzip it there, restore the recovery key and pick the backup under Daily check and backups."""
+    home = DATA.parent
+    folder = Path(folder).expanduser()
+    if not folder.is_absolute() or not folder.is_dir():
+        raise ValueError("Pick an existing folder")
+    if folder.resolve().is_relative_to(home.resolve()):
+        raise ValueError("Pick a folder outside the Lock & Land data folder (another drive or a USB stick is best)")
+    fresh = daily(force=True)
+    db = fresh.get("backup") or next((b["name"] for b in backups()), None)  # a failed check: the newest good copy
+    files: list[tuple[Path, str]] = []
+    if db:
+        files.append((_dir() / db, f"data/backups/{db}"))
+    if (home / "config.yaml").is_file():
+        files.append((home / "config.yaml", "config.yaml"))
+    for sub in ("facts", "cv"):
+        for p in sorted((home / sub).rglob("*")):
+            if _exportable(p):
+                files.append((p, p.relative_to(home).as_posix()))
+    dst = folder / f"LockAndLand-backup-{datetime.now().strftime('%Y-%m-%d')}.zip"
+    part = dst.with_name(dst.name + ".part")
+    try:
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
+            for src, arc in files:
+                z.write(src, arc)
+        os.replace(part, dst)
+    finally:
+        part.unlink(missing_ok=True)
+    log.info("exported %d files to %s", len(files), dst.name)
+    return {"path": str(dst), "files": len(files), "database": db}

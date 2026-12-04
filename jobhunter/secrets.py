@@ -151,6 +151,53 @@ def log_handler(path) -> "object":
     return h
 
 
+class _LogStream:
+    """A file-like stdout/stderr for the windowed app: each line goes through a log_handler(), so console.log is
+    redacted and rotated like the other logs (print() output, crash tracebacks)."""
+
+    encoding = "utf-8"
+    errors = "replace"
+
+    def __init__(self, handler):
+        import threading
+        self._h, self._buf, self._lock, self._inside = handler, "", threading.Lock(), threading.local()
+
+    def write(self, s) -> int:
+        s = str(s)
+        with self._lock:
+            *lines, self._buf = (self._buf + s).split("\n")
+        for line in lines:
+            self._emit(line)
+        return len(s)
+
+    def flush(self) -> None:
+        with self._lock:
+            line, self._buf = self._buf, ""
+        if line:
+            self._emit(line)
+
+    def _emit(self, line: str) -> None:
+        import logging
+        if getattr(self._inside, "on", False):  # the handler reporting its own error to stderr: drop, don't loop
+            return
+        self._inside.on = True
+        try:
+            self._h.handle(logging.makeLogRecord({"msg": line, "levelno": logging.INFO, "levelname": "INFO"}))
+        finally:
+            self._inside.on = False
+
+    def isatty(self) -> bool:
+        return False
+
+    def writable(self) -> bool:
+        return True
+
+
+def console_stream(path) -> _LogStream:
+    """stdout/stderr for a build with no console: data/console.log, redacted and rotated like jobhunter.log."""
+    return _LogStream(log_handler(path))
+
+
 # ---------------- legacy import ----------------
 
 ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$")

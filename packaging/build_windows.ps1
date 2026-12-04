@@ -8,8 +8,7 @@ Set-Location $root
 $venv = Join-Path $root ".build-venv"
 if (-not (Test-Path "$venv\Scripts\python.exe")) { py -3.11 -m venv $venv }
 $py = "$venv\Scripts\python.exe"
-& $py -m pip install --quiet --upgrade pip
-& $py -m pip install --quiet -r requirements-app.txt
+& $py -m pip install --quiet --require-hashes -r requirements-app.lock   # exact versions, hash-checked (from requirements-app.txt)
 if ($LASTEXITCODE) { throw "pip install failed" }
 & $py -c "import sqlcipher3, keyring; print('sqlcipher', sqlcipher3.connect(':memory:').execute('pragma cipher_version').fetchone()[0], '| keyring', type(keyring.get_keyring()).__name__)"
 if (-not $SkipTests) { & $py -m pytest -q; if ($LASTEXITCODE) { throw "tests failed" } }

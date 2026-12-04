@@ -49,7 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     DATA.mkdir(parents=True, exist_ok=True)
     if sys.stdout is None or sys.stderr is None:
         # pythonw (hidden start) has no console: print() and logging would crash or vanish, so give them a file
-        con = open(DATA / "console.log", "a", encoding="utf-8", buffering=1)
+        from .secrets import console_stream
+        con = console_stream(DATA / "console.log")  # redacted, rotated at 5 MB
         sys.stdout = sys.stdout or con
         sys.stderr = sys.stderr or con
     from .secrets import RedactFilter, log_handler
@@ -131,6 +132,10 @@ def start_workers(only: list[str] | None = None) -> list:
     stop_workers). Used by `workers` and by the desktop app."""
     from huey.consumer import Consumer
     from . import tasks
+    try:
+        tasks.remove_old_browser_files()
+    except Exception as e:  # never stop the workers over this
+        logging.info("old browser files: %s", e)
     consumers = []
     for n in only or ["main", "gpu"]:
         # flush_locks: a worker killed mid-task (reboot, Ctrl+C) must not leave the "gpu" lock held forever
