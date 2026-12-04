@@ -726,7 +726,7 @@ def test_K_13b_crashed_starts_still_roll_back(tmp_path, monkeypatch):
     monkeypatch.setattr(updater_install, "_pending_path", lambda: tmp_path / "pending.json")
     monkeypatch.setattr(updater, "_state_path", lambda: tmp_path / "updater_state.json")
     rolled = []
-    monkeypatch.setattr(updater_install, "rollback", lambda cfg, p: rolled.append(p) or True)
+    monkeypatch.setattr(updater_install, "rollback", lambda cfg, p, session=None: rolled.append(p) or True)
     cur = str(updater.parse(updater.current()))
     updater_install._save_pending({"status": "installing", "from": "0.0.1", "to": cur, "starts": 0,
                                    "at": time.time()})
@@ -927,6 +927,8 @@ def test_K_21_redirect_to_a_private_address_is_not_followed(monkeypatch):
     # the planted ad's own host counts as public (in real life it is a public address); everything else is checked
     monkeypatch.setattr(enrich, "public_url",
                         lambda u: urlparse(u).port == public_port or real_public(u))
+    real_peer = enrich._peer_allowed
+    monkeypatch.setattr(enrich, "_peer_allowed", lambda peer: peer[1] == public_port or real_peer(peer))
     for v in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")

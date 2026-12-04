@@ -216,7 +216,7 @@ def recommend(hw: dict, ollama: dict | None = None, current: dict | None = None)
                         t("This computer is too small for good results ({ram} GB RAM, no usable GPU). jobhunter can still run 3B models, slowly.", ram=hw.get("ram_gb")))
     fallback = None
     if level in ("weak", "too_weak", "slow"):
-        fallback = t("Better option: run Ollama on a stronger computer you own (a desktop with an NVIDIA card with 8 GB or more, or a Mac with 16 GB or more), start it with OLLAMA_HOST=0.0.0.0, and put http://<that-computer>:11434 in llm.ollama.host. Keep it on your home network or a private VPN; never expose port 11434 to the internet.")
+        fallback = t("Better option: run Ollama on a stronger computer you own (a desktop with an NVIDIA card with 8 GB or more, or a Mac with 16 GB or more), start it with OLLAMA_HOST set to that computer's Tailscale IP (or another private VPN address), and put http://<that-IP>:11434 in llm.ollama.host; never expose port 11434 to the internet.")
     # a bigger writer that only fits when part of it runs on the CPU
     alternative = None
     bigger = {"3b": "7b", "7b": "14b", "14b": "32b"}.get(w_size)
