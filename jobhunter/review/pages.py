@@ -1,8 +1,9 @@
 """The app's pages, in the chosen language, with the shared colours and the light/dark and EN | ES switches inline.
 
-The app window only runs inline styles and scripts (see desktop/window.py, CSP), so instead of a <link> each page
-carries a <!--jh:theme--> marker in its <head> and gets static/theme/theme.css, palette.js, theme.js and lang.js pasted in
-there. Text marked ⟦like this⟧ is swapped for the chosen language (jobhunter/i18n)."""
+The app window only runs the page's own <script> blocks (see desktop/window.py, CSP: no inline onclick="…"), so
+instead of a <link> each page carries a <!--jh:theme--> marker in its <head> and gets static/theme/theme.css,
+palette.js, theme.js, lang.js and actions.js (what buttons do: data-click="…") pasted in there. Text marked
+⟦like this⟧ is swapped for the chosen language (jobhunter/i18n)."""
 from __future__ import annotations
 
 import json
@@ -20,7 +21,9 @@ def theme_block() -> str:
     palette_js = (THEME_DIR / "palette.js").read_text(encoding="utf-8")
     js = (THEME_DIR / "theme.js").read_text(encoding="utf-8")
     lang_js = (THEME_DIR / "lang.js").read_text(encoding="utf-8")
-    return f"<style>\n{css}</style>\n<script>\n{palette_js}</script>\n<script>\n{js}</script>\n<script>\n{lang_js}</script>"
+    actions_js = (THEME_DIR / "actions.js").read_text(encoding="utf-8")
+    return (f"<style>\n{css}</style>\n<script>\n{palette_js}</script>\n<script>\n{js}</script>\n<script>\n{lang_js}</script>"
+            f"\n<script>\n{actions_js}</script>")
 
 
 def render(name: str, lang: str | None = None) -> str:

@@ -19,7 +19,7 @@ def test_review_page_never_puts_raw_urls_in_inline_js():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
     assert "window.open('${esc(" not in html  # a ' in a link broke out of the string
-    assert "jsq=" in html and "'X-Jobhunter':'1'" in html
+    assert "jhOn('click','openUrl',c.url)" in html and "'X-Jobhunter':'1'" in html  # links go in data-args, escaped
 
 
 def test_redact_hides_keys_in_urls_and_known_values():
@@ -58,7 +58,7 @@ def test_enrich_refuses_local_and_private_links():
 def test_window_pages_get_a_csp(monkeypatch):
     from jobhunter.desktop import window
     out = window.inject("<!doctype html><html><head><title>x</title></head><body></body></html>", "/")
-    assert out.index('http-equiv="Content-Security-Policy"') < out.index("<script>")
+    assert out.index('http-equiv="Content-Security-Policy"') < out.index("<script nonce=")
     assert "form-action 'none'" in out and "base-uri 'none'" in out and "connect-src 'none'" in out
     monkeypatch.setenv("JOBHUNTER_NO_CSP", "1")
     assert "Content-Security-Policy" not in window.inject("<html><head></head></html>", "/")

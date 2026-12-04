@@ -13,6 +13,7 @@ import base64
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -307,20 +308,33 @@ def save_pref(f: Path, key: str, value: str | None) -> None:
             tmp.unlink(missing_ok=True)
 
 
-# Content Security Policy for every page in the window. The pages are the app's own (inline script and style, the
-# bundled map library added as an inline script); this stops anything else: remote scripts, frames, plugins, form
-# posts and <base> tricks. fetch() goes through the bridge, so the page itself needs no network.
+# Content Security Policy for every page in the window. The pages are the app's own: their <script> blocks (and the
+# bundled map library, added as a script by the page) carry a nonce made fresh for each page load, and nothing else
+# runs: no inline onclick="…" handlers (the pages use data-click, static/theme/actions.js), so markup slipped into a
+# page by a bug runs nothing. It also stops remote scripts, frames, plugins, form posts and <base> tricks. fetch()
+# goes through the bridge, so the page itself needs no network.
+# 'unsafe-eval' stays: pywebview builds window.pywebview.api with new Function() and runs evaluate_js through eval()
+# inside the page, so without it the bridge (and every page) could break. The pages themselves never eval.
+# style-src 'unsafe-inline' stays too: the pages use style="…" attributes and set styles from script.
 # JOBHUNTER_NO_CSP=1 turns it off if a WebView version ever objects.
-CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; "
+CSP = ("default-src 'none'; script-src 'nonce-{nonce}' 'unsafe-eval'; style-src 'unsafe-inline'; "
        "img-src data: blob:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; "
        "child-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+_SCRIPT_TAG = re.compile(r"<script(?=[\s>])", re.I)
 
 
 def inject(html: str, path: str, prefs: dict | None = None) -> str:
+    """The page as the window shows it: the CSP, the bridge shim, and the nonce on each of the page's own <script>
+    tags (the page is the app's own template: data from the app reaches it only through fetch, as text)."""
+    import secrets
     p, _, h = path.partition("#")
-    csp = "" if os.environ.get("JOBHUNTER_NO_CSP") == "1" else f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+    nonce = secrets.token_urlsafe(18)
+    csp = ("" if os.environ.get("JOBHUNTER_NO_CSP") == "1"
+           else f'<meta http-equiv="Content-Security-Policy" content="{CSP.format(nonce=nonce)}">')
     shim = csp + (SHIM.replace("__PATH__", json.dumps(p or "/")).replace("__HASH__", json.dumps("#" + h if h else ""))
             .replace("__PREFS__", json.dumps(prefs or {}).replace("</", "<\\/")))
+    html = _SCRIPT_TAG.sub(f'<script nonce="{nonce}"', html)
+    shim = _SCRIPT_TAG.sub(f'<script nonce="{nonce}"', shim)
     low = html[:2000].lower()
     i = low.find("<head>")
     if i >= 0:
@@ -331,11 +345,13 @@ def inject(html: str, path: str, prefs: dict | None = None) -> str:
 
 def _error_page(msg: str, path: str) -> str:
     from html import escape
+    go = json.dumps(path).replace("<", "\\u003c")
     return (f"<!doctype html><meta charset=utf-8><title>Lock &amp; Land</title><style>body{{background:#f7f7f5;color:#1d1d1b}}"
             f"@media (prefers-color-scheme:dark){{body{{background:#161614;color:#ecebe6}}}}</style>"
             f"<body style='font:15px system-ui;padding:40px'>"
             f"<h2>Lock &amp; Land isn't answering</h2><p>{escape(msg)}</p>"
-            f"<p><button onclick=\"jhGo({escape(json.dumps(path))})\">Try again</button></p></body>")
+            f"<p><button id=retry>Try again</button></p>"
+            f"<script>document.getElementById('retry').addEventListener('click',()=>jhGo({go}))</script></body>")
 
 
 def _win_copy(text: str) -> bool:

@@ -70,4 +70,4 @@ def test_old_tracker_stages_show_up(client, db, fake, tmp_path):  # noqa: F811
 
 def test_page_has_the_tracker_tab():
     html = (Path(__file__).resolve().parents[1] / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
-    assert "tab('tracker')" in html and "/api/tracker" in html and "/stage`" in html
+    assert """data-click="tab" data-args='["tracker"]'""" in html and "/api/tracker" in html and "/stage`" in html
