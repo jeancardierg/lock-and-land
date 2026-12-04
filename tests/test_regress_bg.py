@@ -32,7 +32,6 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.scoring.llm, "ollama_json",
                         lambda c, s, p, **kw: {"score": 85, "reasons": ["Intune match"]})
     monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
-    monkeypatch.setattr(pipeline, "LOCK", tmp_path / "run.lock")
     monkeypatch.setattr(pipeline, "_paused", lambda: False)
     pipeline._fails.clear()
     yield sc

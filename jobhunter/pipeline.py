@@ -1,6 +1,6 @@
 """Pipeline stages. Each stage takes one job in one state, does one thing and moves it to the next state.
 
-Stages are called by the Huey workers (jobhunter.tasks) and, for a manual or fallback run, by run().
+Stages are called by the Huey workers (jobhunter.tasks).
 Nothing here sends or submits anything.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 
 from . import enrich, fit, grounding, llm, master, rules, scoring
 from .config import DATA, cv_variant
-from .db import DB, now
+from .db import DB
 from .schemas import JobFacts, Question
 from .screening import Screener
 from .sources import LAST_STATS, fetch_all
@@ -322,7 +322,7 @@ def rebuild_cv(db: DB, cfg: dict, job_id: int) -> dict:
     return got
 
 
-# ---------------- batch helpers (used by workers and run()) ----------------
+# ---------------- batch helpers (used by workers) ----------------
 
 def prepare_batch(db: DB, cfg: dict, limit: int = 40) -> dict:
     out = {"prepared": 0, "filtered": 0, "relocation": 0, "errors": 0}
@@ -496,48 +496,6 @@ def check_pending(db: DB, cfg: dict, prof=None) -> int:
                         (json.dumps(nv, ensure_ascii=False), nv["score"], app["id"], app["letter_json"]))
         n += cur.rowcount
     return n
-
-
-LOCK = DATA / "run.lock"
-
-
-def run_in_progress(max_age_h: float = 2.0) -> bool:
-    import time
-    return LOCK.exists() and time.time() - LOCK.stat().st_mtime < max_age_h * 3600
-
-
-def run(cfg: dict, db: DB | None = None) -> dict:
-    """One synchronous cycle (CLI `run`, or the scheduled task when workers are not installed)."""
-    import os
-    if run_in_progress():
-        return {"skipped": "another run is in progress"}
-    LOCK.write_text(str(os.getpid()))
-    try:
-        db = db or DB()
-        started = now()
-        summary: dict = ingest(db, cfg)
-        summary.update(enrich_batch(db, cfg, limit=400))
-        missing = llm.missing_models(cfg)
-        if missing:
-            summary["llm"] = f"skipped: pull {', '.join(missing)}"
-        else:
-            summary.update(prepare_batch(db, cfg, limit=400))
-            summary.update(score_batch(db, cfg, limit=400))
-            summary.update(generate_batch(db, cfg))
-        if cfg.get("recruiters", {}).get("enabled"):
-            try:
-                from . import recruiters
-                summary["recruiter_new"] = recruiters.pull(db, cfg)
-                summary["recruiter_drafted"] = recruiters.classify_and_draft(db, cfg, None)
-            except Exception as e:
-                summary["recruiter_error"] = str(e)
-        db.log_run(started, summary)
-        return summary
-    finally:
-        try:
-            LOCK.unlink()
-        except OSError:
-            pass
 
 
 def draft_job(db: DB, cfg: dict, cv: str | None, job_id: int) -> bool:

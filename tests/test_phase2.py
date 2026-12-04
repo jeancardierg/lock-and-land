@@ -48,7 +48,6 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(llm, "missing_models", lambda c: [])
     monkeypatch.setattr(scoring.llm, "ollama_json", lambda c, s, p, **kw: {"score": 85, "reasons": ["Intune match"]})
     monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
-    monkeypatch.setattr(pipeline, "LOCK", tmp_path / "run.lock")
     return sc
 
 
@@ -119,7 +118,7 @@ def test_migrate_live_copy(tmp_path):
     assert again["from"] == 2 and "backup" not in again
 
 
-# ---------- one pipeline run with fake models ----------
+# ---------- one pass through the worker stages with fake models ----------
 
 def test_pipeline_run_reaches_review_and_sends_nothing(db, fake, tmp_path, monkeypatch):
     sc = fake
@@ -132,7 +131,10 @@ def test_pipeline_run_reaches_review_and_sends_nothing(db, fake, tmp_path, monke
                                                description="Systems IT admin, cooking skills")]))
     sent = mock.Mock()
     monkeypatch.setattr(gmail, "send", sent)
-    out = pipeline.run(cfg, db)
+    out = pipeline.ingest(db, cfg)  # the stages the workers run, in order
+    for stage in (pipeline.prepare_batch, pipeline.score_batch):
+        out.update(stage(db, cfg, limit=400))
+    out.update(pipeline.generate_batch(db, cfg))
     assert out["new_jobs"] == 2, out
     states = {j["company"]: j["state"] for j in db.jobs()}
     assert states["Acme"] == "needs_review", (out, states)

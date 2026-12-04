@@ -677,23 +677,23 @@ def accounts_list() -> dict:
 
 
 @app.post("/api/accounts/reveal")
-def accounts_reveal(body: dict = Body(...)) -> dict:
+def accounts_reveal() -> dict:
+    """All saved passwords at once, so they can be moved to a password manager before the app forgets them."""
     from ..desktop.confirm import require
-    site = str(body.get("site") or "")
-    if not accounts.get(site) or not accounts.password(site):
-        raise HTTPException(404, tr("No saved account for that site."))
-    require(f"Copy your saved password for {_one_line(site, 80)} to the clipboard?")
-    return {"password": accounts.password(site), "done": tr("Password copied.")}
+    if not accounts.listing():
+        raise HTTPException(404, tr("No saved job site passwords."))
+    require("Show all your saved job site passwords on screen?")
+    return {"accounts": [{"site": a["site"], "email": a.get("email") or "", "password": accounts.password(a["site"]) or ""}
+                         for a in accounts.listing()]}
 
 
 @app.post("/api/accounts/forget")
-def accounts_forget(body: dict = Body(...)) -> dict:
+def accounts_forget() -> dict:
     from ..desktop.confirm import require
-    site = str(body.get("site") or "")
-    if not accounts.get(site):
-        raise HTTPException(404, tr("No saved account for that site."))
-    require(f"Forget the saved account for {_one_line(site, 80)}?",
-            "The password is deleted from your keychain. The account on the site itself stays: close it there "
-            "if you want it gone.")
-    accounts.forget(site)
-    return {"done": tr("Forgotten.")}
+    if not accounts.listing():
+        raise HTTPException(404, tr("No saved job site passwords."))
+    require("Forget all saved job site passwords?",
+            "They are deleted from your keychain and can't be shown again. The accounts on the sites themselves "
+            "stay: close them there if you want them gone.")
+    accounts.forget_all()
+    return {"done": tr("All saved site passwords are forgotten.")}

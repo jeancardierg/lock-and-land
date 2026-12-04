@@ -14,7 +14,6 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="jobhunter")
     ap.add_argument("--config", default=None)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("run", help="one synchronous cycle: fetch, prepare, score, draft (never sends)")
     sub.add_parser("fetch")
     sub.add_parser("recruiters")
     sub.add_parser("doctor", help="check config, profile, models, mail")
@@ -61,10 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = load_config(args.config)
 
-    if args.cmd == "run":
-        from .pipeline import run
-        print(json.dumps(run(cfg), indent=2))
-    elif args.cmd == "fetch":
+    if args.cmd == "fetch":
         from .db import DB
         from .pipeline import ingest
         print(json.dumps(ingest(DB(), cfg), indent=2))

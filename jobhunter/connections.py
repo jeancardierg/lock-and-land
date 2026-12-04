@@ -69,6 +69,7 @@ SOURCES = {
                     "note": "Germany's public job board. Off unless you turn it on: it has no official API, only "
                             "the shared ID its own app uses, so it may stop working without notice."},
     "tyomarkkinatori": {"name": "Työmarkkinatori (Finland)", "auth": "api_key", "secret": "TMT_API_KEY",
+                        "untested": True,  # never run against the real API yet
                         "note": "Finland's public job market. Free, but you ask KEHA-keskus for access first: accept "
                                 "the terms and send the activation notice at tyomarkkinatori.fi (Työpaikkailmoitusten "
                                 "rajapinnat). Save what they send you here. Off unless you turn it on."},
