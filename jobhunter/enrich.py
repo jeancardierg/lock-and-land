@@ -13,6 +13,9 @@ from typing import Any
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
+import requests.adapters
+import urllib3
+import urllib3.connection
 from bs4 import BeautifulSoup
 
 from .sources.base import UA, html_to_text
@@ -57,63 +60,94 @@ def detect(url: str | None) -> tuple[str | None, dict]:
     return None, {}
 
 
+def _public_ip(addr: str) -> bool:
+    """A public internet address: not this computer, the home network, link-local, multicast or reserved."""
+    import ipaddress
+    ip = ipaddress.ip_address(addr.split("%")[0])
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
 def public_url(url: str) -> bool:
     """Ad links come from outside. Only fetch http(s) on public addresses, never this computer or the home network
-    (router pages, Ollama on :11434, a NAS): a planted link must not make the app read local services."""
-    import ipaddress
+    (router pages, Ollama on :11434, a NAS): a planted link must not make the app read local services.
+    An early, friendly refusal; the address actually connected to is checked again by _PeerCheck."""
     import socket
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         return False
     try:
         infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+        return all(_public_ip(info[4][0]) for info in infos)
     except (socket.gaierror, UnicodeError, ValueError):
         return False
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        if not ip.is_global:
-            return False
-    return True
 
 
 MAX_REDIRECTS = 10
 
 
-def _public_peer(r: requests.Response) -> bool:
-    """The address the app actually connected to. A name can answer with a public address for public_url() and a
-    private one a moment later for the fetch (DNS rebinding). Through a proxy the proxy looks the name up, so there
-    is nothing to check here."""
-    import ipaddress
-    if requests.utils.select_proxy(r.url, requests.utils.get_environ_proxies(r.url)):
-        return True
-    try:
-        sock = r.raw._connection.sock  # urllib3 keeps the connection on a streamed response
-        ip = ipaddress.ip_address(sock.getpeername()[0].split("%")[0])
-    except Exception:
-        return True  # no socket to look at (already closed, or a stand-in response in tests)
-    if ip.version == 6 and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return ip.is_global
+def _peer_allowed(peer: tuple) -> bool:
+    return _public_ip(peer[0])
+
+
+class _PeerCheck:
+    """Check the address the socket really connected to, before anything is sent. A name can answer with a public
+    address for public_url() and a private one a moment later for the fetch (DNS rebinding). Fails closed."""
+    def _new_conn(self):
+        sock = super()._new_conn()
+        try:
+            ok = _peer_allowed(sock.getpeername())
+        except Exception:
+            ok = False
+        if not ok:
+            sock.close()
+            raise ValueError(f"not fetching from a non-public address: {self.host}")
+        return sock
+
+
+class _CheckedHTTP(_PeerCheck, urllib3.connection.HTTPConnection):
+    pass
+
+
+class _CheckedHTTPS(_PeerCheck, urllib3.connection.HTTPSConnection):
+    pass
+
+
+class _CheckedHTTPPool(urllib3.HTTPConnectionPool):
+    ConnectionCls = _CheckedHTTP
+
+
+class _CheckedHTTPSPool(urllib3.HTTPSConnectionPool):
+    ConnectionCls = _CheckedHTTPS
+
+
+class _PeerCheckedAdapter(requests.adapters.HTTPAdapter):
+    """Direct connections are peer-checked. Through a proxy the proxy looks the name up and the app only ever
+    connects to the proxy, so the proxy pools are left as they are."""
+    def init_poolmanager(self, *a, **kw):
+        super().init_poolmanager(*a, **kw)
+        self.poolmanager.pool_classes_by_scheme = {"http": _CheckedHTTPPool, "https": _CheckedHTTPSPool}
 
 
 def _get(url: str, **kw) -> requests.Response:
     """GET a link from outside. Redirects are followed one at a time so every hop is checked: a public ad page must
     not be able to send the app on to this computer or the home network with a 302."""
-    for _ in range(MAX_REDIRECTS + 1):
-        if not public_url(url):
-            raise ValueError(f"not fetching a non-public link: {url[:120]}")
-        r = requests.get(url, headers={"User-Agent": UA, "Accept": "application/json, text/html"}, timeout=TIMEOUT,
-                         allow_redirects=False, stream=True, **kw)
-        if not _public_peer(r):
+    with requests.Session() as s:
+        s.mount("http://", _PeerCheckedAdapter())
+        s.mount("https://", _PeerCheckedAdapter())
+        for _ in range(MAX_REDIRECTS + 1):
+            if not public_url(url):
+                raise ValueError(f"not fetching a non-public link: {url[:120]}")
+            r = s.get(url, headers={"User-Agent": UA, "Accept": "application/json, text/html"}, timeout=TIMEOUT,
+                      allow_redirects=False, stream=True, **kw)
+            if not r.is_redirect:
+                _read_body(r)  # the body is read before the session closes
+                r.raise_for_status()
+                return r
+            url = urljoin(r.url, r.headers.get("location", ""))
             r.close()
-            raise ValueError(f"not fetching a link that leads to a non-public address: {url[:120]}")
-        if not r.is_redirect:
-            _read_body(r)  # read the body now, while the connection is still the one checked above
-            r.raise_for_status()
-            return r
-        url = urljoin(r.url, r.headers.get("location", ""))
-        r.close()
-        kw.pop("params", None)  # the query belongs to the first address only
+            kw.pop("params", None)  # the query belongs to the first address only
     raise ValueError("not fetching a link that redirects too many times")
 
 

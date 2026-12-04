@@ -143,7 +143,7 @@ def test_two_bad_starts_then_rollback(monkeypatch, setup):
     restored = []
     monkeypatch.setattr(backup, "request_restore", lambda name: restored.append(name))
     monkeypatch.setattr(U, "_schema_version", lambda: 8)  # the new version migrated the database
-    assert U.startup(CFG) == "exit"
+    assert U.startup(CFG, session=Session(routes())) == "exit"
     assert setup[-1][0].endswith("LockAndLand-setup-0.5.4.exe") and "/RELAUNCH=1" in setup[-1]
     assert restored == ["jobhunter-x.db"]
     assert updater.load_state()["skipped"] == "0.9.0" and U.load_pending()["status"] == "rolled_back"
@@ -157,7 +157,7 @@ def test_rollback_keeps_the_database_when_schema_did_not_change(monkeypatch, set
     restored = []
     monkeypatch.setattr(backup, "request_restore", lambda name: restored.append(name))
     for _ in range(3):
-        U.startup(CFG)
+        U.startup(CFG, session=Session(routes()))
     assert setup and restored == []
 
 
@@ -169,6 +169,46 @@ def test_no_rollback_installer_means_manual_message(monkeypatch, setup):
         result = U.startup(CFG)
     assert result == "" and setup == [] and U.load_pending() is None
     assert updater.load_state()["failed"]["manual"]
+
+
+def _three_bad_starts(session):
+    for _ in range(3):
+        result = U.startup(CFG, session=session)
+    return result
+
+
+def test_rollback_offline_asks_for_a_manual_reinstall(monkeypatch, setup):
+    """Security re-audit S7: the installer kept for a rollback is checked against its signed manifest first; with
+    no way to check it (offline), nothing runs and you are told to reinstall by hand."""
+    _installed_new(monkeypatch)
+    assert _three_bad_starts(Session({})) == "" and setup == []
+    assert updater.load_state()["failed"]["manual"]
+
+
+def test_rollback_refuses_a_swapped_installer(monkeypatch, setup):
+    """pending.json is in the data folder: a new hash written next to a swapped file proves nothing."""
+    _installed_new(monkeypatch)
+    p = U.load_pending()
+    Path(p["rollback"]).write_bytes(b"MZ evil")
+    p["rollback_sha256"] = h(b"MZ evil")
+    U._save_pending(p)
+    assert _three_bad_starts(Session(routes())) == "" and setup == []
+
+
+def test_rollback_refuses_a_path_outside_the_updates_folder(monkeypatch, setup, tmp_path):
+    _installed_new(monkeypatch)
+    p = U.load_pending()
+    elsewhere = tmp_path / Path(p["rollback"]).name
+    elsewhere.write_bytes(OLD)  # even the genuine bytes: only data/updates is ever run from
+    p["rollback"] = str(elsewhere)
+    U._save_pending(p)
+    assert _three_bad_starts(Session(routes())) == "" and setup == []
+    if sys.platform != "win32":  # a symlink in data/updates pointing elsewhere counts as elsewhere
+        link = U.updates_dir() / "LockAndLand-setup-0.5.4.exe"
+        link.unlink()
+        link.symlink_to(elsewhere)
+        U._save_pending({**p, "rollback": str(link), "status": "installing", "starts": 0})
+        assert _three_bad_starts(Session(routes())) == "" and setup == []
 
 
 def test_healthy_start_finishes_the_update(monkeypatch):
@@ -329,3 +369,19 @@ def test_mac_rollback_and_healthy_cleanup(mac, monkeypatch, setup):
     U._save_pending({**U.load_pending(), "status": "installing", "starts": 0})
     assert U.mark_healthy(CFG)
     assert not prev.exists() and not list(U.updates_dir().glob("*"))
+
+
+def test_mac_rollback_uses_the_app_next_to_this_one_not_pending_json(mac, monkeypatch, setup, tmp_path):
+    """Security re-audit S7 (macOS): the paths in pending.json are ignored, and the previous app must be the
+    version you had."""
+    app, _, _ = mac
+    U.download(CFG, session=offered())
+    U.prepare(CFG)
+    prev = Path(U.load_pending()["previous"])
+    _bundle(prev, "0.4.0", "old")  # not the version the update started from
+    U._save_pending({**U.load_pending(), "rollback": str(_bundle(tmp_path / "evil.app", "0.5.4", "evil")),
+                     "app": str(tmp_path / "victim.app")})
+    monkeypatch.setattr(updater, "__version__", "0.9.0")
+    for _ in range(3):
+        result = U.startup(CFG)
+    assert result == "" and setup == [] and updater.load_state()["failed"]["manual"]

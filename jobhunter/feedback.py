@@ -512,6 +512,7 @@ def queue(report: dict) -> None:
 
 
 OUTBOX_TRIES = 5  # server errors (HTTP 5xx) a waiting report gets before it is set aside
+BUSY = "rate limited"  # the script's "too many reports right now, try later" answer: keep the report and retry
 
 
 def _set_aside(p: Path, why: str) -> None:
@@ -571,6 +572,8 @@ def _retry_outbox(cfg: dict | None) -> int:
         except ConnectionError:
             break  # still offline: try again later
         except Exception as e:
+            if str(e) == BUSY:
+                break  # over the service's limits right now: keep it and try again later
             if re.fullmatch(r"HTTP 5\d\d", str(e)):  # the server had a problem: try again next time, a few times
                 report["tries"] = int(report.get("tries") or 0) + 1
                 if report["tries"] < OUTBOX_TRIES:
@@ -593,7 +596,7 @@ def send(report: dict, cfg: dict | None = None) -> dict:
     """Try direct, then the user's own mailbox (only if they chose it), else queue it and offer the mail app."""
     s = settings(cfg)
     errors = []
-    offline = False
+    offline = busy = False
     if s["endpoint"]:
         try:
             send_direct(report, s["endpoint"])
@@ -603,6 +606,7 @@ def send(report: dict, cfg: dict | None = None) -> dict:
             offline = True
             errors.append(f"direct: offline ({e})")
         except Exception as e:
+            busy = str(e) == BUSY
             errors.append(f"direct: {e}")
     if s["address"] and report["reply_to"]:
         try:
@@ -611,7 +615,8 @@ def send(report: dict, cfg: dict | None = None) -> dict:
             return {"route": "email", "id": report["id"]}
         except Exception as e:
             errors.append(f"email: {type(e).__name__}")
-    if offline:
+    if offline or busy:
         queue(report)
     log.info("feedback %s not sent directly: %s", report["id"], scrub("; ".join(errors)) or "no route set up")
-    return {"route": "none", "id": report["id"], "queued": offline, "can_mail_app": bool(s["address"])}
+    return {"route": "none", "id": report["id"], "queued": offline or busy, "busy": busy,
+            "can_mail_app": bool(s["address"])}

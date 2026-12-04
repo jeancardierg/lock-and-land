@@ -297,6 +297,20 @@ def verify(manifest: bytes, signature: bytes, keys: list[str] | None = None) -> 
     return _shape(m)
 
 
+def _valid_date(d) -> bool:
+    import datetime
+    try:
+        return isinstance(d, str) and len(d) == 10 and datetime.date.fromisoformat(d).isoformat() == d
+    except ValueError:
+        return False
+
+
+def _expired(m: dict) -> bool:
+    """A signed manifest past its "expires" day (UTC) is old news: an attacker replaying it offers nothing."""
+    import datetime
+    return bool(m.get("expires")) and m["expires"] < datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
 def _shape(m) -> dict:
     if not isinstance(m, dict) or parse(m.get("version")) is None:
         raise UpdateError("manifest has no valid version")
@@ -315,6 +329,8 @@ def _shape(m) -> dict:
             raise UpdateError(f"manifest file {k} has no valid size")
     if m.get("min_supported") is not None and parse(m["min_supported"]) is None:
         raise UpdateError("manifest min_supported is not a version")
+    if m.get("expires") is not None and not _valid_date(m["expires"]):
+        raise UpdateError("manifest expires is not a YYYY-MM-DD date")
     notes = m.get("notes") if isinstance(m.get("notes"), dict) else {}
     m["notes"] = {k: str(v)[:4000] for k, v in notes.items() if k in ("en", "es") and v}
     m["tag"] = "v" + str(m["version"]).strip().lstrip("vV")  # the release tag the files sit under
@@ -429,7 +445,8 @@ def view(cfg: dict, st: dict | None = None, why: str | None = None) -> dict:
         why = enabled(cfg)[1]
     m = st.get("manifest") or {}
     cur, latest = parse(current()), parse(m.get("version"))
-    available = bool(not why and latest and cur and latest > cur and str(latest) != st.get("skipped"))
+    available = bool(not why and latest and cur and latest > cur and str(latest) != st.get("skipped")
+                     and not _expired(m))
     notes = m.get("notes") or {}
     pk = platform_key()
     return {"current": current(), "settings": settings(cfg), "disabled": why, "kind": install_kind(),

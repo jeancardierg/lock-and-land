@@ -126,7 +126,7 @@ async function send(){
   $('#send').disabled=true;msg('⟦Sending…⟧');
   let d;try{d=await api('/api/report/send',{id:PREV.id})}catch(e){msg(e.message,'bad');$('#send').disabled=false;return}
   if(d.route==='direct'||d.route==='email'){done(d.id);return}
-  const q=d.queued?`<p>⟦This computer seems to be offline, so the report is saved and goes out by itself once you are back online.⟧</p>`:`<p>⟦The report could not be sent directly.⟧</p>`;
+  const q=d.busy?`<p>⟦The report service is busy right now, so the report is saved and goes out by itself later.⟧</p>`:d.queued?`<p>⟦This computer seems to be offline, so the report is saved and goes out by itself once you are back online.⟧</p>`:`<p>⟦The report could not be sent directly.⟧</p>`;
   $('#main').innerHTML=`<div class="step"><h2>⟦Not sent yet⟧</h2>${q}
     ${d.can_mail_app?`<p>⟦You can also send it with your own email app: the report is saved as a file and a new email opens, ready to attach it.⟧</p>`:''}</div>`;
   $('#bar').innerHTML=`<span id="msg" class="muted"></span><button class="btn" onclick="jhGo('/')">⟦Done⟧</button>${d.can_mail_app?'<button class="btn go" onclick="mailApp()">⟦Send with my email app⟧</button>':''}`}
