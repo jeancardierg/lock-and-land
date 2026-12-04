@@ -6,7 +6,7 @@
   copied over a good backup: the result is recorded and shown on the Configuration page instead.
 - Restore is staged: request_restore() writes data/restore.pending and the app restarts; at the next start, before
   anything opens the database, run_pending_restore() renames the current file to jobhunter.db.replaced-<time>
-  (never deleted) and puts the backup in its place.
+  (the newest one is kept, older ones go with the backup rotation) and puts the backup in its place.
 """
 from __future__ import annotations
 
@@ -113,8 +113,24 @@ def daily(force: bool = False, path: Path | None = None) -> dict:
         part.unlink(missing_ok=True)   # only there if the copy failed
     for old in to_rotate([b["name"] for b in backups()], _needed()):
         (_dir() / old).unlink(missing_ok=True)
+    _prune_replaced()
     log.info("database ok, backed up to %s", dst.name)
     return {"health": _write_health(True, "ok", dst.name), "backup": dst.name}
+
+
+def _prune_replaced() -> None:
+    """Keep only the newest jobhunter.db.replaced-<time> (with its -wal/-shm) that restores leave behind."""
+    def stamp(f: Path) -> str:
+        return f.name.split(".replaced-")[1][:15]  # YYYYMMDD-HHMMSS
+
+    files = list(DATA.glob("jobhunter.db.replaced-*"))
+    newest = max(map(stamp, files), default="")
+    for f in files:
+        if stamp(f) != newest:
+            try:
+                f.unlink()
+            except OSError as e:
+                log.info("could not delete %s: %s", f.name, e)
 
 
 def _day(name: str) -> str:
