@@ -1,3 +1,54 @@
+# v0.6.2: no more frozen window after a tray click (4 Dec 2026)
+
+- **Fixed:** on Windows the window could freeze (Not Responding, stuck on Loading) after a tray menu click such as
+  Report a problem. The window is now brought to the front without blocking, and page scripts have a time limit.
+- **Fixed:** pages could wait for ever if a window or a second start closed mid-connection. The app keeps
+  answering, and every request has a time limit. Tray Open no longer un-maximises the window.
+- **Report a problem:** each waiting report is sent once (it could go out 3 or 4 times), Sending can't hang for
+  good (75 s limit), and Use my connected email no longer keeps the page on Loading when offline.
+- The window self-test now clicks the tray's page items many times and runs in the build checks.
+
+# v0.6.1: Mac updates from inside the app, Report a problem fixed (3 Dec 2026)
+
+- **Fixed:** in the installed app, Report a problem showed "Lock & Land isn't answering" because its page was
+  left out of the build. Every page is now bundled automatically, and a test checks it.
+- **Updates install from inside the app on Mac too.** Download the update, then Install now or Install when I
+  quit: the new app is copied out of the verified disk image next to the installed one, checked (version and
+  signature), and swapped in after the app closes safely; it then opens again. The previous app is kept until the
+  new one has started properly, and put back by itself if it doesn't. If your account can't change the folder the
+  app is in (a standard account and /Applications), the card says so and offers the download page; moving the app
+  to the Applications folder in your home folder lets it update itself.
+
+# v0.6.0: updates from inside the app (3 Dec 2026)
+
+- **Update check.** Once a day Lock & Land asks the public GitHub releases whether a newer version is out and
+  tells you once per version (desktop alert on; Telegram only if you switch it on under Notifications). It reads
+  one small file signed with Lock & Land's own key and ignores anything whose signature doesn't match. New card:
+  Configuration → Updates (installed version, Check now, Skip this version, how often, ask or only tell me).
+  Store copies never check.
+- **Updates install from inside the app (Windows).** On Configuration → Updates: **Download the update** (first
+  yes), then **Install now** or **Install when I quit** (second yes). The download must match the size and SHA256
+  in the signed release file. Installing backs up and checks your database, closes the app the safe way (an email
+  being sent always finishes), installs silently and opens the new version. If the new version fails to start
+  twice, the version you had is put back by itself (and the pre-update backup restored if the database changed).
+  Mac and Linux keep the download-page link for now.
+- **Report a problem, from inside the app.** A new page (header link, review tabs and the tray menu) for bugs,
+  feature ideas and questions. It can add device details (app and OS version, processor, memory, graphics card,
+  free disk, local AI status, which sources are on), the last 200 log lines and up to 3 screenshots (add a file or
+  paste one). Logs have names, folders, email addresses, phone numbers and keys removed, and the page shows exactly
+  what will be sent before anything leaves the computer. Reports go straight to the feedback inbox; offline ones
+  wait and go out later, and your own email app is the fallback. Not switched on until the feedback inbox exists.
+- **Employer review links on company names.** Point at (or Tab onto) a company name in To review, Waiting for
+  you, All jobs or Tracker, and a small card offers links to that company's employee reviews on Glassdoor,
+  Indeed and Comparably, plus Kununu for jobs in Germany, Austria and Switzerland. Links use the ad's country
+  site (es.indeed.com, glassdoor.es…) and open in your browser. Lock & Land never reads these sites and shows
+  no score. Tune it under Configuration → Employer review links: sites and order, hover delay, position, look,
+  and where it shows.
+- **Typing is no longer interrupted while the AI models download.** Configuration refreshed itself every few
+  seconds to move the progress bar and rebuilt the whole page each time, so the box you were typing in lost its
+  focus, caret and text, and open sections folded shut. Background refreshes now patch only what changed (Windows
+  and Mac). Same for the wait while you sign in to Google.
+
 # v0.5.4: the language note speaks your new language (28 Nov 2026)
 
 - The note on the EN | ES switch is now written in the language you are switching to, so it can be read before

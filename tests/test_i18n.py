@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / "jobhunter" / "review"
-PAGES = ("index.html", "connections.html", "setup.html", "stopping.html")
+PAGES = ("index.html", "connections.html", "setup.html", "stopping.html", "report.html")
 THEME_JS = tuple(sorted((REVIEW / "static" / "theme").glob("*.js")))  # pasted into every page, so marked too
 ES = json.loads((ROOT / "jobhunter" / "i18n" / "es.json").read_text(encoding="utf-8"))
 MARK = re.compile("⟦(.*?)⟧", re.S)

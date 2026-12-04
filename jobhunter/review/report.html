@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lock &amp; Land: ⟦report a problem⟧</title>
+<!--jh:theme-->
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;flex-wrap:wrap}
+header h1{font-size:17px;margin:0}header a{color:var(--muted);text-decoration:none;font-size:14px}
+main{max-width:760px;margin:0 auto;padding:20px 16px 110px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px}
+.step h2{font-size:16px;margin:0 0 4px}.muted{color:var(--muted)}small{font-size:13px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 4px}label span{font-weight:400;color:var(--muted)}
+input[type=text],input[type=email],textarea{width:100%;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--field-line);background:var(--field);color:var(--ink)}
+textarea{min-height:90px}
+.opt{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:8px 0}.opt input{margin-top:4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips label{display:flex;gap:6px;align-items:center;font-weight:400;border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin:0;cursor:pointer}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row input{flex:1;min-width:200px}
+.bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+.btn{font:inherit;padding:9px 18px;border-radius:9px;border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer}.btn.go{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+.btn.small{padding:5px 12px;font-size:14px}.btn:disabled{opacity:.5;cursor:default}
+#msg{font-size:14px}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.drop{border:1px dashed var(--field-line);border-radius:10px;padding:12px;margin-top:6px}
+.shots{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.shot{position:relative;width:150px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field)}
+.shot img{display:block;width:100%;height:96px;object-fit:cover}.shot div{font-size:12px;padding:3px 6px;color:var(--muted)}
+.shot button{position:absolute;top:4px;right:4px;border:0;border-radius:999px;width:24px;height:24px;background:var(--card);color:var(--ink);cursor:pointer;font-size:15px;line-height:1}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;max-height:420px;overflow:auto}
+details summary{cursor:pointer;font-weight:600;font-size:14px;margin-top:10px}
+.note{border-left:3px solid var(--acc);padding:6px 12px;background:var(--chip);border-radius:6px;margin:10px 0}
+:root{--ease:cubic-bezier(.2,.7,.3,1)}
+.btn{transition:background-color .14s ease,border-color .14s ease,color .14s ease,transform .12s ease}.btn:active{transform:scale(.95)}
+main{animation:jh-in .22s var(--ease) both}@keyframes jh-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<header><h1>Lock &amp; Land</h1><a href="/">&larr; ⟦Review⟧</a><a href="/configuration">⟦Configuration⟧</a><button id="jh-theme" class="jh-theme" style="margin-left:auto" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<main id="main"><p class="muted">⟦Loading…⟧</p></main>
+<div class="bar" id="bar"><span id="msg" class="muted"></span><button class="btn go" id="go" onclick="preview()">⟦Preview the report⟧</button></div>
+<script>
+window.jhGo=window.jhGo||(p=>{location.href=p});
+const $=s=>document.querySelector(s), esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={}, SHOTS=[], PREV=null;
+const TYPES=['image/png','image/jpeg','image/gif','image/webp'];
+async function api(path,body){const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:body===undefined?undefined:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}
+const msg=(t,c)=>{const m=$('#msg');m.className=c||'muted';m.textContent=t||''};
+const kind=()=>(document.querySelector('input[name=kind]:checked')||{}).value||'bug';
+
+async function load(){
+  try{S=await api('/api/report')}catch(e){$('#main').innerHTML=`<p class="bad">${esc(e.message)}</p>`;return}
+  form();
+}
+function form(){
+  $('#bar').innerHTML='<span id="msg" class="muted"></span><button class="btn go" id="go" onclick="preview()">⟦Preview the report⟧</button>';
+  $('#main').innerHTML=`
+  <div class="step"><h2>⟦Report a problem or suggest an idea⟧</h2>
+    <p class="muted">⟦Tell us what went wrong or what you would like. Before anything is sent you see exactly what goes, and you can leave out device details, logs or screenshots.⟧</p>
+    ${S.ready?'':'<p class="note">⟦Reporting is not set up in this version of the app yet. You can still preview the report.⟧</p>'}
+    ${S.waiting?`<p class="note">⟦${S.waiting} report(s) waiting to send. They go out by themselves when this computer is online.⟧</p>`:''}
+    <label>⟦What is it?⟧</label>
+    <div class="chips"><label><input type="radio" name="kind" value="bug" checked onchange="kindChanged()"> ⟦Something is wrong⟧</label><label><input type="radio" name="kind" value="feature" onchange="kindChanged()"> ⟦Feature idea⟧</label><label><input type="radio" name="kind" value="question" onchange="kindChanged()"> ⟦Question⟧</label></div>
+    <label for="title">⟦Short title⟧</label><input id="title" type="text" maxlength="140" placeholder="⟦For example: the Tracker tab stays empty⟧">
+    <label for="what" id="what_l">⟦What happened?⟧</label><textarea id="what" maxlength="8000"></textarea>
+    <div id="bugonly"><label for="steps">⟦Steps to make it happen again⟧ <span>⟦(optional)⟧</span></label><textarea id="steps" maxlength="8000" placeholder="⟦1. Open Configuration  2. Press Save  3. ...⟧"></textarea>
+    <label for="expected">⟦What did you expect?⟧ <span>⟦(optional)⟧</span></label><textarea id="expected" maxlength="8000"></textarea></div>
+    <label for="reply">⟦Email for a reply⟧ <span>⟦(optional: leave empty if you do not need an answer)⟧</span></label>
+    <div class="row"><input id="reply" type="email" maxlength="200">${S.connected_email?`<button class="btn small" type="button" onclick="$('#reply').value=S.connected_email">⟦Use my connected email⟧</button>`:''}</div>
+  </div>
+  <div class="step"><h2>⟦Screenshots⟧ <span class="muted" style="font-weight:400;font-size:14px">⟦(optional, up to ${S.max_images}, ${S.max_mb} MB in total)⟧</span></h2>
+    <p class="muted"><small>⟦Take one with Win+Shift+S on Windows or Cmd+Shift+4 on a Mac, then paste it here with Ctrl+V or Cmd+V, or add an image file. Hide anything personal first.⟧</small></p>
+    <div class="drop" id="drop"><button class="btn small" type="button" onclick="$('#file').click()">⟦Add image⟧</button> <small class="muted">⟦or paste a screenshot anywhere on this page⟧</small>
+      <input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onchange="addFiles(this.files);this.value=''">
+      <div class="shots" id="shots"></div></div>
+  </div>
+  <div class="step"><h2>⟦What else to include⟧</h2>
+    <label class="opt"><input type="checkbox" id="dev" checked> <span>⟦Device details: app version, Windows or macOS version, processor, memory, graphics card, free disk space, local AI status and which job sources are on. Never your name, files, emails or jobs.⟧</span></label>
+    <label class="opt"><input type="checkbox" id="logs" checked> <span>⟦Recent app logs (last 200 lines), with names, folders, email addresses and keys removed⟧</span></label>
+    <label class="opt"><input type="checkbox" id="iid"> <span>⟦A random id for this install, so several reports from this computer can be linked⟧</span></label>
+  </div>`;
+  kindChanged();shots();
+}
+function kindChanged(){const k=kind();$('#bugonly').style.display=k==='bug'?'':'none';
+  $('#what_l').textContent=k==='bug'?'⟦What happened?⟧':k==='feature'?'⟦What would you like, and why?⟧':'⟦What is your question?⟧';
+  const l=$('#logs');if(l&&!l.dataset.touched)l.checked=k==='bug';if(l)l.onchange=()=>l.dataset.touched='1'}
+function shots(){const el=$('#shots');if(!el)return;
+  el.innerHTML=SHOTS.map((s,i)=>`<div class="shot"><img alt="" src="data:${s.type};base64,${s.data}"><button type="button" title="⟦Remove⟧" aria-label="⟦Remove⟧" onclick="SHOTS.splice(${i},1);shots()">&times;</button><div>${esc(s.name)} · ${Math.ceil(s.size/1024)} KB</div></div>`).join('')}
+const readB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(f)});
+async function addFiles(files){
+  for(const f of [...files||[]]){
+    if(!TYPES.includes(f.type)){msg('⟦Only PNG, JPEG, GIF or WebP images can be attached.⟧','bad');continue}
+    if(SHOTS.length>=S.max_images){msg('⟦That is the maximum number of screenshots.⟧','bad');break}
+    const total=SHOTS.reduce((a,s)=>a+s.size,0)+f.size;
+    if(total>S.max_mb*1024*1024){msg('⟦The screenshots would be over the size limit. Use a smaller image.⟧','bad');continue}
+    SHOTS.push({name:f.name||'screenshot.png',type:f.type,size:f.size,data:await readB64(f)});msg('')}
+  shots()}
+document.addEventListener('paste',e=>{if(PREV)return;const fs=[...(e.clipboardData&&e.clipboardData.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+  if(fs.length){e.preventDefault();addFiles(fs)}});
+document.addEventListener('dragover',e=>{if(!PREV)e.preventDefault()});
+document.addEventListener('drop',e=>{if(PREV)return;e.preventDefault();addFiles(e.dataTransfer&&e.dataTransfer.files)});
+
+function body(){return {kind:kind(),title:$('#title').value,what:$('#what').value,steps:kind()==='bug'?$('#steps').value:'',expected:kind()==='bug'?$('#expected').value:'',
+  reply_to:$('#reply').value.trim(),include_device:$('#dev').checked,include_logs:$('#logs').checked,include_install_id:$('#iid').checked,
+  images:SHOTS.map(s=>({type:s.type,data:s.data})),
+  page:{screen:`${screen.width}x${screen.height}`,window:`${innerWidth}x${innerHeight}`,scale:devicePixelRatio,theme:document.documentElement.dataset.theme||''}}}
+let SAVED=null;
+async function preview(){
+  SAVED={b:body(),html:null};msg('⟦Collecting device details…⟧');$('#go').disabled=true;
+  try{PREV=await api('/api/report/preview',SAVED.b)}catch(e){msg(e.message,'bad');$('#go').disabled=false;return}
+  msg('');SAVED.html=$('#main').innerHTML;
+  $('#main').innerHTML=`<div class="step"><h2>⟦This is exactly what will be sent⟧</h2>
+    <p class="muted">⟦Read it through. Nothing has left this computer yet.⟧</p>
+    <pre>${esc(PREV.text)}</pre>
+    ${PREV.logs?`<details><summary>⟦Logs that will be attached⟧</summary><pre>${esc(PREV.logs)}</pre></details>`:''}
+    ${PREV.images.length?`<p class="muted"><small>⟦Screenshots attached:⟧ ${PREV.images.map(i=>esc(i.name)+' ('+i.kb+' KB)').join(', ')}</small></p>`:''}
+  </div>`;
+  $('#bar').innerHTML=`<span id="msg" class="muted"></span><button class="btn" onclick="back()">⟦Change something⟧</button><button class="btn go" id="send" onclick="send()" ${S.ready?'':'disabled'}>⟦Send report⟧</button>`;
+  window.scrollTo(0,0)}
+function back(){PREV=null;const b=SAVED&&SAVED.b;form();if(!b)return;
+  document.querySelector(`input[name=kind][value=${b.kind}]`).checked=true;kindChanged();
+  $('#title').value=b.title;$('#what').value=b.what;$('#steps').value=b.steps;$('#expected').value=b.expected;$('#reply').value=b.reply_to;
+  $('#dev').checked=b.include_device;$('#logs').checked=b.include_logs;$('#logs').dataset.touched='1';$('#iid').checked=b.include_install_id}
+async function send(){
+  $('#send').disabled=true;msg('⟦Sending…⟧');
+  let d;try{d=await api('/api/report/send',{id:PREV.id})}catch(e){msg(e.message,'bad');$('#send').disabled=false;return}
+  if(d.route==='direct'||d.route==='email'){done(d.id);return}
+  const q=d.queued?`<p>⟦This computer seems to be offline, so the report is saved and goes out by itself once you are back online.⟧</p>`:`<p>⟦The report could not be sent directly.⟧</p>`;
+  $('#main').innerHTML=`<div class="step"><h2>⟦Not sent yet⟧</h2>${q}
+    ${d.can_mail_app?`<p>⟦You can also send it with your own email app: the report is saved as a file and a new email opens, ready to attach it.⟧</p>`:''}</div>`;
+  $('#bar').innerHTML=`<span id="msg" class="muted"></span><button class="btn" onclick="jhGo('/')">⟦Done⟧</button>${d.can_mail_app?'<button class="btn go" onclick="mailApp()">⟦Send with my email app⟧</button>':''}`}
+async function mailApp(){
+  let d;try{d=await api('/api/report/mail-app',{id:PREV.id})}catch(e){msg(e.message,'bad');return}
+  if(d.mailto)window.open(d.mailto);
+  $('#main').innerHTML=`<div class="step"><h2>⟦Almost done⟧</h2><p>⟦A new email should be open. Attach this file to it, then press Send:⟧</p><pre>${esc(d.file)}</pre>
+    <p class="muted"><small>⟦If no email opened, send the file to:⟧ <b>${esc(S.address)}</b></small></p></div>`;
+  $('#bar').innerHTML='<span id="msg" class="muted"></span><button class="btn go" onclick="jhGo(\'/\')">⟦Done⟧</button>'}
+function done(id){PREV=null;SHOTS=[];
+  $('#main').innerHTML=`<div class="step"><h2>⟦Thank you, your report is on its way⟧</h2><p>⟦Report id:⟧ <b>${esc(id)}</b></p>
+    <p class="muted">⟦If you left an email address you will get an answer there. Mention the report id if you write again.⟧</p></div>`;
+  $('#bar').innerHTML='<span id="msg" class="muted"></span><button class="btn" onclick="form()">⟦Write another report⟧</button><button class="btn go" onclick="jhGo(\'/\')">⟦Done⟧</button>'}
+load();
+</script>
+</body>
+</html>

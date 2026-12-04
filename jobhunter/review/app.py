@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
-from .. import accounts, fit, gmail, grounding, master, sqldb
+from .. import accounts, company_links, fit, gmail, grounding, master, sqldb
 from ..config import attachment_problem, cv_attachment, load_config
 from ..db import DB
 from ..routing import route
@@ -30,6 +30,9 @@ app = FastAPI(title="Lock & Land", docs_url=None, redoc_url=None)
 from .connections import router as _connections  # noqa: E402
 
 app.include_router(_connections)
+from .report import router as _report  # noqa: E402
+
+app.include_router(_report)
 
 
 @app.middleware("http")
@@ -149,6 +152,7 @@ def card(db: DB, job, cfg: dict) -> dict:
         "application_id": app_row["id"] if app_row else None,
         "attachment_path": str(att), "attachment_kind": "tailored" if use_tailored else "standard",
         "tailored_cv": _cv_card(tcv), "tailored_cv_error": notes.get("tailored_cv_error"),
+        "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
     }
     if r == "email":
         try:
@@ -205,7 +209,8 @@ def queue() -> dict:
             "daily_cap": cfg.get("limits", {}).get("submissions_per_day", 15), "reasons": REJECT_REASONS,
             "reason_labels": [tr(r) for r in REJECT_REASONS],
             "profile_approved": bool(prof and prof.approved),
-            "profile_missing": prof is None, "workers_alive": workers_alive()}
+            "profile_missing": prof is None, "workers_alive": workers_alive(),
+            "review_links_ui": company_links.ui(cfg)}
 
 
 # friendly names for the All jobs list
@@ -240,6 +245,7 @@ def list_row(j, cfg: dict, shown: dict | None = None) -> dict:
         "red_flags": [(shown or {}).get(x, x) for x in detail.get("red_flags", [])[:4]],
         "gaps": [(shown or {}).get(x, x) for x in detail.get("gaps", [])[:6]],
         "snippet": re.sub(r"\s+", " ", job.get("description") or "")[:600],
+        "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
     }
 
 

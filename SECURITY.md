@@ -29,3 +29,13 @@ Never include real secrets in a report: no recovery keys, app passwords, tokens,
 ## Supported versions
 
 Only the latest release gets fixes.
+
+## How update checks are verified
+
+Lock & Land checks `releases/latest/download/release-manifest.json` on the public repo once a day (code:
+`jobhunter/updater.py`). The manifest lists each installer's name, size and SHA256 and is signed with an Ed25519
+key; the app only trusts it if `release-manifest.json.sig` matches one of the public keys built into the app.
+The private key lives in a GitHub Actions secret of the protected `release` environment, so it can only sign after
+the maintainer approves the release; a spare key is kept offline for rotation. Requests go only to github.com and
+GitHub's asset hosts over HTTPS, every redirect is checked, and nothing identifying is sent beyond a User-Agent
+with the app version and OS. Check a manifest yourself with `python packaging/update_signing.py verify`.

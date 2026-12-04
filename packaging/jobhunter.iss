@@ -1,6 +1,6 @@
 ﻿; Inno Setup script: per-user install, no admin rights. Built by packaging\build_windows.ps1.
 #ifndef AppVersion
-  #define AppVersion "0.5.4"
+  #define AppVersion "0.6.2"
 #endif
 
 [Setup]
@@ -66,6 +66,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\jobhunter.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent
+; the in-app updater installs silently with /RELAUNCH=1: start the new version when it is done
+Filename: "{app}\jobhunter.exe"; Flags: nowait; Check: WantRelaunch
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM jobhunter.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
@@ -91,6 +93,11 @@ begin
     CustomMessage('DataHint'), False, '');
   DataPage.Add('');
   DataPage.Values[0] := Def;
+end;
+
+function WantRelaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -1,4 +1,6 @@
 # Desktop app build: the runtime pieces of requirements.txt plus packaging (PyInstaller, the window, the tray).
+cryptography>=42           # Ed25519 check of signed update manifests (jobhunter/updater.py)
+packaging>=23              # version comparison for update checks
 requests>=2.31
 pyyaml>=6.0
 python-dotenv>=1.0

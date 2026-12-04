@@ -7,17 +7,15 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 ASSETS = ROOT / "build" / "assets"
-APP_VERSION = "0.5.4"
+APP_VERSION = "0.6.2"
 
 datas = [
     (str(ROOT / "config.example.yaml"), "."),
-    (str(ROOT / "jobhunter" / "review" / "index.html"), "jobhunter/review"),
-    (str(ROOT / "jobhunter" / "review" / "connections.html"), "jobhunter/review"),
-    (str(ROOT / "jobhunter" / "review" / "setup.html"), "jobhunter/review"),
-    (str(ROOT / "jobhunter" / "review" / "stopping.html"), "jobhunter/review"),
     (str(ROOT / "jobhunter" / "review" / "static"), "jobhunter/review/static"),  # Leaflet map library, bundled
     (str(ROOT / "jobhunter" / "i18n" / "es.json"), "jobhunter/i18n"),  # Spanish for the whole app
 ]
+# Every page the app serves. A glob, so a new page can't be left out of the build (report.html was, in 0.6.0)
+datas += [(str(p), "jobhunter/review") for p in sorted((ROOT / "jobhunter" / "review").glob("*.html"))]
 datas += collect_data_files("googleapiclient")
 datas += collect_data_files("certifi")
 datas += collect_data_files("docx")                # python-docx templates (reading Word CVs, writing tailored CVs)

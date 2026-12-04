@@ -88,6 +88,53 @@ def notify_prefs(body: dict = Body(...)) -> dict:
         raise HTTPException(400, str(e))
 
 
+@router.post("/api/connections/review-links")
+def review_links(body: dict = Body(...)) -> dict:
+    try:
+        return C.set_review_links(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/connections/updates")
+def update_prefs(body: dict = Body(...)) -> dict:
+    try:
+        return C.set_update_prefs(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/connections/updates/check")
+def update_check() -> dict:
+    return C.check_updates()
+
+
+@router.post("/api/connections/updates/download")
+def update_download() -> dict:
+    return C.download_update()
+
+
+@router.post("/api/connections/updates/install")
+def update_install() -> dict:
+    try:
+        return C.install_update()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/connections/updates/install-on-quit")
+def update_install_on_quit(body: dict = Body(...)) -> dict:
+    return C.install_update_on_quit(bool(body.get("on")))
+
+
+@router.post("/api/connections/updates/skip")
+def update_skip(body: dict = Body(...)) -> dict:
+    try:
+        return C.skip_update(str(body.get("version") or ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.post("/api/connections/notify/test")
 def notify_test() -> dict:
     """One desktop notification and (if set up) one Telegram message, right now, ignoring the settings."""

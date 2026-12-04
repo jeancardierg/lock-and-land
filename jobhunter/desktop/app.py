@@ -88,6 +88,9 @@ class Tray:
         self._quit_lock = threading.Lock()
         self._quitting = False
         self._countdown = None
+        self.update_ready: str | None = None  # a newer version found by the daily update check
+        self._after_exit: list[str] | None = None  # the update installer to start as the app exits
+        self._install_on_quit = True
 
     # ---------- setup ----------
     def _logging(self) -> None:
@@ -133,12 +136,20 @@ class Tray:
         if ipc.running(DATA):  # already running: ask it to show its window
             _show_running(DATA)
             return 0
+        try:  # after an update: count this start, or hand over to a rollback (jobhunter/updater_install.py)
+            from jobhunter import updater_install
+            if updater_install.startup(cfg) == "exit":
+                log.warning("update rollback started: exiting")
+                return 0
+        except Exception as e:
+            log.exception("update start check: %s", e)
         first_run = not (HOME / "data" / "jobhunter.db").exists()
         from jobhunter.desktop.window import WindowManager
         self.win = WindowManager(DATA, enabled=(cfg.get("desktop") or {}).get("window", True) is not False)
         connections.RESTART_HOOK = self.restart
         connections.WINDOW_HOOK = self.win.open
         connections.QUIT_HOOK = self.quit
+        connections.INSTALL_HOOK = self.install_update
         try:
             self._start_server()
         except OSError as e:
@@ -148,6 +159,8 @@ class Tray:
         threading.Thread(target=self._heartbeat, name="heartbeat", daemon=True).start()
         threading.Thread(target=self._catch_up, name="catch-up", daemon=True).start()
         threading.Thread(target=self._watch, name="watch", daemon=True).start()
+        threading.Thread(target=self._updates, name="updates", daemon=True).start()
+        threading.Thread(target=self._update_health, name="update-health", daemon=True).start()
         from jobhunter import criteria
         if not criteria.done():
             threading.Timer(1.0, lambda: self.win.open("/setup")).start()  # ask for job criteria once
@@ -186,6 +199,14 @@ class Tray:
         from datetime import datetime, timedelta, timezone
         if self.stop_evt.wait(60):
             return
+        def outbox():
+            try:
+                from jobhunter import feedback
+                from jobhunter.config import load_config
+                feedback.retry_outbox(load_config())  # reports written while offline
+            except Exception as e:
+                log.info("feedback outbox: %s", type(e).__name__)
+        threading.Thread(target=outbox, name="feedback-outbox", daemon=True).start()  # never delays the fetch
         try:
             from jobhunter import tasks
             from jobhunter.db import DB
@@ -196,6 +217,47 @@ class Tray:
                 tasks.ingest_all()
         except Exception as e:
             log.warning("catch-up: %s", e)
+
+    def _updates(self) -> None:
+        """Ask the public repo once a day whether a newer version exists, and say so once per version.
+        Nothing is downloaded or installed here (jobhunter/updater.py)."""
+        from jobhunter import updater
+        from jobhunter.config import load_config
+        if self.stop_evt.wait(120):
+            return
+        while not self.stop_evt.is_set():
+            try:
+                cfg = load_config()
+                info = updater.check(cfg)
+                self.update_ready = info.get("latest") if info.get("available") else None
+                if self.icon:
+                    self.icon.update_menu()
+                updater.maybe_notify(cfg, info)
+            except Exception as e:
+                log.info("update check: %s", e)
+            if self.stop_evt.wait(updater.next_wait()):
+                return
+
+    def _update_health(self) -> None:
+        """Right after an update: once this version has stayed up and the database opens, the update is done."""
+        from jobhunter import updater_install
+        if not updater_install.load_pending() or self.stop_evt.wait(updater_install.HEALTHY_AFTER):
+            return
+        try:
+            from jobhunter.config import load_config
+            from jobhunter.db import DB
+            DB().last_runs(1)
+            updater_install.mark_healthy(load_config())
+        except Exception as e:
+            log.error("update health check failed: %s", e)
+
+    def install_update(self) -> None:
+        """Install now (the second yes): checks and backup first, then the normal quit; the installer starts as the
+        app exits and starts the new version when it is done. Raises if something is not right (nothing changes)."""
+        from jobhunter import updater_install
+        from jobhunter.config import load_config
+        self._after_exit = updater_install.prepare(load_config())
+        threading.Timer(0.5, lambda: self.quit(ask_ollama=False, install=False)).start()
 
     def _watch(self) -> None:
         """Keep the tray icon colour current: amber = a sign-in needs you, grey = paused."""
@@ -309,6 +371,9 @@ class Tray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(tr("Open data folder"), open_folder),
             pystray.MenuItem(tr("Open log"), open_log),
+            pystray.MenuItem(tr("Report a problem"), open_url("/report")),
+            pystray.MenuItem(lambda _i: i18n.t("Update to {version} available", version=self.update_ready or ""),
+                             open_url("/connections#updates"), visible=lambda _i: bool(self.update_ready)),
             pystray.MenuItem(lambda _i: i18n.t("Quit {app}", app=APP_NAME), lambda *_: self.quit()),
         )
         self.icon = pystray.Icon("jobhunter", image(64, self._state()), APP_NAME, menu)
@@ -326,9 +391,9 @@ class Tray:
         cmd = [sys.executable, "--restart"] if FROZEN else [sys.executable, "-m", "jobhunter.desktop", "--restart"]
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
         subprocess.Popen(cmd, creationflags=flags, close_fds=True)
-        threading.Timer(0.5, lambda: self.quit(ask_ollama=False)).start()  # a restart never closes Ollama
+        threading.Timer(0.5, lambda: self.quit(ask_ollama=False, install=False)).start()  # a restart never closes Ollama
 
-    def quit(self, ask_ollama: bool = True, wait: bool = False) -> None:
+    def quit(self, ask_ollama: bool = True, wait: bool = False, install: bool = True) -> None:
         """Quit: stop all background work, show a Stopping countdown if it takes a while, then force-close.
 
         1. If a local Ollama is running, ask whether to close it too (No = keep it, just free the graphics memory).
@@ -344,6 +409,7 @@ class Tray:
                     self.win.open("/stopping")
                 return
             self._quitting = True
+        self._install_on_quit = install
         if wait:
             self._shutdown(ask_ollama)
         else:
@@ -360,6 +426,7 @@ class Tray:
         from jobhunter import connections, shutdown
         from jobhunter.i18n import t
         log.info("quitting")
+        self._prepare_install_on_quit()
         close_ollama = self._ask_close_ollama() if ask_ollama else False
         shutdown.STOP.set()
         self.stop_evt.set()
@@ -391,9 +458,28 @@ class Tray:
         if self.server:
             self.server.close()
         log.info("stopped%s", " (forced)" if forced else "")
+        if self._after_exit:
+            try:
+                from jobhunter import updater_install
+                updater_install.spawn(self._after_exit)
+                log.info("update installer started")
+            except Exception as e:
+                log.error("could not start the update installer: %s", e)
         if self.icon:
             self.icon.stop()
         self._exit(0)
+
+    def _prepare_install_on_quit(self) -> None:
+        """"Install when I quit": a plain quit (not a restart) installs the downloaded update."""
+        if self._after_exit or not self._install_on_quit:
+            return
+        try:
+            from jobhunter import updater, updater_install
+            from jobhunter.config import load_config
+            if updater.load_state().get("install_on_quit") and updater_install.ready():
+                self._after_exit = updater_install.prepare(load_config())
+        except Exception as e:
+            log.warning("install on quit skipped: %s", e)
 
     @staticmethod
     def _exit(code: int) -> None:

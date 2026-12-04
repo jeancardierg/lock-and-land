@@ -18,6 +18,8 @@ import secrets
 import sys
 import tempfile
 import threading
+import time
+from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
@@ -121,14 +123,21 @@ class Server:
         self.listener = Listener(self.addr, family=FAMILY, authkey=_key(self.data_dir, new=True))
         if FAMILY == "AF_UNIX":
             os.chmod(self.addr, 0o600)
+        self._closed = False
         threading.Thread(target=self._accept, name="ipc", daemon=True).start()
 
     def _accept(self) -> None:
         while True:
             try:
                 conn = self.listener.accept()
-            except OSError:
-                return  # closed
+            except OSError as e:
+                if self._closed:
+                    return
+                # A client that went away during the handshake (a killed window, a second start that gave up).
+                # Before, this ended the accept loop for good: the window then waited for ever on every page.
+                log.info("ipc: a client left before it was answered (%s)", type(e).__name__)
+                time.sleep(0.05)
+                continue
             except Exception as e:  # wrong key or a broken client: ignore it
                 log.warning("ipc: refused a connection (%s)", type(e).__name__)
                 continue
@@ -141,7 +150,11 @@ class Server:
                     msg = conn.recv()
                 except (EOFError, OSError):
                     return
-                conn.send(self.handle(msg))
+                reply = self.handle(msg)
+                try:
+                    conn.send(reply)
+                except (EOFError, OSError):  # the window closed or gave up meanwhile: nobody to answer
+                    return
         finally:
             conn.close()
 
@@ -169,6 +182,7 @@ class Server:
         return {"ok": False, "error": f"unknown op {op!r}"}
 
     def close(self) -> None:
+        self._closed = True
         try:
             self.listener.close()
         except OSError:
@@ -182,16 +196,29 @@ class Server:
 
 # ---------------- window / second-start side ----------------
 
-def call(data_dir: Path, msg: dict, wait: float = 0) -> dict:
-    """Send one request to the running app. wait: seconds to keep retrying while it (re)starts."""
-    import time
+class NoAnswer(ConnectionError):
+    """The app took the request but didn't answer in time (not retried: it may still be doing it)."""
+
+
+REPLY_TIMEOUT = 610.0  # the app gives a request up to 600 s (AsgiDispatcher), so never wait longer than that
+
+
+def call(data_dir: Path, msg: dict, wait: float = 0, timeout: float = REPLY_TIMEOUT) -> dict:
+    """Send one request to the running app. wait: seconds to keep retrying while it (re)starts.
+    timeout: seconds to wait for the answer (before, a reply that never came hung the caller for good)."""
     end = time.time() + wait
     while True:
         try:
             with Client(address(data_dir), family=FAMILY, authkey=_key_file(data_dir).read_bytes()) as c:
                 c.send(msg)
+                if not c.poll(timeout):
+                    raise NoAnswer(f"the app didn't answer within {timeout:.0f} s")
                 return c.recv()
-        except (OSError, EOFError, ConnectionError) as e:
+        except AuthenticationError as e:  # a stale key (another install's app): same as not running
+            raise ConnectionError("the app answering here is a different install") from e
+        except NoAnswer:
+            raise
+        except (OSError, EOFError) as e:
             if time.time() >= end:
                 raise ConnectionError(f"{type(e).__name__}: the app isn't running") from e
             time.sleep(0.4)
@@ -199,6 +226,6 @@ def call(data_dir: Path, msg: dict, wait: float = 0) -> dict:
 
 def running(data_dir: Path) -> bool:
     try:
-        return bool(call(data_dir, {"op": "ping"}).get("ok"))
+        return bool(call(data_dir, {"op": "ping"}, timeout=10).get("ok"))
     except Exception:
         return False
