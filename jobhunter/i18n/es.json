@@ -935,6 +935,7 @@
  "The report could not be sent directly.": "No se pudo enviar el informe directamente.",
  "The screenshots are over 5 MB together. Remove one or use a smaller image.": "Las capturas superan 5 MB en total. Quita una o usa una imagen más pequeña.",
  "The screenshots would be over the size limit. Use a smaller image.": "Las capturas superarían el límite de tamaño. Usa una imagen más pequeña.",
+ "The report service is busy right now, so the report is saved and goes out by itself later.": "El servicio de informes está ocupado ahora mismo, así que el informe se guarda y se envía solo más tarde.",
  "This computer seems to be offline, so the report is saved and goes out by itself once you are back online.": "Parece que este ordenador no tiene conexión, así que el informe se guarda y se envía solo cuando vuelvas a estar en línea.",
  "This is exactly what will be sent": "Esto es exactamente lo que se enviará",
  "Use my connected email": "Usar mi correo conectado",
