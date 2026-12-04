@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from ..regions import remote_words_for
-from .base import Job, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
 
 URL = "https://remoteok.com/api"
 
@@ -28,3 +28,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
         job = parse_job(j)
         if title_ok(job["title"], cfg) and location_ok(j.get("location") or "", remote_words_for(cfg)) and is_recent(job["posted_at"], days):
             yield job
+    fetched("remoteok")  # only a fetch that got through counts for min_hours_between

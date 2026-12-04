@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+from contextvars import ContextVar
 from pathlib import Path
 
 import requests
@@ -22,6 +23,13 @@ log = logging.getLogger(__name__)
 GB = 1024 ** 3
 _cache: dict | None = None
 _NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_cap: ContextVar[float] = ContextVar("hardware_probe_cap", default=0.0)  # detect(quick=True): seconds per probe
+
+
+def _t(seconds: float) -> float:
+    """A probe's time limit, cut short for a quick detect()."""
+    cap = _cap.get()
+    return min(seconds, cap) if cap else seconds
 
 
 def _run(cmd: list[str], timeout: int = 15) -> str:
@@ -57,9 +65,9 @@ def _ram_windows() -> tuple[float, float]:
 
 
 def _ram_mac() -> tuple[float, float]:
-    total = _gb(_run(["sysctl", "-n", "hw.memsize"]).strip() or 0)
+    total = _gb(_run(["sysctl", "-n", "hw.memsize"], timeout=_t(15)).strip() or 0)
     free = 0.0
-    vm = _run(["vm_stat"])
+    vm = _run(["vm_stat"], timeout=_t(15))
     page = re.search(r"page size of (\d+)", vm)
     if page:
         pages = sum(int(n) for k, n in re.findall(r"Pages (free|inactive|speculative):\s+(\d+)", vm))
@@ -76,9 +84,10 @@ def _ram_linux() -> tuple[float, float]:
 
 def _cpu_name() -> str:
     if sys.platform == "darwin":
-        return _run(["sysctl", "-n", "machdep.cpu.brand_string"]).strip() or platform.processor()
+        return _run(["sysctl", "-n", "machdep.cpu.brand_string"], timeout=_t(15)).strip() or platform.processor()
     if sys.platform == "win32":
-        out = _run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Processor).Name"]).strip()
+        out = _run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Processor).Name"],
+                   timeout=_t(15)).strip()
         return out.splitlines()[0].strip() if out else platform.processor()
     try:
         m = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text())
@@ -99,7 +108,8 @@ def _nvidia() -> list[dict]:
     exe = shutil.which("nvidia-smi") or (r"C:\Windows\System32\nvidia-smi.exe" if sys.platform == "win32" else "")
     if not exe or (sys.platform == "win32" and not Path(exe).exists()):
         return []
-    out = _run([exe, "--query-gpu=name,memory.total,memory.used,driver_version", "--format=csv,noheader,nounits"])
+    out = _run([exe, "--query-gpu=name,memory.total,memory.used,driver_version", "--format=csv,noheader,nounits"],
+               timeout=_t(15))
     gpus = []
     for line in out.strip().splitlines():
         parts = [p.strip() for p in line.split(",")]
@@ -120,7 +130,7 @@ def _windows_adapters() -> list[dict]:
           r" -ErrorAction SilentlyContinue | Where-Object { $_.DriverDesc } | ForEach-Object { [pscustomobject]@{"
           r" name = $_.DriverDesc; q = $_.'HardwareInformation.qwMemorySize'; d = $_.'HardwareInformation.MemorySize' }"
           r" } | ConvertTo-Json -Compress")
-    raw = _run(["powershell", "-NoProfile", "-Command", ps], timeout=20).strip()
+    raw = _run(["powershell", "-NoProfile", "-Command", ps], timeout=_t(20)).strip()
     if not raw:
         return []
     try:
@@ -145,7 +155,8 @@ def _windows_adapters() -> list[dict]:
 
 
 def _linux_amd() -> list[dict]:
-    out = _run(["rocm-smi", "--showproductname", "--showmeminfo", "vram", "--json"]) if shutil.which("rocm-smi") else ""
+    out = _run(["rocm-smi", "--showproductname", "--showmeminfo", "vram", "--json"],
+               timeout=_t(15)) if shutil.which("rocm-smi") else ""
     try:
         data = json.loads(out) if out else {}
     except json.JSONDecodeError:
@@ -177,7 +188,7 @@ def _apple_gpu_limit_gb(ram_gb: float) -> float:
     """How much unified memory macOS lets the GPU wire down. Default is about 2/3 of RAM (3/4 from 64 GB);
     `sudo sysctl iogpu.wired_limit_mb=N` overrides it until the next restart."""
     try:
-        mb = int(_run(["sysctl", "-n", "iogpu.wired_limit_mb"]).strip() or 0)
+        mb = int(_run(["sysctl", "-n", "iogpu.wired_limit_mb"], timeout=_t(15)).strip() or 0)
     except ValueError:
         mb = 0
     if mb > 0:
@@ -185,10 +196,27 @@ def _apple_gpu_limit_gb(ram_gb: float) -> float:
     return round(ram_gb * (0.75 if ram_gb >= 64 else 0.67), 1)
 
 
-def detect(refresh: bool = False) -> dict:
+QUICK_PROBE_S = 3  # quick=True: each probe at most this long (Windows runs three: about 9 s at worst)
+
+
+def detect(refresh: bool = False, quick: bool = False) -> dict:
+    """quick=True (the report preview, which the user waits for): each probe gets QUICK_PROBE_S seconds instead of
+    15-20, and the answer is not cached, since a probe cut short may have missed a GPU. The app warms the cache in
+    the background at start, so usually the full answer is already here."""
     global _cache
     if _cache is not None and not refresh:
         return _cache
+    if quick:
+        tok = _cap.set(QUICK_PROBE_S)
+        try:
+            return _detect()
+        finally:
+            _cap.reset(tok)
+    _cache = _detect()
+    return _cache
+
+
+def _detect() -> dict:
     hw: dict = {"os": platform.system(), "os_version": platform.release(), "arch": platform.machine(),
                 "cores": os.cpu_count() or 0, "cpu": "", "ram_gb": 0.0, "ram_free_gb": 0.0, "gpus": [],
                 "unified_memory": False, "apple_silicon": False}
@@ -212,7 +240,6 @@ def detect(refresh: bool = False) -> dict:
         log.warning("hardware detection incomplete: %s", e)
         hw["error"] = str(e)
     hw["gpus"] = [_classify(g) for g in hw["gpus"]]
-    _cache = hw
     return hw
 
 

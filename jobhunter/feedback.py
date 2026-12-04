@@ -71,7 +71,12 @@ def settings(cfg: dict | None = None) -> dict:
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _PHONE = re.compile(r"(?<![\w.])(?:\+\d[\d \-().]{7,}\d|\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{3,4})(?![\w.])")
 _TOKEN = re.compile(r"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b")
-_BEARER = re.compile(r"(?i)\b(bearer|token|key|password|passwd|secret|apikey|api_key)(\s*[=:]\s*|\s+)([^\s,;\"']+)")
+# "password: x", "refresh_token=x", '"client_secret": "x"' (JSON quotes the name and the value). A Gmail app
+# password is four groups of four letters, so after such a name take all four groups.
+_BEARER = re.compile(r"(?i)\b((?:[a-z]+_)?(?:bearer|token|key|password|passwd|secret|apikey|api_key))"
+                     r"([\"']?\s*[=:]\s*[\"']?|\s+)((?:[a-z]{4} ){3}[a-z]{4}\b|[^\s,;\"']+)")
+_BASIC = re.compile(r"(?i)(authorization[\"']?\s*[=:]\s*[\"']?basic\s+)[A-Za-z0-9+/]+=*")  # base64 user:password
+_TELEGRAM = re.compile(r"\b\d{5,}:[A-Za-z0-9_-]{20,}")  # a Telegram bot token, 123456789:AAH...
 _IPV4 = re.compile(r"\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b")
 
 
@@ -115,6 +120,8 @@ def scrub(text: str, ips: bool = True) -> str:
         text = re.sub(re.escape(p), "<HOME>", text, flags=re.I)
     for w in _private_words():
         text = re.sub(rf"(?i)(?<![A-Za-z0-9]){re.escape(w)}(?![A-Za-z0-9])", "<NAME>", text)
+    text = _TELEGRAM.sub("[redacted]", text)
+    text = _BASIC.sub(r"\1[redacted]", text)
     text = _BEARER.sub(lambda m: f"{m.group(1)}{m.group(2)}[redacted]", text)
     text = _EMAIL.sub("<EMAIL>", text)
     text = _TOKEN.sub("[redacted]", text)
@@ -222,7 +229,7 @@ def device_info(cfg: dict | None = None, page: dict | None = None) -> dict:
     except Exception:
         pass
     try:
-        hw = hardware.detect()
+        hw = hardware.detect(quick=True)  # the user waits on the preview: never the 50 s worst case
         info["hardware"].update(cpu=hw.get("cpu", ""), cores=hw.get("cores", 0), ram_gb=hw.get("ram_gb", 0),
                                 ram_free_gb=hw.get("ram_free_gb", 0),
                                 gpus=[{"name": g.get("name", ""), "vram_gb": g.get("vram_gb", 0)}
@@ -475,8 +482,33 @@ def _outbox() -> Path:
     return d
 
 
+def _write(path: Path, report: dict) -> None:
+    """Write a waiting report all at once: a half-written file (app closed mid-write) would never send."""
+    tmp = path.with_name(path.name + f".{os.getpid()}.{threading.get_ident()}.tmp")  # not *.json: never picked up
+    try:
+        tmp.write_text(json.dumps(report), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def queue(report: dict) -> None:
-    (_outbox() / f"{report['id']}.json").write_text(json.dumps(report), encoding="utf-8")
+    _write(_outbox() / f"{report['id']}.json", report)
+
+
+OUTBOX_TRIES = 5  # server errors (HTTP 5xx) a waiting report gets before it is set aside
+
+
+def _set_aside(p: Path, why: str) -> None:
+    """Move a report that can't be sent to outbox/failed, so it isn't tried again on every start (kept, not
+    deleted: the user may still want it)."""
+    log.warning("feedback outbox %s set aside: %s", p.stem, scrub(why))
+    failed = p.parent / "failed"
+    try:
+        failed.mkdir(exist_ok=True)
+        os.replace(p, failed / p.name)
+    except OSError:
+        p.unlink(missing_ok=True)
 
 
 def waiting() -> int:
@@ -514,11 +546,26 @@ def _retry_outbox(cfg: dict | None) -> int:
     for p in sorted(_outbox().glob("*.json")):
         try:
             report = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(report, dict):
+                raise ValueError("not a report")
+        except (OSError, ValueError) as e:  # cut short or damaged: it can never be sent
+            _set_aside(p, f"unreadable ({type(e).__name__})")
+            continue
+        try:
             send_direct(report, s["endpoint"])
         except ConnectionError:
             break  # still offline: try again later
         except Exception as e:
-            log.warning("feedback outbox %s: %s", p.stem, scrub(str(e)))
+            if re.fullmatch(r"HTTP 5\d\d", str(e)):  # the server had a problem: try again next time, a few times
+                report["tries"] = int(report.get("tries") or 0) + 1
+                if report["tries"] < OUTBOX_TRIES:
+                    log.warning("feedback outbox %s: %s (try %d)", p.stem, scrub(str(e)), report["tries"])
+                    try:
+                        _write(p, report)
+                    except OSError:
+                        pass
+                    continue
+            _set_aside(p, str(e))  # refused (too large, bad data) or out of tries: sending again won't help
             continue
         p.unlink(missing_ok=True)
         sent += 1

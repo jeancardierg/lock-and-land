@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Iterator
 
 from .. import regions
-from .base import Job, get_json, html_to_text, is_recent, throttled, title_ok
+from .base import Job, fetched, get_json, html_to_text, is_recent, throttled, title_ok
 
 URL = "https://www.getonbrd.com/api/v0/search/jobs"
 
@@ -70,3 +70,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
             if page >= int(((data or {}).get("meta") or {}).get("total_pages") or 1):
                 break
             time.sleep(0.3)
+    fetched("getonbrd")  # only a fetch that got through counts for min_hours_between

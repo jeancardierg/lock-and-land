@@ -29,12 +29,41 @@ def html_to_text(html: str | None) -> str:
     return BeautifulSoup(html, "html.parser").get_text("\n", strip=True)
 
 
+def whole_body_deadline(r: requests.Response, *args, timeout=None, stream=False, **kwargs) -> requests.Response:
+    """Response hook: read the body within the request's timeout in total. requests' own read timeout restarts with
+    every byte, so a board that trickles bytes (a tarpit, a broken proxy, a captive portal) would hold the fetch and
+    the ingest lock for ever."""
+    limit = timeout[1] if isinstance(timeout, tuple) else timeout
+    if stream or not limit:
+        return r
+    deadline = time.monotonic() + max(0.0, float(limit) - r.elapsed.total_seconds())
+    # read1 (urllib3 2) returns whatever has arrived instead of waiting for a full chunk; small chunks otherwise
+    read1 = getattr(r.raw, "read1", None)
+    chunks = []
+    try:
+        while True:
+            chunk = read1(64 * 1024, decode_content=True) if read1 else r.raw.read(1024, decode_content=True)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            if time.monotonic() > deadline:
+                raise requests.Timeout(f"{r.url} took more than {limit} s to answer")
+    except requests.RequestException:
+        r.close()
+        raise
+    except Exception as e:  # urllib3's own read errors: as a requests error, so get_json() retries them
+        r.close()
+        raise requests.ConnectionError(f"{r.url}: {e}") from e
+    r._content, r._content_consumed = b"".join(chunks), True
+    return r
+
+
 def get_json(url: str, params: dict | None = None, headers: dict | None = None, retries: int = 2) -> Any:
     h = {"User-Agent": UA, "Accept": "application/json", **(headers or {})}
     last = None
     for i in range(retries + 1):
         try:
-            r = requests.get(url, params=params, headers=h, timeout=30)
+            r = requests.get(url, params=params, headers=h, timeout=30, hooks={"response": whole_body_deadline})
             if r.status_code in (429, 503) and i < retries:
                 time.sleep(retry_after(r.headers.get("Retry-After"), 5 * (i + 1)))
                 continue
@@ -113,14 +142,19 @@ def location_ok(loc: str, allowed: list[str] | None = None) -> bool:
 
 
 def throttled(name: str, hours: float) -> bool:
-    """True if this source already ran within `hours` (most boards refresh daily and ask for low volume)."""
+    """True if this source already fetched within `hours` (most boards refresh daily and ask for low volume).
+    Only a fetch that got through counts (fetched() at its end): a fetch that failed, for example while the PC was
+    still offline after waking up, is tried again on the next tick instead of skipping the board for a day."""
     from ..config import DATA
     stamp = DATA / f"{name}_last_fetch.txt"
     try:
-        if time.time() - float(stamp.read_text() or 0) < hours * 3600:
-            return True
+        return time.time() - float(stamp.read_text() or 0) < hours * 3600
     except (OSError, ValueError):
-        pass
+        return False
+
+
+def fetched(name: str) -> None:
+    """Record that this source fetched successfully just now (see throttled())."""
+    from ..config import DATA
     DATA.mkdir(parents=True, exist_ok=True)
-    stamp.write_text(str(time.time()))
-    return False
+    (DATA / f"{name}_last_fetch.txt").write_text(str(time.time()))

@@ -19,7 +19,7 @@ from typing import Iterator
 import requests
 
 from ..config import DATA, env
-from .base import UA, Job, html_to_text, is_recent, throttled, title_ok
+from .base import UA, Job, fetched, html_to_text, is_recent, throttled, title_ok
 
 BASE = "https://pam-stilling-feed.nav.no"
 TOKEN_URL = BASE + "/api/publicToken"
@@ -128,3 +128,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
         if job["title"] and is_recent(job["posted_at"], days):
             yield job
         time.sleep(0.2)
+    fetched("nav")  # only a fetch that got through counts for min_hours_between

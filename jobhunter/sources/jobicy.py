@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from ..regions import remote_words_for
-from .base import Job, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
 
 URL = "https://jobicy.com/api/v2/remote-jobs"
 DEFAULT_TAGS = ["sysadmin", "system administrator", "intune", "identity", "okta", "endpoint", "it manager",
@@ -40,3 +40,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
             seen.add(job["external_id"])
             if title_ok(job["title"], cfg) and location_ok(j.get("jobGeo") or "", remote_words_for(cfg)) and is_recent(job["posted_at"], days):
                 yield job
+    fetched("jobicy")  # only a fetch that got through counts for min_hours_between

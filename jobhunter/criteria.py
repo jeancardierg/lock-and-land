@@ -8,7 +8,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 from .config import HOME, ROOT, load_config
 from .cv_criteria import LANGS
@@ -123,12 +122,17 @@ def _attachment(cfg: dict):
 
 def apply(v: dict, path: Path | None = None) -> dict:
     """Write the wizard's answers into config.yaml (backup first). Unknown keys are ignored."""
+    from .config import edit_config, last_config_backup
     path = path or config_path()
     if not path.exists():
         shutil.copy2(ROOT / "config.example.yaml", path)
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    bak = path.with_name(f"config.yaml.bak-{datetime.now():%Y%m%d-%H%M%S}")
-    shutil.copy2(path, bak)
+    with edit_config(path) as raw:  # one config change at a time, saved atomically, with a dated backup
+        out = _fill(raw, v, path)
+    return {"ok": True, "backup": str(last_config_backup()), **out}
+
+
+def _fill(raw: dict, v: dict, path: Path) -> dict:
+    """The wizard's answers into raw (config.yaml as a dict). Raises ValueError without roles."""
     from .sources import select
     select.migrate(raw)
     roles = _list(v.get("roles"))
@@ -205,8 +209,7 @@ def apply(v: dict, path: Path | None = None) -> dict:
     if (raw.get("wizard") or {}).get("template"):
         t["skip_role_families"] = []  # the example's IT-only filters don't apply to a new person
     raw["wizard"] = {"completed_at": datetime.now().isoformat(timespec="seconds")}
-    path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
-    return {"ok": True, "backup": str(bak), "roles": len(roles), "facts": built}
+    return {"roles": len(roles), "facts": built}
 
 
 def _apply_about(a: dict, raw: dict, home: Path, skills: list[str]) -> int | None:

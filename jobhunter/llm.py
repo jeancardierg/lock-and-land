@@ -24,7 +24,8 @@ def _o(cfg: dict) -> dict:
 
 
 def host(cfg: dict) -> str:
-    return (_o(cfg).get("host") or "http://localhost:11434").rstrip("/")
+    # 127.0.0.1, not localhost: Windows tries IPv6 (::1) first, where Ollama doesn't listen (slow or refused)
+    return (_o(cfg).get("host") or "http://127.0.0.1:11434").rstrip("/")
 
 
 def configured_model(cfg: dict, task: str) -> str:
@@ -167,6 +168,16 @@ def chat(cfg: dict, system: str, prompt: str, *, task: str = "writer", fmt: Any 
     if data.get("done_reason") == "length":
         log.warning("%s reply hit num_predict (%s tokens): output may be cut", task, body["options"].get("num_predict"))
     return data["message"]["content"]
+
+
+def unavailable(e: BaseException) -> bool:
+    """True when an error means Ollama itself is down or broken, not that this job's prompt is bad: refused or
+    reset connection, the reply stream cut off (runner crashed mid-letter), no reply within timeout_s (hung), or a
+    5xx from Ollama ("llama runner process has terminated"). The job is kept for later and the batch stops."""
+    if isinstance(e, (requests.ConnectionError, requests.exceptions.ChunkedEncodingError, requests.Timeout)):
+        return True
+    resp = getattr(e, "response", None)
+    return isinstance(e, requests.HTTPError) and resp is not None and resp.status_code >= 500
 
 
 class Paused(RuntimeError):

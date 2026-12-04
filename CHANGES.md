@@ -1,3 +1,32 @@
+# v0.6.3: stability release, about 60 fixes from the bug hunt (4 Dec 2026)
+
+- **No more double sends:** pressing Send again while an application email is sending, double clicks on Add a job,
+  Approve or Tailor CV, and two quick tray clicks all do the action once.
+- **Settings are safe:** Configuration saves can no longer wipe or lose changes in config.yaml, and saved choices
+  (language, theme, close choice, filters, palette) no longer vanish. "Your own colours" keeps your colours.
+- **Restart, restore, data-folder move and updates:** they wait for the old app to really exit, only one app runs per
+  data folder, quick restarts after an update no longer roll it back, a damaged folder-change request no longer
+  crashes every start, and unreadable backups give a clear message. Two backups at once both succeed.
+- **Nothing hangs for ever:** a stuck window connection, a job board that trickles bytes, or Ollama crashing or
+  hanging no longer freeze pages or fail queued jobs. Configuration no longer waits on Ollama when it opens, and
+  Ollama is reached at 127.0.0.1 (old configs are rewritten).
+- **Alerts:** alerts sent at the same moment, held Telegram alerts after a failed send, and a daily summary set
+  inside quiet hours are no longer lost; long batched Telegram messages are no longer cut; filtered or rejected
+  jobs are no longer announced as strong matches.
+- **Privacy:** alert text and job links are no longer logged, more secrets are hidden in problem reports (window.log
+  is redacted too), and job link fetches can't be redirected to this computer or your local network.
+- **Report a problem:** the preview no longer waits up to 50 s, failed sends say what went wrong, and broken or
+  refused reports stop being retried for ever.
+- **Pages:** To review keeps a half-typed screening answer and reloads less; All jobs explains jobs in "error" and
+  isn't re-sent when nothing changed; EN/ES switch keeps your tab and card (and the tray menu follows); Drop it works
+  on every waiting card; Configuration opens at the asked section, no longer jumps, and Advanced stays open;
+  more Spanish on Configuration; Backups shows local time.
+- **Fetching:** a failed fetch no longer skips a job board for a day, Fetch now while paused really fetches, and jobs
+  with non-Latin titles are no longer treated as duplicates.
+- **Fixed:** first start could fail with "duplicate column name: ats"; Updates no longer says "Up to date" after a
+  failed check, and Skip this version is kept during a check; tray icon status and tooltip language.
+- **Build:** every dependency is pinned to an exact version, and installers build only after the tests pass.
+
 # v0.6.2: no more frozen window after a tray click (4 Dec 2026)
 
 - **Fixed:** on Windows the window could freeze (Not Responding, stuck on Loading) after a tray menu click such as

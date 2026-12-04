@@ -7,13 +7,16 @@ Email applications keep v0.2's safe path: exact recipient shown, second confirma
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+import threading
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from .. import accounts, company_links, fit, gmail, grounding, master, sqldb
 from ..config import attachment_problem, cv_attachment, load_config
@@ -27,6 +30,7 @@ from ..states import TRACK_STAGES, IllegalTransition
 
 log = logging.getLogger(__name__)
 app = FastAPI(title="Lock & Land", docs_url=None, redoc_url=None)
+from . import fields  # noqa: E402
 from .connections import router as _connections  # noqa: E402
 
 app.include_router(_connections)
@@ -198,9 +202,15 @@ def health() -> dict:
 
 
 @app.get("/api/queue")
-def queue() -> dict:
+def queue(open: int | None = None) -> dict:
+    """The review and waiting lists. The page shows one letter at a time, so only that card comes in full (the one
+    you have open, else the first); the others are a short entry and the page fetches /api/jobs/{id}/card when you
+    move to them. Full cards are several KB each and this list reloads after every button press."""
     cfg, db = load_config(), _db()
-    review = [card(db, j, cfg) for j in db.in_state("needs_review")]
+    rows = db.in_state("needs_review")
+    show = open if any(j["id"] == open for j in rows) else (rows[0]["id"] if rows else None)
+    review = [card(db, j, cfg) if j["id"] == show else
+              {"id": j["id"], "title": j["title"], "company": j["company"], "location": j["location"]} for j in rows]
     waiting = [card(db, j, cfg) for j in db.in_state("awaiting_click", "needs_human", "approved", "submitting",
                                                        order="updated_at")]
     counts = dict(db.conn.execute("SELECT state, count(*) FROM jobs GROUP BY state").fetchall())
@@ -220,7 +230,7 @@ STAGE = {"queued": "new", "extracted": "new", "scored": "scored", "generated": "
          "filtered": "filtered out", "relocation": "relocation", "rejected": "skipped", "failed": "error"}
 
 
-def list_row(j, cfg: dict, shown: dict | None = None) -> dict:
+def list_row(j, cfg: dict, shown: dict | None = None, failed_why: dict | None = None) -> dict:
     job = dict(j)
     detail = _j(job.get("score_reasons")) or {}
     facts = (_j(job.get("facts_json")) or {}).get("job_facts")
@@ -235,6 +245,8 @@ def list_row(j, cfg: dict, shown: dict | None = None) -> dict:
     why = detail.get("excluded") or detail.get("relocation") or ""
     if not why and job["state"] in ("filtered", "rejected", "failed"):
         why = (job.get("notes") or "")[:200] if not str(job.get("notes") or "").startswith("{") else ""
+    if not why and job["state"] == "failed":  # notes hold data there: the reason is on the move to 'failed'
+        why = ((failed_why or {}).get(job["id"]) or "")[:200]
     return {
         "id": job["id"], "title": job["title"], "company": job["company"] or "", "location": job["location"] or "",
         "mode": a["mode"], "salary": a["salary"], "fit": tx(a["label"]), "score": job["score"],
@@ -253,15 +265,22 @@ def list_row(j, cfg: dict, shown: dict | None = None) -> dict:
 def one_card(job_id: int) -> dict:
     """One letter card, so 'Review the letter' can show it without rebuilding the whole queue."""
     db = _db()
-    j = db.conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
-    if not j:
-        raise HTTPException(404, tr("No such job"))
-    return card(db, j, load_config())
+    return card(db, _job(db, job_id), load_config())
 
 
 @app.get("/api/jobs")
-def all_jobs() -> dict:
-    """Every job, compact, for the All jobs list. Filtering and sorting happen in the page."""
+def all_jobs(request: Request) -> Response:
+    """Every job, compact, for the All jobs list. Filtering and sorting happen in the page.
+    The page asks again every 30 s: with an ETag, an unchanged list is answered "304 Not Modified" with no body
+    instead of sending every job again."""
+    body = JSONResponse(jsonable_encoder(_all_jobs())).body
+    tag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+    if tag in [x.strip() for x in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers={"ETag": tag, "Cache-Control": "no-cache"})
+    return Response(body, media_type="application/json", headers={"ETag": tag, "Cache-Control": "no-cache"})
+
+
+def _all_jobs() -> dict:
     cfg, db = load_config(), _db()
     rows = db.conn.execute("SELECT * FROM jobs ORDER BY COALESCE(score, -1) DESC, posted_at DESC").fetchall()
     p = fit.prefs(cfg)
@@ -270,7 +289,10 @@ def all_jobs() -> dict:
         d = _j(j["score_reasons"]) or {}
         notes += [*d.get("reasons", [])[:4], *d.get("red_flags", [])[:4], *d.get("gaps", [])[:6]]
     shown = ai_text.cached(db, notes, tr_lang())  # only what is already translated; the rest when you open a job
-    return {"jobs": [list_row(j, cfg, shown) for j in rows],
+    failed_why = dict(db.conn.execute(  # why each failed job failed: the reason of its last move to 'failed'
+        "SELECT job_id, reason FROM job_events WHERE id IN (SELECT max(id) FROM job_events WHERE to_state='failed' "
+        "GROUP BY job_id)").fetchall())
+    return {"jobs": [list_row(j, cfg, shown, failed_why) for j in rows],
             "prefs": {"onsite_min_salary_eur": p["onsite_min_salary_eur"],
                       "draft_score": (cfg.get("thresholds") or {}).get("draft_score", 70)}}
 
@@ -297,10 +319,16 @@ def restore(job_id: int) -> dict:
 
 
 def _job(db: DB, job_id: int):
+    if not -2**63 <= job_id < 2**63:   # beyond what the database can store: no such job (not an overflow error)
+        raise HTTPException(404, tr("No such job"))
     j = db.job(job_id)
     if not j:
         raise HTTPException(404, tr("No such job"))
     return j
+
+
+# States an email application can be approved from. Not "submitting" or "awaiting_click": then it is being sent.
+EMAIL_APPROVE_FROM = ("needs_review", "needs_human")
 
 
 @app.post("/api/jobs/{job_id}/approve")
@@ -324,7 +352,10 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
                     f"Attachment: {c['attachment']}")
             from ..shutdown import sending
             with sending():  # quitting waits for this: sent and recorded, or neither
-                db.move(job_id, "approved", actor="jean", reason="approved email application")
+                # Only from a state where nothing is being sent: a second press while the first email is still
+                # going out finds the job in "submitting" and is refused here, so the email goes out once.
+                db.move(job_id, "approved", actor="jean", reason="approved email application",
+                        only_from=EMAIL_APPROVE_FROM)
                 db.move(job_id, "submitting", actor="jean", reason="sending email")
                 try:
                     gmail.send(c["recipient"], c["subject"] or f"Application: {job['title']}", c["letter"],
@@ -351,16 +382,18 @@ def edit(job_id: int, body: dict = Body(...)) -> dict:
     cfg, db = load_config(), _db()
     job = _job(db, job_id)
     app_row = db.application(job_id)
-    letter = (body.get("letter") or "").strip()
+    letter = fields.text(body, "letter").strip()
     if not letter:
         raise HTTPException(400, tr("empty letter"))
+    if not isinstance(body.get("answers") or [], list):
+        raise HTTPException(400, tr("{field} must be a list", field="answers"))
     lang = (app_row["lang"] if app_row else None) or "en"
     v = grounding.revalidate_text(cfg, master.get(), _j(app_row["letter_json"]) if app_row else None, letter, lang)
-    fields = {"letter_text": letter, "validation_json": v, "validation_score": v["score"], "edited_by_jean": 1}
+    changes = {"letter_text": letter, "validation_json": v, "validation_score": v["score"], "edited_by_jean": 1}
     if "answers" in body:
-        fields["answers_json"] = body["answers"]
+        changes["answers_json"] = body["answers"]
     if app_row:
-        db.update_application(app_row["id"], **fields)
+        db.update_application(app_row["id"], **changes)
     db.update_job(job_id, cover_letter=letter)
     if job["state"] != "needs_review":
         try:
@@ -379,7 +412,7 @@ def answer(job_id: int, body: dict = Body(...)) -> dict:
     if not app_row:
         raise HTTPException(404, tr("no application"))
     answers = _j(app_row["answers_json"]) or []
-    q, a = body.get("question", ""), (body.get("answer") or "").strip()
+    q, a = fields.text(body, "question"), fields.text(body, "answer").strip()
     for x in answers:
         if x["question"] == q:
             x.update(answer=a, source="jean", needs_jean=not a)
@@ -398,8 +431,11 @@ def answer(job_id: int, body: dict = Body(...)) -> dict:
 @app.post("/api/jobs/{job_id}/reject")
 def reject(job_id: int, body: dict = Body(default={})) -> dict:
     db = _db()
-    _job(db, job_id)
-    reason = body.get("reason") or "rejected"
+    job = _job(db, job_id)
+    reason = fields.text(body, "reason") or "rejected"
+    from ..shutdown import sends_in_progress
+    if job["state"] == "submitting" and sends_in_progress():  # its email may be going out right now
+        raise HTTPException(409, tr("This application is being sent right now. Wait a moment, then try again."))
     try:
         db.move(job_id, "rejected", actor="jean", reason=reason)
     except IllegalTransition as e:
@@ -411,14 +447,17 @@ def reject(job_id: int, body: dict = Body(default={})) -> dict:
 def redraft(job_id: int) -> dict:
     db = _db()
     job = _job(db, job_id)
+    if not master.exists():   # checked first: a refused press must not move the job
+        raise HTTPException(409, tr(master.MISSING_HINT))
     if job["state"] in ("filtered", "rejected"):   # "Write letter" from the All jobs list
-        db.move(job_id, "scored", actor="jean", reason="you asked for a letter")
+        try:
+            db.move(job_id, "scored", actor="jean", reason="you asked for a letter")
+        except IllegalTransition:   # a second press at the same moment already moved it and queued the letter
+            return {"done": tr("Redraft queued: the new letter appears here in about a minute.")}
         job = _job(db, job_id)
     if job["state"] not in ("needs_review", "scored", "failed", "relocation", "queued", "extracted"):
         raise HTTPException(409, tr("Can't write a letter for a job that is {stage}.",
                                     stage=tr(STAGE.get(job["state"], job["state"]))))
-    if not master.exists():
-        raise HTTPException(409, tr(master.MISSING_HINT))
     if workers_alive():
         try:
             from ..tasks import generate_one
@@ -528,6 +567,10 @@ def cv_choice(job_id: int, body: dict = Body(...)) -> dict:
             else "Email applications attach your standard CV."}
 
 
+_cv_building: set[int] = set()   # jobs whose tailored CV is being built now: one build per job at a time
+_cv_building_lock = threading.Lock()
+
+
 @app.post("/api/jobs/{job_id}/cv/build")
 def cv_build(job_id: int) -> dict:
     """Tailor CV: build (or rebuild) the job's tailored CV in the background. Works with or without a letter."""
@@ -536,6 +579,10 @@ def cv_build(job_id: int) -> dict:
     if not master.exists():
         raise HTTPException(409, tr(master.MISSING_HINT))
     import threading
+    with _cv_building_lock:   # a second press while it builds would write the same files at the same time
+        if job_id in _cv_building:
+            raise HTTPException(409, tr("Your CV for this job is already being tailored. It shows on the card when ready."))
+        _cv_building.add(job_id)
 
     def run():
         try:
@@ -543,7 +590,15 @@ def cv_build(job_id: int) -> dict:
             rebuild_cv(DB(), load_config(), job_id)
         except Exception as e:
             log.warning("CV build %s failed: %s", job_id, e)
-    threading.Thread(target=run, daemon=True).start()
+        finally:
+            with _cv_building_lock:
+                _cv_building.discard(job_id)
+    try:
+        threading.Thread(target=run, daemon=True).start()
+    except Exception:
+        with _cv_building_lock:
+            _cv_building.discard(job_id)
+        raise
     return {"done": tr("Tailoring your CV to this ad (under a minute). It shows on the card when ready.")}
 
 

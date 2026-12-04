@@ -93,8 +93,6 @@ def test_ollama_dying_mid_stream_raises_chunked_error_not_connection_error():
         s.close()
 
 
-@pytest.mark.xfail(strict=True, reason="H-BG-1: Ollama crashing mid-letter (ChunkedEncodingError) parks the job "
-                                       "in 'failed' instead of requeueing it, and the batch goes on to the next job")
 def test_ollama_crash_mid_letter_requeues_the_job(fake, tmp_path):
     db = DB(tmp_path / "t.db")
     cfg = t2.cfg_for_tests(tmp_path)
@@ -115,8 +113,6 @@ def test_ollama_crash_mid_letter_requeues_the_job(fake, tmp_path):
 
 # ---------------------------------------------------------------- H-BG-2: Ollama runner crash / hang during extraction
 
-@pytest.mark.xfail(strict=True, reason="H-BG-2: an Ollama 500 'runner process has terminated' is counted against "
-                                       "every queued job; after 3 ticks they are all parked in 'failed'")
 def test_ollama_runner_crash_does_not_park_queued_jobs(fake, tmp_path):
     db = DB(tmp_path / "t.db")
     cfg = t2.cfg_for_tests(tmp_path)
@@ -136,8 +132,6 @@ def test_ollama_runner_crash_does_not_park_queued_jobs(fake, tmp_path):
     assert len(calls) <= pipeline.MAX_FAILS  # one try per tick, not one per job
 
 
-@pytest.mark.xfail(strict=True, reason="H-BG-2: a hung Ollama (read timeout) does not stop the batch: every job waits "
-                                       "the full timeout_s (600 s) in turn and is then blamed for it")
 def test_ollama_read_timeout_stops_the_batch(fake, tmp_path):
     db = DB(tmp_path / "t.db")
     cfg = t2.cfg_for_tests(tmp_path)
@@ -186,8 +180,6 @@ def test_interrupted_letter_is_recovered_after_restart(tmp_path):
 
 # ---------------------------------------------------------------- H-BG-3: first-start migration race
 
-@pytest.mark.xfail(strict=True, reason="H-BG-3: two threads opening a new database at once both run the migration; "
-                                       "the loser fails with 'duplicate column name' (first gpu tick / first page)")
 def test_concurrent_first_open_does_not_fail(tmp_path, monkeypatch):
     from jobhunter import migrate
     p = tmp_path / "jobhunter.db"
@@ -245,9 +237,6 @@ def ndata(tmp_path, monkeypatch):
     return tmp_path
 
 
-@pytest.mark.xfail(strict=True, reason="H-BG-4: an evening digest time inside quiet hours (e.g. 23:00 with quiet "
-                                       "22:00-08:00) is never sent: flush skips quiet hours, and after them it is "
-                                       "'before digest_time' again until the next quiet period")
 def test_daily_digest_inside_quiet_hours_is_sent_after_them(ndata, monkeypatch):
     cfg = _ncfg(quiet_hours={"enabled": True, "start": "22:00", "end": "08:00"}, digest_time="23:00")
     sent = []
@@ -274,8 +263,6 @@ def test_quiet_hours_across_midnight():
     assert not notify.in_quiet(p, datetime(2026, 3, 29, 8, 0)) and not notify.in_quiet(p, datetime(2026, 3, 29, 21, 59))
 
 
-@pytest.mark.xfail(strict=True, reason="H-BG-5: alerts held for quiet hours / the hourly batch are dropped when the "
-                                       "Telegram send fails (network, 429): flush removes them anyway")
 def test_failed_telegram_flush_keeps_the_queued_alerts(ndata, monkeypatch):
     cfg = _ncfg(quiet_hours={"enabled": True, "start": "22:00", "end": "08:00"})
     monkeypatch.setattr(notify, "toast", lambda *a, **k: False)
@@ -393,8 +380,6 @@ def _dripping_server(seconds: float):
     return s
 
 
-@pytest.mark.xfail(strict=True, reason="H-BG-6: source requests have only a per-read timeout, so a board that keeps "
-                                       "trickling bytes holds the fetch (and the 'ingest' lock) for ever")
 def test_trickling_board_gives_up_after_the_timeout(monkeypatch):
     import time
     from jobhunter.sources import base
@@ -413,8 +398,6 @@ def test_trickling_board_gives_up_after_the_timeout(monkeypatch):
 
 # ---------------------------------------------------------------- H-BG-7: filtered jobs announced as strong matches
 
-@pytest.mark.xfail(strict=True, reason="H-BG-7: notify_tick announces every job with a high score, including jobs "
-                                       "the work-mode/pay preference just filtered out (and jobs you rejected)")
 def test_filtered_job_is_not_announced_as_a_strong_match(fake, tmp_path, monkeypatch):
     from jobhunter import tasks
     db = DB(tmp_path / "t.db")
@@ -439,9 +422,6 @@ def test_filtered_job_is_not_announced_as_a_strong_match(fake, tmp_path, monkeyp
 
 # ---------------------------------------------------------------- H-BG-8: restore that fails half-way
 
-@pytest.mark.xfail(strict=True, reason="H-BG-8: if copying the backup fails at start (disk full, file locked), the "
-                                       "current database has already been renamed away and the app starts on a new, "
-                                       "empty one: every job seems lost")
 def test_failed_restore_keeps_the_current_database(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
     db = DB(tmp_path / "jobhunter.db")
@@ -463,8 +443,6 @@ def test_failed_restore_keeps_the_current_database(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- H-BG-9: batched Telegram message cut at 1000 chars
 
-@pytest.mark.xfail(strict=True, reason="H-BG-9: flush builds up to 3500 chars for Telegram (limit 4096) but "
-                                       "notify.telegram() cuts every message to 1000, so held alerts are silently lost")
 def test_batched_telegram_message_is_not_cut_at_1000(ndata, monkeypatch):
     cfg = _ncfg()
     got = []
@@ -510,8 +488,6 @@ def test_concurrent_writers_do_not_lock_each_other_out(tmp_path):
 
 # ---------------------------------------------------------------- H-BG-10: a failed fetch still counts as "fetched today"
 
-@pytest.mark.xfail(strict=True, reason="H-BG-10: throttled() stamps <source>_last_fetch.txt before the request, so one "
-                                       "fetch while offline (PC just woke up) skips that board for 12-24 h")
 def test_offline_fetch_does_not_lock_the_board_for_a_day(tmp_path, monkeypatch):
     from jobhunter.sources import himalayas
     monkeypatch.setattr("jobhunter.config.DATA", tmp_path)

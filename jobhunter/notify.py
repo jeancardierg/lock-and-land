@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import sys
+import threading
 from datetime import datetime, timedelta
 
 import requests
@@ -29,10 +31,11 @@ def toast(title: str, body: str, url: str | None = None) -> bool:
                            timeout=10, check=False)
             return True
         except Exception as e:
-            log.info("notification failed (%s): %s | %s", e, title, body)
+            log.info("notification failed (%s)", type(e).__name__)
             return False
     if sys.platform != "win32":
-        log.info("notify: %s | %s", title, body)
+        # Alert text holds job titles and companies: never write it to the log ("Report a problem" sends the log).
+        log.info("notify: no desktop notifications on this system (%d characters not shown)", len(title) + len(body))
         return False
     try:
         from win11toast import notify as _n
@@ -40,7 +43,7 @@ def toast(title: str, body: str, url: str | None = None) -> bool:
         _n(title, body, app_id="Lock & Land", **kw)
         return True
     except Exception as e:
-        log.info("toast failed (%s): %s | %s", e, title, body)
+        log.info("toast failed (%s)", type(e).__name__)
         return False
 
 
@@ -71,6 +74,12 @@ def _token() -> str:
 
 def tg_settings(cfg: dict) -> dict:
     return (cfg.get("notify") or {}).get("telegram") or {}
+
+
+def _tg_ready(cfg: dict) -> bool:
+    """Telegram alerts are on and set up (token and chat), so a False from telegram() means the send failed."""
+    t = tg_settings(cfg)
+    return bool(t.get("enabled") and str(t.get("chat_id") or "").strip() and _token())
 
 
 def _call(token: str, method: str, **params) -> tuple[bool, object]:
@@ -127,6 +136,9 @@ def last_status() -> dict:
         return {}
 
 
+TG_MAX = 4000  # under Telegram's 4096 per message (it counts some emoji as 2); flush() batches up to 3500
+
+
 def telegram(cfg: dict, text: str, force: bool = False) -> bool:
     """Send one alert. Off unless a token is saved, a chat is connected and alerts are on (force = test button)."""
     t = tg_settings(cfg)
@@ -137,7 +149,7 @@ def telegram(cfg: dict, text: str, force: bool = False) -> bool:
         return False
     if not (t.get("enabled") or force):
         return False
-    ok, res = _call(token, "sendMessage", chat_id=chat, text=text[:1000], disable_web_page_preview=True)
+    ok, res = _call(token, "sendMessage", chat_id=chat, text=text[:TG_MAX], disable_web_page_preview=True)
     if ok:
         log.info("telegram: message sent")
     else:
@@ -191,6 +203,9 @@ MODES = ("instant", "hourly", "daily", "off")
 CHANNELS = ("desktop", "telegram")
 QUEUE = "notify_queue.json"
 STATE = "notify_state.json"
+# Alerts come from several threads (the 5-minute check, a finished run, an update check): every read-change-write
+# of the queue or the state happens under this lock, or one alert's save overwrites another's.
+_lock = threading.RLock()
 
 
 def _hhmm(v, default: str) -> str:
@@ -233,6 +248,14 @@ def in_quiet(p: dict, at: datetime | None = None) -> bool:
     return q["start"] <= t < q["end"] if q["start"] < q["end"] else (t >= q["start"] or t < q["end"])
 
 
+def digest_time(p: dict) -> str:
+    """When the daily summary goes out: digest_time, or the end of quiet hours when digest_time falls inside them
+    (nothing is sent during quiet hours, and once they end it would be "before digest_time" again)."""
+    t = p["digest_time"]
+    h, m = (int(x) for x in t.split(":"))
+    return p["quiet_hours"]["end"] if in_quiet(p, datetime(2000, 1, 1, h, m)) else t
+
+
 def _load(name: str, default):
     try:
         from .config import DATA
@@ -244,9 +267,13 @@ def _load(name: str, default):
 def _save(name: str, data) -> None:
     from .config import DATA
     DATA.mkdir(parents=True, exist_ok=True)
-    tmp = DATA / (name + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(DATA / name)
+    # a temp name of its own: two writers sharing one .tmp file rename it from under each other
+    tmp = DATA / f"{name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(DATA / name)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def state() -> dict:
@@ -254,7 +281,14 @@ def state() -> dict:
 
 
 def save_state(st: dict) -> None:
-    _save(STATE, st)
+    with _lock:
+        _save(STATE, st)
+
+
+def update_state(changes: dict) -> None:
+    """Merge these keys into the saved state (others keep what another thread saved meanwhile)."""
+    with _lock:
+        _save(STATE, {**state(), **changes})
 
 
 def _deliver(cfg: dict, channel: str, title: str, body: str, path: str = "/") -> bool:
@@ -283,9 +317,10 @@ def send(cfg: dict, title: str, body: str, path: str = "/", event: str | None = 
         queued.append({"event": event or "", "channel": ch, "mode": m, "title": title, "body": body,
                        "at": datetime.now().isoformat(timespec="seconds")})
     if queued:
-        q = _load(QUEUE, [])
-        q.extend(queued)
-        _save(QUEUE, q[-500:])
+        with _lock:
+            q = _load(QUEUE, [])
+            q.extend(queued)
+            _save(QUEUE, q[-500:])
 
 
 def flush(cfg: dict, now: datetime | None = None, summary=None) -> dict:
@@ -299,7 +334,7 @@ def flush(cfg: dict, now: datetime | None = None, summary=None) -> dict:
     st = state()
     today = now.strftime("%Y-%m-%d")
     hourly_due = now.isoformat(timespec="seconds") >= st.get("next_hourly", "")
-    daily_due = now.strftime("%H:%M") >= p["digest_time"] and st.get("digest_day") != today
+    daily_due = now.strftime("%H:%M") >= digest_time(p) and st.get("digest_day") != today
     q = _load(QUEUE, [])
     if daily_due and summary is not None:
         text = None
@@ -312,6 +347,7 @@ def flush(cfg: dict, now: datetime | None = None, summary=None) -> dict:
     due = [i for i in q if i["mode"] == "instant" or (i["mode"] == "hourly" and hourly_due)
            or (i["mode"] == "daily" and daily_due)]
     sent = {}
+    retry: list = []
     for ch in CHANNELS:
         items = [i for i in due if i["channel"] == ch]
         if not items:
@@ -322,17 +358,25 @@ def flush(cfg: dict, now: datetime | None = None, summary=None) -> dict:
             title = f"Lock & Land: {len(items)} updates"
             body = "\n".join(f"- {i['title'].replace('Lock & Land: ', '')}: {i['body']}" for i in items)
         try:
-            _deliver(cfg, ch, title, body[:3500] if ch == "telegram" else body[:250])
+            ok = _deliver(cfg, ch, title, body[:3500] if ch == "telegram" else body[:250])
         except Exception as e:
             log.warning("notify %s failed: %s", ch, _redact(e))
+            ok = False
+        if not ok and ch == "telegram" and _tg_ready(cfg):
+            retry += items  # Telegram is set up but the send failed (offline, too many messages): try next tick
+            continue
         sent[ch] = len(items)
-    rest = [i for i in q if i not in due]
-    if q or rest:
-        _save(QUEUE, rest)
+    with _lock:  # read the queue again: alerts queued while we were sending stay in it
+        now_q = _load(QUEUE, [])
+        # held alerts that failed go out on the next tick, not at the next hour or tomorrow's digest
+        rest = ([i for i in now_q if i not in due] + [{**i, "mode": "instant"} for i in retry])[-500:]
+        if now_q or rest:
+            _save(QUEUE, rest)
+    changes = {}
     if hourly_due:
-        st["next_hourly"] = (now.replace(minute=0, second=0, microsecond=0)
-                             + timedelta(hours=1)).isoformat(timespec="seconds")
+        changes["next_hourly"] = (now.replace(minute=0, second=0, microsecond=0)
+                                  + timedelta(hours=1)).isoformat(timespec="seconds")
     if daily_due:
-        st["digest_day"] = today
-    save_state(st)
+        changes["digest_day"] = today
+    update_state(changes)
     return {"sent": sent, "waiting": len(rest)}

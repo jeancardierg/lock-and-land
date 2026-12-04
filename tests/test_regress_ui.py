@@ -264,7 +264,6 @@ def window(app_env):
 
 # ---------- H-UI-1: Spanish Configuration still shows English from the server ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-1: job-site notes on Configuration are never translated (connections.SOURCES)")
 def test_h_ui_1_source_notes_follow_the_language(app_env):
     set_lang(app_env, "es")
     st, d = call(app_env, "GET", "/api/connections")
@@ -273,7 +272,6 @@ def test_h_ui_1_source_notes_follow_the_language(app_env):
     assert notes["remotive"] != "Free job site, nothing to sign in to."
 
 
-@pytest.mark.xfail(strict=True, reason="H-UI-1: Local AI card (ai_advisor) is English on the Spanish page")
 def test_h_ui_1_local_ai_advice_follows_the_language(app_env):
     set_lang(app_env, "es")
     st, d = call(app_env, "GET", "/api/connections/ai")
@@ -282,7 +280,6 @@ def test_h_ui_1_local_ai_advice_follows_the_language(app_env):
     assert "Cover letters and answers (EN/ES)" not in labels and "Job facts and fit score" not in labels
 
 
-@pytest.mark.xfail(strict=True, reason="H-UI-1: Adzuna usage line 'today · … this month' is outside the translation marks")
 def test_h_ui_1_adzuna_usage_line_is_marked_for_translation(app_env):
     set_lang(app_env, "es")
     st, html = call(app_env, "GET", "/connections")
@@ -291,7 +288,6 @@ def test_h_ui_1_adzuna_usage_line_is_marked_for_translation(app_env):
 
 # ---------- H-UI-2: Waiting for you > Drop it fails on some waiting jobs ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-2: Drop it on an awaiting_click/submitting job answers 409 'not allowed'")
 @pytest.mark.parametrize("state", ["awaiting_click", "submitting"])
 def test_h_ui_2_drop_it_works_for_every_waiting_card(app_env, state):
     jid = add_job(app_env["db"], 1, state)
@@ -300,6 +296,15 @@ def test_h_ui_2_drop_it_works_for_every_waiting_card(app_env, state):
     st, d = call(app_env, "POST", f"/api/jobs/{jid}/reject", {"reason": "gave up"})
     assert st == 200, d
     assert app_env["db"].job(jid)["state"] == "rejected"
+
+
+def test_h_ui_2_drop_it_waits_while_the_email_is_going_out(app_env):
+    from jobhunter import shutdown
+    jid = add_job(app_env["db"], 1, "submitting")
+    with shutdown.sending():                                    # the email of this job is being sent right now
+        st, d = call(app_env, "POST", f"/api/jobs/{jid}/reject", {"reason": "gave up"})
+    assert st == 409 and "being sent" in d["detail"]
+    assert app_env["db"].job(jid)["state"] == "submitting"
 
 
 def test_drop_it_works_for_approved_and_needs_human(app_env):  # guard: the common waiting states
@@ -311,7 +316,6 @@ def test_drop_it_works_for_approved_and_needs_human(app_env):  # guard: the comm
 
 # ---------- H-UI-3: Data folder > Move accepts a relative path ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-3: a relative data-folder path is resolved against the app's working folder")
 def test_h_ui_3_move_data_folder_refuses_relative_path(tmp_path, monkeypatch):
     from jobhunter.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
@@ -324,7 +328,6 @@ def test_h_ui_3_move_data_folder_refuses_relative_path(tmp_path, monkeypatch):
 
 # ---------- H-UI-PHX-8: a job in 'error' says nothing about why ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-PHX-8: All jobs shows no reason for a failed (error) job")
 def test_h_ui_phx_8_failed_job_shows_its_reason(app_env):
     db = app_env["db"]
     jid = add_job(db, 1, "failed")
@@ -338,7 +341,6 @@ def test_h_ui_phx_8_failed_job_shows_its_reason(app_env):
 
 # ---------- browser: H-UI-PHX-3 Updates says "Up to date" after a failed check ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-PHX-3: Updates shows green 'Up to date' (and Check now toasts 'latest') when the check failed")
 def test_h_ui_phx_3_failed_update_check_is_not_up_to_date(window, monkeypatch):
     from jobhunter import updater
     st = {"last_check": time.time(), "error": "offline"}
@@ -359,7 +361,6 @@ def test_h_ui_phx_3_failed_update_check_is_not_up_to_date(window, monkeypatch):
 
 # ---------- browser: H-UI-PHX-4 "Your own colours" shows a preset's colours ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-PHX-4: preset then 'Your own colours' loads the preset into the editor, not the saved custom colours")
 def test_h_ui_phx_4_custom_colours_survive_a_preset_preview(window):
     custom = {"name": "custom", "light": {"bg": "#ffeedd", "card": "#ffffff", "ink": "#14212b", "acc": "#1d5f9e"},
               "dark": {"bg": "#161614", "card": "#1f1f1c", "ink": "#ecebe6", "acc": "#f0a35e"}}
@@ -377,7 +378,6 @@ def test_h_ui_phx_4_custom_colours_survive_a_preset_preview(window):
 
 # ---------- browser: H-UI-PHX-6 the language switch loses your place ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-PHX-6: EN/ES switch on To review jumps back to job 1")
 def test_h_ui_phx_6_language_switch_keeps_the_card(window):
     for n in range(1, 6):
         add_job(window.env["db"], n)
@@ -391,7 +391,6 @@ def test_h_ui_phx_6_language_switch_keeps_the_card(window):
     assert out["after"] == out["before"], out
 
 
-@pytest.mark.xfail(strict=True, reason="H-UI-PHX-6: EN/ES switch on All jobs (or Tracker, Add a job) goes back to To review")
 def test_h_ui_phx_6_language_switch_keeps_the_tab(window):
     add_job(window.env["db"], 1)
     out = window.run("/", """
@@ -405,7 +404,6 @@ def test_h_ui_phx_6_language_switch_keeps_the_tab(window):
 
 # ---------- browser: H-UI-PHX-1 Configuration jumps when the Local AI card arrives ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-PHX-1: Configuration reflows when /api/connections/ai lands (Gmail buttons move)")
 def test_h_ui_phx_1_configuration_does_not_jump_when_ai_card_loads(window):
     window.delay["/api/connections/ai"] = 2.5   # a slower PC: the hardware check takes a few seconds
     out = window.run("/configuration", """
@@ -420,7 +418,6 @@ def test_h_ui_phx_1_configuration_does_not_jump_when_ai_card_loads(window):
 
 # ---------- browser: H-UI-4 #updates / #appearance links land at the top of Configuration ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-4: Configuration ignores the window's hash (uses location.hash, not JH_HASH)")
 @pytest.mark.parametrize("target", ["updates", "appearance"])
 def test_h_ui_4_configuration_scrolls_to_the_asked_section(window, monkeypatch, target):
     from jobhunter import updater
@@ -434,7 +431,6 @@ def test_h_ui_4_configuration_scrolls_to_the_asked_section(window, monkeypatch, 
 
 # ---------- browser: H-UI-5 the 30 s refresh wipes a screening answer being typed ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-5: To review's 30 s refresh rebuilds the card and erases a half-typed screening answer")
 def test_h_ui_5_refresh_keeps_a_half_typed_answer(window):
     add_job(window.env["db"], 1, answers=[{"question": "Do you need visa sponsorship?", "answer": "", "source": "jean",
                                            "needs_jean": True, "key": None, "fact_ids": [], "note": ""}])
@@ -449,7 +445,6 @@ def test_h_ui_5_refresh_keeps_a_half_typed_answer(window):
 
 # ---------- browser: H-UI-6 Advanced folds shut after one of its own buttons ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-6: pressing 'Check and back up now' re-renders Configuration and folds Advanced shut")
 def test_h_ui_6_advanced_stays_open_after_backup_now(window, monkeypatch):
     from jobhunter import backup
     monkeypatch.setattr(backup, "daily", lambda force=False, path=None: {"ok": True})
@@ -464,7 +459,6 @@ def test_h_ui_6_advanced_stays_open_after_backup_now(window, monkeypatch):
 
 # ---------- browser: H-UI-7 double clicks: buttons stay live while their request runs ----------
 
-@pytest.mark.xfail(strict=True, reason="H-UI-7: double-click 'Add and write the letter' adds the job, then toasts 'already in your list'")
 def test_h_ui_7_double_click_add_job_ends_on_success(window):
     out = window.run("/#add", """
       await until(() => document.querySelector('#a-title'));
@@ -479,7 +473,6 @@ def test_h_ui_7_double_click_add_job_ends_on_success(window):
     assert len(posts) == 1, (posts, out)
 
 
-@pytest.mark.xfail(strict=True, reason="H-UI-7: double-click Approve flashes the raw 'approved -> approved not allowed' error")
 def test_h_ui_7_double_click_approve_shows_no_state_machine_error(window):
     add_job(window.env["db"], 1)
     out = window.run("/", """
@@ -489,6 +482,21 @@ def test_h_ui_7_double_click_approve_shows_no_state_machine_error(window):
     assert any("Letter copied" in t for t in out["toasts"])
     posts = [c for c in window.calls if c[0] == "http" and c[2].endswith("/approve")]
     assert len(posts) == 1 and not any("not allowed" in t for t in out["toasts"]), (posts, out)
+
+
+# ---------- browser: P-7 Backups shows the last check in UTC next to backups in local time ----------
+
+def test_p_7_backups_last_check_is_in_local_time(window, monkeypatch):
+    from jobhunter import backup
+    monkeypatch.setitem(_playwright()["env"], "TZ", "Europe/Madrid")          # UTC+1 in December
+    monkeypatch.setattr(backup, "health", lambda: {"ok": True, "detail": "", "at": "2026-12-03T22:12:05+00:00"})
+    monkeypatch.setattr(backup, "backups", lambda: [{"name": "jobhunter-20261203-2312.db", "bytes": 4096,
+                                                     "date": "2026-12-03 23:12"}])
+    out = window.run("/configuration", """
+      await until(() => document.querySelector('#backups'));
+      return { text: await page.evaluate(() => document.querySelector('#backups').textContent) };""")
+    assert "Last check: 2026-12-03 23:12" in out["text"], out
+    assert "UTC" not in out["text"]
 
 
 # ================================================================ guards (behaviour that works: keep it working)

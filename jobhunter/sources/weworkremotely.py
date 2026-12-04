@@ -8,7 +8,7 @@ from typing import Iterator
 import requests
 
 from ..regions import remote_words_for
-from .base import UA, Job, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import UA, Job, fetched, html_to_text, is_recent, location_ok, throttled, title_ok
 
 FEEDS = ["https://weworkremotely.com/remote-jobs.rss",  # all categories; the title gate picks your roles
          "https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss"]
@@ -56,3 +56,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
             seen.add(job["external_id"])
             if title_ok(job["title"], cfg) and location_ok(region, remote_words_for(cfg)) and is_recent(job["posted_at"], days):
                 yield job
+    fetched("weworkremotely")  # only a fetch that got through counts for min_hours_between

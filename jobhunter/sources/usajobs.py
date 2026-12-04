@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from ..config import env
-from .base import Job, get_json, html_to_text, is_recent, throttled
+from .base import Job, fetched, get_json, html_to_text, is_recent, throttled
 
 URL = "https://data.usajobs.gov/api/search"
 
@@ -51,3 +51,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
             seen.add(job["external_id"])
             if is_recent(job["posted_at"], days):
                 yield job
+    fetched("usajobs")  # only a fetch that got through counts for min_hours_between

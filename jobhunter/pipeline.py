@@ -50,8 +50,7 @@ def _fresh(ts: str | None, minutes: float = 30) -> bool:
 
 
 def _ollama_down(e: BaseException) -> bool:
-    import requests
-    return isinstance(e, requests.ConnectionError)  # refused / reset / connect timeout; a slow reply is not this
+    return llm.unavailable(e)  # refused, cut off mid-reply, hung, or a 5xx: Ollama's fault, not the job's
 
 
 def _failed(db: DB, stage: str, job_id: int, e: BaseException) -> None:
@@ -268,7 +267,8 @@ def _cv_wanted(job: dict) -> bool:
 
 def tailor_cv(cfg: dict, prof, job: dict, jf: JobFacts, gaps: list, store=None, lang: str | None = None) -> dict:
     """The job's tailored CV (tailored_cv.py), as the notes keys it lives under. Never fails the letter: a problem
-    is kept as tailored_cv_error and the card offers to build it again."""
+    is kept as tailored_cv_error and the card offers to build it again. A failed rebuild leaves the CV already
+    built in place (no tailored_cv key), so the card and email applications still have it."""
     from . import tailored_cv
     if not tailored_cv._ccfg(cfg)["enabled"]:
         return {}
@@ -276,7 +276,7 @@ def tailor_cv(cfg: dict, prof, job: dict, jf: JobFacts, gaps: list, store=None, 
         return {"tailored_cv": tailored_cv.make(cfg, prof, job, jf, gaps, store, lang), "tailored_cv_error": None}
     except Exception as e:
         log.warning("tailored CV failed job %s: %s", job.get("id"), e)
-        return {"tailored_cv": None, "tailored_cv_error": str(e)[:300]}
+        return {"tailored_cv_error": str(e)[:300]}
 
 
 def rebuild_cv(db: DB, cfg: dict, job_id: int) -> dict:

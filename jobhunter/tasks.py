@@ -164,10 +164,12 @@ def notify_tick():
                     event="waiting")
     st.update(review=n_review, human=n_human)
 
-    # strong matches: scored jobs from the last 3 days at or above the score, each announced once
+    # strong matches: scored jobs from the last 3 days at or above the score, each announced once. Not jobs your
+    # work-mode/pay preference or the rules filtered out, nor jobs you rejected.
     seen = set(st.get("jobs", []))
     rows = db.conn.execute("SELECT id, title, company, score FROM jobs WHERE score >= ? AND fetched_at >= ? "
-                           "ORDER BY score DESC", (p["strong_score"], _since(3))).fetchall()
+                           "AND state NOT IN ('filtered', 'rejected') ORDER BY score DESC",
+                           (p["strong_score"], _since(3))).fetchall()
     fresh = [r for r in rows if r["id"] not in seen]
     if fresh and not first:
         lines = [f"{r['score']} · {r['title']}" + (f", {r['company']}" if r["company"] else "") for r in fresh[:5]]
@@ -200,13 +202,15 @@ def notify_tick():
         log.info("notify: recruiter check skipped: %s", e)
 
     st["seeded"] = True
-    notify.save_state({**notify.state(), **st})
+    notify.update_state(st)
     return notify.flush(cfg, summary=lambda: _summary(db))
 
 
 # ---------------- gpu queue ----------------
 
-@gpu.periodic_task(crontab(minute="*/2"))
+# expires: a tick still waiting after 90 s (the single gpu worker was busy with a long letter batch) is dropped, so
+# the ticks queued meanwhile don't all run back to back afterwards; the next one comes within 2 minutes anyway.
+@gpu.periodic_task(crontab(minute="*/2"), expires=90)
 def gpu_tick():
     try:
         return _gpu_tick()

@@ -10,7 +10,7 @@ import time
 from typing import Iterator
 
 from .. import regions
-from .base import Job, get_json, is_recent, throttled, title_ok
+from .base import Job, fetched, get_json, is_recent, throttled, title_ok
 
 URL = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs"
 HEADERS = {"X-API-Key": "jobboerse-jobsuche"}
@@ -58,3 +58,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
             if title_ok(job["title"], cfg) and is_recent(job["posted_at"], days):
                 yield job
         time.sleep(0.5)
+    fetched("ba_jobsuche")  # only a fetch that got through counts for min_hours_between

@@ -27,6 +27,48 @@ log = logging.getLogger("jobhunter.window")
 
 # ---------------- tray side ----------------
 
+def post(cmd: Path, req: dict) -> None:
+    """Add one request for the open window to window.cmd: one JSON line per request, so a second tray click before
+    the window looked (it checks every 0.8 s) is queued instead of replacing the first. The file is written next to
+    it and swapped in whole (os.replace), so the window never reads half a line. The tray calls this under its
+    window lock, so two tray clicks never write at the same time."""
+    import secrets
+    req = {**req, "t": time.time(), "id": secrets.token_hex(6)}
+    try:
+        old = cmd.read_text(encoding="utf-8")
+    except OSError:
+        old = ""
+    lines = [ln for ln in old.splitlines() if ln.strip()][-20:]  # a window that stopped reading: keep the newest
+    lines.append(json.dumps(req))
+    tmp = cmd.with_name(cmd.name + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(tmp, cmd)
+
+
+def take(cmd: Path) -> list[dict]:
+    """The window side: take every queued request at once (renamed away first, so a click posted meanwhile starts
+    a new file and is read next time, never lost)."""
+    taken = cmd.with_name(cmd.name + ".taken")
+    try:
+        os.replace(cmd, taken)
+    except OSError:  # nothing queued (or the tray is writing it right now: next time)
+        return []
+    try:
+        raw = taken.read_text(encoding="utf-8")
+        taken.unlink(missing_ok=True)
+    except OSError:
+        return []
+    out = []
+    for ln in raw.splitlines():
+        try:
+            req = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(req, dict):
+            out.append(req)
+    return out
+
+
 class WindowManager:
     """Owns the window process. open(path) shows that page, starting the window if it isn't running."""
 
@@ -54,7 +96,7 @@ class WindowManager:
             return "off"
         with self.lock:
             if self.alive():
-                self.cmd.write_text(json.dumps({"path": path, "t": time.time()}), encoding="utf-8")
+                post(self.cmd, {"path": path})
                 return "shown"
             self.cmd.unlink(missing_ok=True)
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -65,7 +107,7 @@ class WindowManager:
         """Show the open window's page again (after the language changed in the tray)."""
         with self.lock:
             if self.alive():
-                self.cmd.write_text(json.dumps({"reload": True, "t": time.time()}), encoding="utf-8")
+                post(self.cmd, {"reload": True})
 
     def theme(self) -> str | None:
         """The saved light/dark choice ("light", "dark") or None when the app follows the system."""
@@ -88,7 +130,7 @@ class WindowManager:
         write_pref(self.data, THEME_KEY, theme)
         with self.lock:
             if self.alive():
-                self.cmd.write_text(json.dumps({"theme": theme, "t": time.time()}), encoding="utf-8")
+                post(self.cmd, {"theme": theme})
 
     def close(self) -> None:
         if self.alive():
@@ -219,24 +261,50 @@ def system_dark() -> bool:
 
 
 def read_prefs(data_dir: Path) -> dict:
+    return _read_prefs_file(Path(data_dir) / "window" / "prefs.json")
+
+
+def _read_prefs_file(f: Path) -> dict:
     try:
-        return json.loads((Path(data_dir) / "window" / "prefs.json").read_text(encoding="utf-8"))
+        p = json.loads(Path(f).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return p if isinstance(p, dict) else {}
+
+
+_PREFS_LOCK = threading.Lock()  # the tray, the IPC threads and the window's bridge threads all save prefs
 
 
 def write_pref(data_dir: Path, key: str, value: str | None) -> None:
-    f = Path(data_dir) / "window" / "prefs.json"
-    p = read_prefs(data_dir)
-    if value is None:
-        p.pop(str(key), None)
-    else:
-        p[str(key)] = str(value)[:20000]
-    try:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(p), encoding="utf-8")
-    except OSError:
-        pass
+    """Save one choice (None removes it) and keep every other one. One writer at a time in this process, and the
+    file is replaced in one step, so a reader (or the other process) never sees it half written and drops the rest."""
+    save_pref(Path(data_dir) / "window" / "prefs.json", key, value)
+
+
+def save_pref(f: Path, key: str, value: str | None) -> None:
+    """write_pref for a prefs file given by its path (the language choice uses it too)."""
+    f = Path(f)
+    with _PREFS_LOCK:
+        p = _read_prefs_file(f)
+        if value is None:
+            p.pop(str(key), None)
+        else:
+            p[str(key)] = str(value)[:20000]
+        tmp = f.with_name(f".prefs.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(p), encoding="utf-8")
+            for i in range(10):
+                try:
+                    os.replace(tmp, f)
+                    break
+                except PermissionError:  # Windows: someone is reading the file this very moment
+                    if i == 9:
+                        raise
+                    time.sleep(0.02)
+        except OSError as e:
+            log.debug("saving prefs: %s", e)
+            tmp.unlink(missing_ok=True)
 
 
 # Content Security Policy for every page in the window. The pages are the app's own (inline script and style, the
@@ -465,26 +533,28 @@ def _js(win, code: str, timeout: float = 5.0):
 
 def _watch(win, bridge: Bridge, cmd: Path) -> None:
     """Follow the tray's requests: load the page asked for and bring the window to the front."""
+    from collections import deque
+    seen: deque = deque(maxlen=64)  # a request can be read twice if the tray rewrote the file as it was taken
     while True:
         time.sleep(0.8)  # a tray click shows the page within a second; fewer idle wake-ups
-        try:
-            raw = cmd.read_text(encoding="utf-8")
-            cmd.unlink(missing_ok=True)
-            req = json.loads(raw)
-            path = req.get("path") or "/"
-        except (OSError, ValueError, AttributeError):
-            continue
-        if req.get("reload") and "path" not in req:  # the tray changed the language: show the same page again
-            try:
-                _js(win, "window.jhReload&&window.jhReload()")
-            except Exception as e:
-                log.debug("window reload: %s", e)
-            continue
-        if "theme" in req and "path" not in req:  # the tray's Dark mode item: switch in place, don't navigate
-            try:
-                _js(win, f"window.jhSetTheme&&window.jhSetTheme({json.dumps(req.get('theme'))})")
-            except Exception as e:
-                log.debug("window theme: %s", e)
+        path = None
+        for req in take(cmd):
+            if req.get("id") and req["id"] in seen:
+                continue
+            seen.append(req.get("id"))
+            if "path" in req:  # several pages asked for at once: only the last one needs showing
+                path = req.get("path") or "/"
+            elif req.get("reload"):  # the tray changed the language: show the same page again
+                try:
+                    _js(win, "window.jhReload&&window.jhReload()")
+                except Exception as e:
+                    log.debug("window reload: %s", e)
+            elif "theme" in req:  # the tray's Dark mode item: switch in place, don't navigate
+                try:
+                    _js(win, f"window.jhSetTheme&&window.jhSetTheme({json.dumps(req.get('theme'))})")
+                except Exception as e:
+                    log.debug("window theme: %s", e)
+        if path is None:
             continue
         try:
             bridge._navigate(path)
@@ -578,6 +648,12 @@ def check() -> int:
         return 1
 
 
+def _log_handler(path: Path) -> logging.Handler:
+    """window.log, like jobhunter.log: secrets redacted (Report a problem attaches it) and rotated at 5 MB."""
+    from jobhunter.secrets import log_handler
+    return log_handler(path)
+
+
 def run(path: str, cmd: str) -> int:
     if sys.stdout is None or sys.stderr is None:  # windowed build: no console
         sys.stdout = sys.stdout or open(os.devnull, "w")
@@ -589,7 +665,7 @@ def run(path: str, cmd: str) -> int:
     data = Path(cmd).parent
     try:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                            handlers=[logging.FileHandler(data / "window.log", encoding="utf-8")])
+                            handlers=[_log_handler(data / "window.log")])
     except OSError:
         pass
     bridge = Bridge(data)
@@ -714,7 +790,7 @@ def selftest(out: str | None = None) -> int:
     from jobhunter.review.app import app
     connections.ensure_home()
     DATA.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(level=logging.INFO, handlers=[logging.FileHandler(DATA / "window.log", encoding="utf-8")])
+    logging.basicConfig(level=logging.INFO, handlers=[_log_handler(DATA / "window.log")])
     srv = ipc.Server(DATA, app)
     bridge = Bridge(DATA)
     res: dict = {"home": str(HOME), "pages": {}, "ok": False}

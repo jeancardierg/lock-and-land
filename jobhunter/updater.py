@@ -27,6 +27,7 @@ import os
 import platform
 import random
 import sys
+import threading
 import time
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -174,12 +175,35 @@ def load_state() -> dict:
         return {}
 
 
+# The check, Skip, the alert and the installer each read, change and save the state from their own thread: every
+# such save goes through this lock, and the check (which waits on the network in between) saves only what it changed.
+_lock = threading.RLock()
+
+
 def save_state(st: dict) -> None:
     p = _state_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(st, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, p)
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")  # one temp file per writer
+    with _lock:
+        try:
+            tmp.write_text(json.dumps(st, indent=1, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, p)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def _save_changes(before: dict, after: dict) -> dict:
+    """Save only the keys that went from `before` to `after`, on top of the state as it is now (a Skip pressed
+    during a check stays). Returns the merged state."""
+    with _lock:
+        st = load_state()
+        for k in before.keys() - after.keys():
+            st.pop(k, None)
+        for k, v in after.items():
+            if k not in before or before[k] != v:
+                st[k] = v
+        save_state(st)
+        return st
 
 
 # ---------------- network ----------------
@@ -374,6 +398,7 @@ def check(cfg: dict, force: bool = False, session=None, now: float | None = None
         if now - float(st.get("last_check") or 0) < MIN_GAP:
             return view(cfg, st)
     channel = settings(cfg)["channel"]
+    before = json.loads(json.dumps(st))  # a deep copy, to see afterwards what this check changed
     st["last_check"], st["error"] = now, ""
     try:
         if channel == "beta":
@@ -393,8 +418,7 @@ def check(cfg: dict, force: bool = False, session=None, now: float | None = None
     except Exception as e:  # offline, DNS, proxy: quiet, try again next time
         log.info("update check offline: %s", type(e).__name__)
         st["error"] = "offline"
-    save_state(st)
-    return view(cfg, st)
+    return view(cfg, _save_changes(before, st))
 
 
 def view(cfg: dict, st: dict | None = None, why: str | None = None) -> dict:
@@ -422,9 +446,10 @@ def skip(version: str) -> dict:
     v = parse(version)
     if v is None:
         raise ValueError("Not a version")
-    st = load_state()
-    st["skipped"] = str(v)
-    save_state(st)
+    with _lock:
+        st = load_state()
+        st["skipped"] = str(v)
+        save_state(st)
     return st
 
 
@@ -441,8 +466,10 @@ def maybe_notify(cfg: dict, info: dict) -> bool:
     body = t("A security fix: please update soon.") if info.get("security") else \
         t("Open Configuration > Updates to see what is new.")
     notify.send(cfg, title, body, path="/connections#updates", event="update_available")
-    st["notified"] = info["latest"]
-    save_state(st)
+    with _lock:
+        st = load_state()
+        st["notified"] = info["latest"]
+        save_state(st)
     return True
 
 

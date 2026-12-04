@@ -9,7 +9,7 @@ import requests
 
 from ..config import env
 from ..regions import remote_words_for
-from .base import UA, Job, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import UA, Job, fetched, html_to_text, is_recent, location_ok, throttled, title_ok
 
 URL = "https://www.themuse.com/api/public/jobs"
 
@@ -55,3 +55,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
                 yield job
         if page + 1 >= d.get("page_count", 0):
             break
+    fetched("themuse")  # only a fetch that got through counts for min_hours_between

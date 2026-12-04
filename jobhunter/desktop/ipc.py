@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import errno
 import hashlib
 import logging
 import os
@@ -20,7 +21,12 @@ import tempfile
 import threading
 import time
 from multiprocessing import AuthenticationError
-from multiprocessing.connection import Client, Listener
+from multiprocessing.connection import (
+    Client,
+    Listener,
+    answer_challenge,
+    deliver_challenge,
+)
 from pathlib import Path
 
 log = logging.getLogger("jobhunter.ipc")
@@ -41,20 +47,30 @@ def _key_file(data_dir: Path) -> Path:
     return Path(data_dir) / "window" / "ipc.key"
 
 
-def _key(data_dir: Path, new: bool = False) -> bytes:
+def _write_key(data_dir: Path, k: bytes) -> None:
     f = _key_file(data_dir)
-    if new or not f.exists():
-        f.parent.mkdir(parents=True, exist_ok=True)
-        k = secrets.token_bytes(32)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_bytes(k)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        tmp.replace(f)
-        return k
-    return f.read_bytes()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_bytes(k)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    tmp.replace(f)
+
+
+def _answers(addr: str) -> bool:
+    """macOS: does a live app own this socket file? (One left over from a crash refuses the connection.)"""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(addr)
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
 
 
 # ---------------- the review app, called in-process ----------------
@@ -118,11 +134,21 @@ class Server:
         self.data_dir, self.on_show = Path(data_dir), on_show
         self.http = AsgiDispatcher(app)
         self.addr = address(self.data_dir)
+        # Another app on this data folder keeps its channel and key: this one fails to open (the tray's lock,
+        # desktop/single.py, normally stops a second start before it gets here).
         if FAMILY == "AF_UNIX" and os.path.exists(self.addr):
-            os.unlink(self.addr)  # left over from a crash (callers check nothing answers first)
-        self.listener = Listener(self.addr, family=FAMILY, authkey=_key(self.data_dir, new=True))
+            if _answers(self.addr):
+                raise OSError(errno.EADDRINUSE, "another Lock & Land is using this data folder")
+            os.unlink(self.addr)  # left over from a crash
+        key = secrets.token_bytes(32)
+        self._authkey = key
+        # No authkey on the Listener itself: its accept() would run the key check inside the one accept thread, so a
+        # client that connects and then stalls (a frozen window) would block everybody else. Each connection's own
+        # thread checks the key instead (_serve).
+        self.listener = Listener(self.addr, family=FAMILY)  # Windows: a pipe already open fails here
         if FAMILY == "AF_UNIX":
             os.chmod(self.addr, 0o600)
+        _write_key(self.data_dir, key)  # only now that the channel is ours
         self._closed = False
         threading.Thread(target=self._accept, name="ipc", daemon=True).start()
 
@@ -138,13 +164,19 @@ class Server:
                 log.info("ipc: a client left before it was answered (%s)", type(e).__name__)
                 time.sleep(0.05)
                 continue
-            except Exception as e:  # wrong key or a broken client: ignore it
+            except Exception as e:  # a broken client: ignore it
                 log.warning("ipc: refused a connection (%s)", type(e).__name__)
                 continue
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn) -> None:
         try:
+            try:  # the same key check Listener(authkey=...) does, here so a slow client only holds up itself
+                deliver_challenge(conn, self._authkey)
+                answer_challenge(conn, self._authkey)
+            except Exception as e:  # wrong key, a client that left, or garbage instead of the key exchange
+                log.warning("ipc: refused a connection (%s)", type(e).__name__)
+                return
             while True:
                 try:
                     msg = conn.recv()

@@ -125,6 +125,11 @@ def tray(monkeypatch, tmp_path, prefs_restored):
 
 # ---------------------------------------------------------------- tray menu: guards (these work)
 
+def _last(cmd):
+    """The newest request queued for the open window (window.cmd holds one JSON line per request)."""
+    return json.loads(cmd.read_text(encoding="utf-8").splitlines()[-1])
+
+
 def test_every_tray_item_works_and_its_check_follows(tray):
     from jobhunter import i18n, tasks
     from jobhunter.config import DATA
@@ -135,9 +140,9 @@ def test_every_tray_item_works_and_its_check_follows(tray):
     ic.click("Open Lock & Land")
     assert tray.win.alive()
     ic.click("Configuration and sign-in")
-    assert json.loads(tray.win.cmd.read_text())["path"] == "/connections"
+    assert _last(tray.win.cmd)["path"] == "/connections"
     ic.click("Report a problem")
-    assert json.loads(tray.win.cmd.read_text())["path"] == "/report"
+    assert _last(tray.win.cmd)["path"] == "/report"
     ic.click("Fetch jobs now")
     assert tray.fetches == [1] and tray.toasts == ["Fetching jobs now"]
     ic.click("Pause background work")
@@ -160,7 +165,7 @@ def test_every_tray_item_works_and_its_check_follows(tray):
     ic.click("Open log")
     ic.click("Language / Idioma > Español")
     assert i18n.lang() == "es" and ic.labels()[0] == "Abrir Lock & Land"
-    assert json.loads(tray.win.cmd.read_text()).get("reload") is True  # the open window shows Spanish at once
+    assert _last(tray.win.cmd).get("reload") is True  # the open window shows Spanish at once
     assert ic.shown("Language / Idioma > Español") is True and ic.shown("Language / Idioma > English") is False
     ic.click("Language / Idioma > English")
     assert ic.labels()[0] == "Open Lock & Land"
@@ -168,7 +173,7 @@ def test_every_tray_item_works_and_its_check_follows(tray):
     ic.update_menu()
     assert "Update to 9.9.9 available" in ic.labels()
     ic.click("Update to 9.9.9 available")
-    assert json.loads(tray.win.cmd.read_text())["path"] == "/connections#updates"
+    assert _last(tray.win.cmd)["path"] == "/connections#updates"
     ic.click("Quit Lock & Land")
     assert tray.quits == [{}]
 
@@ -215,7 +220,6 @@ def test_language_switch_reloads_only_an_open_window(tmp_path):
 
 # ---------------------------------------------------------------- tray menu: open bugs
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-1: tray menu keeps the old language after the page's EN|ES switch")
 def test_tray_menu_follows_language_changed_on_a_page(tray, monkeypatch):
     """Windows and macOS build the tray menu at update_menu(); nothing calls it when the language (or theme, or the
     remembered close choice) changes in the window, so the menu stays in the old language until a tray click."""
@@ -231,7 +235,6 @@ def test_tray_menu_follows_language_changed_on_a_page(tray, monkeypatch):
     assert tray.icon.labels()[0] == "Abrir Lock & Land"
 
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-2: Fetch jobs now while paused says 'Fetching jobs now' but fetches nothing")
 def test_fetch_now_while_paused_does_not_claim_to_fetch(tray):
     from jobhunter import tasks
     tray.icon.click("Pause background work")
@@ -241,7 +244,6 @@ def test_fetch_now_while_paused_does_not_claim_to_fetch(tray):
     assert tray.toasts and tray.toasts[-1] != "Fetching jobs now"
 
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-3: Resume clears the 'sign-in needed' tray state for up to 2 minutes")
 def test_resume_keeps_the_sign_in_needed_state(tray, monkeypatch):
     from jobhunter import connections
     monkeypatch.setattr(connections, "needs_attention", lambda: ["gmail"])
@@ -252,7 +254,6 @@ def test_resume_keeps_the_sign_in_needed_state(tray, monkeypatch):
     assert "sign-in needed" in tray.icon.title
 
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-4: tray tooltip 'sign-in needed' / '(paused)' is always English")
 def test_tray_tooltip_is_translated(tray):
     from jobhunter import i18n
     tray.icon.click("Language / Idioma > Español")
@@ -265,7 +266,6 @@ def test_tray_tooltip_is_translated(tray):
 
 # ---------------------------------------------------------------- window prefs
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-5: prefs.json read-modify-write without lock/atomic write loses settings")
 def test_concurrent_pref_writes_keep_every_setting(prefs_restored):
     """The tray (language, theme, close choice), the IPC threads (/api/ui/lang) and the window's bridge threads
     (localStorage: filters on every keystroke, theme, palette) all rewrite data/window/prefs.json in place. A read
@@ -351,7 +351,6 @@ def test_rapid_parallel_quits_shut_down_once_within_the_countdown(monkeypatch, c
 
 # ---------------------------------------------------------------- restart
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-6: --restart gives up after 20 s, quitting can take 90+ s: app ends up gone")
 def test_restart_waits_as_long_as_a_quit_can_take(monkeypatch):
     """restart() starts `--restart` and then quits; the new instance waits for the old one at most 40 x 0.5 s. A quit
     waits up to send_cap (90 s) for an email being sent, so the new instance sees the old one still answering, asks
@@ -377,7 +376,6 @@ def test_restart_waits_as_long_as_a_quit_can_take(monkeypatch):
 
 # ---------------------------------------------------------------- data-folder move
 
-@pytest.mark.xfail(strict=True, reason="H-DESK-7: a damaged pending_move.json makes every app start crash")
 def test_damaged_pending_move_does_not_stop_the_app_starting(monkeypatch, tmp_path):
     from jobhunter.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path)
@@ -429,7 +427,6 @@ def ipc_server(tmp_path):
 
 
 @unix_only
-@pytest.mark.xfail(strict=True, reason="H-DESK-8: one client stalled in the IPC handshake blocks every other client")
 def test_a_stalled_client_does_not_block_the_channel(ipc_server):
     """The key handshake runs inside the single accept thread with no time limit, and call()'s timeout covers only
     the reply. A client that connects and then stalls (a frozen window process) blocks every page request and makes

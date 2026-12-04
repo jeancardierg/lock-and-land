@@ -13,7 +13,7 @@ from typing import Iterator
 import requests
 
 from ..config import DATA, env
-from .base import UA, Job, html_to_text, is_recent, throttled
+from .base import UA, Job, fetched, html_to_text, is_recent, throttled
 
 URL = "https://search.api.careerjet.net/v4/query"
 USAGE = "careerjet_usage.json"
@@ -107,3 +107,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
                 if is_recent(job["posted_at"], days):
                     yield job
             time.sleep(0.5)
+    fetched("careerjet")  # only a fetch that got through counts for min_hours_between

@@ -6,7 +6,7 @@ import re
 from typing import Iterator
 
 from ..regions import remote_words_for
-from .base import Job, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
 
 SEARCH = "https://hn.algolia.com/api/v1/search_by_date"
 ITEM = "https://hn.algolia.com/api/v1/items/{id}"
@@ -53,3 +53,4 @@ def fetch(cfg: dict) -> Iterator[Job]:
         head = job["description"].splitlines()[0]
         if title_ok(head, cfg) and (location_ok(job["location"], remote_words_for(cfg)) or job["remote"]) and is_recent(job["posted_at"], days):
             yield job
+    fetched("hnhiring")  # only a fetch that got through counts for min_hours_between

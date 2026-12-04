@@ -23,8 +23,12 @@ from . import secrets
 from .config import attachment_problem
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"]
+# The signed-in credentials (None = load them again). Each thread builds its own Gmail client from them: the client
+# sits on httplib2, which is not thread-safe, and the mail check, Send and the Configuration page run on different
+# threads.
 _service = None
 _lock = threading.Lock()
+_local = threading.local()
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 NOT_SIGNED_IN = "Gmail not signed in. Open Configuration and press Sign in (or run: jobhunter gmail-auth)"
 EXPIRED = "Gmail sign-in expired or revoked. Open Configuration and press Sign in again (or run: jobhunter gmail-auth)"
@@ -93,10 +97,9 @@ def service(interactive: bool = False, force: bool = False):
     global _service
     with _lock:
         if _service and not force:
-            return _service
+            return _client(_service)
         from google.auth.exceptions import RefreshError
         from google.auth.transport.requests import Request
-        from googleapiclient.discovery import build
 
         creds = None if force else _load_creds()
         if creds and not creds.valid:
@@ -114,8 +117,17 @@ def service(interactive: bool = False, force: bool = False):
             if not interactive:
                 raise RuntimeError(NOT_SIGNED_IN)
             creds = sign_in()
-        _service = build("gmail", "v1", credentials=creds, cache_discovery=False)
-        return _service
+        _service = creds
+        return _client(creds)
+
+
+def _client(creds):
+    """This thread's Gmail client for these credentials (built again after a new sign-in)."""
+    from googleapiclient.discovery import build
+    if getattr(_local, "creds", None) is not creds:
+        _local.svc = build("gmail", "v1", credentials=creds, cache_discovery=False)
+        _local.creds = creds
+    return _local.svc
 
 
 def check() -> dict:
