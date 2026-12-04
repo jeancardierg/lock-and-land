@@ -245,3 +245,22 @@ def test_signing_script_round_trip(tmp_path):
     subprocess.run(script + ["sign", str(out)], check=True, env=env)
     m = updater.verify(out.read_bytes(), (tmp_path / "release-manifest.json.sig").read_bytes(), [PUB])
     assert m["version"] == "9.9.9" and m["files"]["windows-x64"]["size"] == 10
+
+
+def _in_days(n: int) -> str:
+    import datetime
+    return (datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=n)).isoformat()
+
+
+@pytest.mark.parametrize("extra,offered", [({"expires": _in_days(-1)}, False), ({"expires": _in_days(0)}, True),
+                                           ({"expires": _in_days(30)}, True), ({}, True)])
+def test_expired_manifest_offers_nothing(extra, offered):
+    """Security re-audit S9: a replayed old manifest past its "expires" day is not an update (and no error)."""
+    info = updater.check(CFG, session=Session(good_routes(manifest(**extra))))
+    assert info["available"] is offered and info["error"] == ""
+
+
+@pytest.mark.parametrize("bad", ["2026-13-01", "next week", "2026-1-5", 20261231, ""])
+def test_malformed_expires_is_refused(bad):
+    info = updater.check(CFG, session=Session(good_routes(manifest(expires=bad))))
+    assert not info["available"] and "expires" in info["error"]
