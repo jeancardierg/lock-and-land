@@ -27,10 +27,12 @@
 <p align="center"><a href="#install">Download</a> · <a href="#what-it-looks-like">Features</a> · <a href="#install">Install</a> · <a href="docs/GUIDE.md">Guide</a> · <a href="README.es.md">Español</a></p>
 
 <p align="center">
+<a href="docs/readme/review-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-en-dark.webp">
   <img alt="To review (letter card)" src="docs/readme/review-en-light.webp">
 </picture>
+</a>
 </p>
 
 ## Why Lock & Land
@@ -47,20 +49,24 @@
 <tr>
 <td width="50%" valign="top">
 
+<a href="docs/readme/review-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-en-dark.webp">
   <img alt="Review every letter" src="docs/readme/review-en-light.webp">
 </picture>
+</a>
 
 <h3>Review every letter</h3>
 Each good match gets a draft letter. Highlighted sentences are backed by your facts. Approve, edit, redraft or skip.
 </td>
 <td width="50%" valign="top">
 
+<a href="docs/readme/all-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/all-en-dark.webp">
   <img alt="Every job, scored" src="docs/readme/all-en-light.webp">
 </picture>
+</a>
 
 <h3>Every job, scored</h3>
 Search, filter by work mode and pay, and see why each job fits or not.
@@ -69,20 +75,24 @@ Search, filter by work mode and pay, and see why each job fits or not.
 <tr>
 <td width="50%" valign="top">
 
+<a href="docs/readme/waiting-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/waiting-en-dark.webp">
   <img alt="Apply on the site, your way" src="docs/readme/waiting-en-light.webp">
 </picture>
+</a>
 
 <h3>Apply on the site, your way</h3>
 For web jobs the letter is copied and the ad opens in your browser. The app never fills in forms.
 </td>
 <td width="50%" valign="top">
 
+<a href="docs/readme/tracker-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/tracker-en-dark.webp">
   <img alt="Track what happens next" src="docs/readme/tracker-en-light.webp">
 </picture>
+</a>
 
 <h3>Track what happens next</h3>
 Applied, interview, offer: move each application along as it progresses.
@@ -91,20 +101,24 @@ Applied, interview, offer: move each application along as it progresses.
 <tr>
 <td width="50%" valign="top">
 
+<a href="docs/readme/recruiters-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/recruiters-en-dark.webp">
   <img alt="Recruiter emails, answered" src="docs/readme/recruiters-en-light.webp">
 </picture>
+</a>
 
 <h3>Recruiter emails, answered</h3>
 Recruiter messages from your Gmail with a drafted reply you copy and send yourself.
 </td>
 <td width="50%" valign="top">
 
+<a href="docs/readme/criteria-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/criteria-en-dark.webp">
   <img alt="Set up from your CV" src="docs/readme/criteria-en-light.webp">
 </picture>
+</a>
 
 <h3>Set up from your CV</h3>
 Choose your CV and the app fills in roles, skills, salary floor and where you want to work.
@@ -144,25 +158,33 @@ The app isn't signed with a paid certificate, so Windows and macOS show a warnin
 <details>
 <summary>Show all screenshots</summary>
 
+<a href="docs/readme/configuration-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/configuration-en-dark.webp">
   <img alt="Configuration" src="docs/readme/configuration-en-light.webp">
 </picture>
+</a>
 
+<a href="docs/readme/add-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/add-en-dark.webp">
   <img alt="Add a job" src="docs/readme/add-en-light.webp">
 </picture>
+</a>
 
+<a href="docs/readme/review-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-en-dark.webp">
   <img alt="To review (letter card)" src="docs/readme/review-en-light.webp">
 </picture>
+</a>
 
+<a href="docs/readme/all-en-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/all-en-dark.webp">
   <img alt="All jobs" src="docs/readme/all-en-light.webp">
 </picture>
+</a>
 
 </details>
 
@@ -174,12 +196,17 @@ Your CV, letters and settings stay in a data folder on your computer. Passwords 
 
 - [Setup guide and troubleshooting](docs/GUIDE.md)
 - [Report a bug or ask for a feature](../../issues)
+- [Privacy](PRIVACY.md)
 - [For developers](docs/DEVELOPERS.md)
 - [Changes in each version](CHANGES.md)
 
 ## Security
 
 See [SECURITY.md](SECURITY.md) to report a problem privately.
+
+## Disclaimer
+
+Lock & Land helps you apply; it can't promise interviews or offers. Read every letter before you approve it: you are responsible for what you send and for following each job site's terms. The software is provided as is, without warranty (see the [licence](LICENSE)). Job sites, Gmail, Telegram, Ollama and the other names here belong to their owners, who don't endorse this app.
 
 ## License
 

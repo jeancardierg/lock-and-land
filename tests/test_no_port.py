@@ -105,7 +105,7 @@ def test_docs_and_pages_describe_no_local_server():
     """The app has no web server, so docs, example config and pages must not send anyone to a local port."""
     from pathlib import Path
     root = Path(window.__file__).resolve().parents[2]
-    files = ["README.md", "README.es.md", "DESKTOP.md", "SECURITY.md", "config.example.yaml",
+    files = ["README.md", "README.es.md", "PRIVACY.md", "PRIVACIDAD.md", "DESKTOP.md", "SECURITY.md", "config.example.yaml",
              *(f"docs/{f}" for f in ("GUIDE.md", "GUIA.md", "DEVELOPERS.md", "DESARROLLADORES.md")),
              *(f"jobhunter/review/{f}" for f in ("index.html", "setup.html", "connections.html"))]
     for f in files:

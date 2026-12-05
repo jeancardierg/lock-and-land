@@ -27,10 +27,12 @@
 <p align="center"><a href="#instalar">Descargar</a> · <a href="#cómo-se-ve">Funciones</a> · <a href="#instalar">Instalar</a> · <a href="docs/GUIA.md">Guía</a> · <a href="README.md">English</a></p>
 
 <p align="center">
+<a href="docs/readme/review-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-es-dark.webp">
   <img alt="To review (letter card)" src="docs/readme/review-es-light.webp">
 </picture>
+</a>
 </p>
 
 ## Por qué Lock & Land
@@ -47,20 +49,24 @@
 <tr>
 <td width="50%" valign="top">
 
+<a href="docs/readme/review-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-es-dark.webp">
   <img alt="Revisa cada carta" src="docs/readme/review-es-light.webp">
 </picture>
+</a>
 
 <h3>Revisa cada carta</h3>
 Cada buena coincidencia trae un borrador. Las frases resaltadas se apoyan en tus datos. Aprueba, edita, reescribe u omite.
 </td>
 <td width="50%" valign="top">
 
+<a href="docs/readme/all-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/all-es-dark.webp">
   <img alt="Todas las ofertas, puntuadas" src="docs/readme/all-es-light.webp">
 </picture>
+</a>
 
 <h3>Todas las ofertas, puntuadas</h3>
 Busca, filtra por modalidad y sueldo, y mira por qué encaja o no cada oferta.
@@ -69,20 +75,24 @@ Busca, filtra por modalidad y sueldo, y mira por qué encaja o no cada oferta.
 <tr>
 <td width="50%" valign="top">
 
+<a href="docs/readme/waiting-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/waiting-es-dark.webp">
   <img alt="Inscríbete en la web, a tu manera" src="docs/readme/waiting-es-light.webp">
 </picture>
+</a>
 
 <h3>Inscríbete en la web, a tu manera</h3>
 En las ofertas web se copia la carta y el anuncio se abre en tu navegador. La app nunca rellena formularios.
 </td>
 <td width="50%" valign="top">
 
+<a href="docs/readme/tracker-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/tracker-es-dark.webp">
   <img alt="Sigue cada candidatura" src="docs/readme/tracker-es-light.webp">
 </picture>
+</a>
 
 <h3>Sigue cada candidatura</h3>
 Inscrito, entrevista, oferta: mueve cada candidatura según avanza.
@@ -91,20 +101,24 @@ Inscrito, entrevista, oferta: mueve cada candidatura según avanza.
 <tr>
 <td width="50%" valign="top">
 
+<a href="docs/readme/recruiters-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/recruiters-es-dark.webp">
   <img alt="Correos de reclutadores, respondidos" src="docs/readme/recruiters-es-light.webp">
 </picture>
+</a>
 
 <h3>Correos de reclutadores, respondidos</h3>
 Mensajes de reclutadores de tu Gmail con una respuesta redactada que copias y envías tú.
 </td>
 <td width="50%" valign="top">
 
+<a href="docs/readme/criteria-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/criteria-es-dark.webp">
   <img alt="Configúrala con tu CV" src="docs/readme/criteria-es-light.webp">
 </picture>
+</a>
 
 <h3>Configúrala con tu CV</h3>
 Elige tu CV y la app rellena puestos, habilidades, sueldo mínimo y dónde quieres trabajar.
@@ -144,25 +158,33 @@ La app no está firmada con un certificado de pago, así que Windows y macOS mue
 <details>
 <summary>Ver todas las capturas</summary>
 
+<a href="docs/readme/configuration-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/configuration-es-dark.webp">
   <img alt="Configuration" src="docs/readme/configuration-es-light.webp">
 </picture>
+</a>
 
+<a href="docs/readme/add-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/add-es-dark.webp">
   <img alt="Add a job" src="docs/readme/add-es-light.webp">
 </picture>
+</a>
 
+<a href="docs/readme/review-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-es-dark.webp">
   <img alt="To review (letter card)" src="docs/readme/review-es-light.webp">
 </picture>
+</a>
 
+<a href="docs/readme/all-es-light.webp" title="Open full size">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/all-es-dark.webp">
   <img alt="All jobs" src="docs/readme/all-es-light.webp">
 </picture>
+</a>
 
 </details>
 
@@ -174,12 +196,17 @@ Tu CV, tus cartas y tus ajustes se quedan en una carpeta de datos de tu ordenado
 
 - [Guía de instalación y problemas frecuentes](docs/GUIA.md)
 - [Informar de un error o pedir una función](../../issues)
+- [Privacidad](PRIVACIDAD.md)
 - [Para desarrolladores](docs/DESARROLLADORES.md)
 - [Cambios de cada versión](CHANGES.md)
 
 ## Seguridad
 
 Consulta [SECURITY.md](SECURITY.md) para informar de un problema en privado.
+
+## Aviso legal
+
+Lock & Land te ayuda a presentar candidaturas; no puede prometer entrevistas ni ofertas. Lee cada carta antes de aprobarla: eres responsable de lo que envías y de cumplir las condiciones de cada web de empleo. El software se ofrece tal cual, sin garantía (consulta la [licencia](LICENSE)). Las webs de empleo, Gmail, Telegram, Ollama y los demás nombres citados pertenecen a sus dueños, que no avalan esta app.
 
 ## Licencia
 
