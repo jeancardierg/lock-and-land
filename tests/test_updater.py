@@ -252,10 +252,10 @@ def _in_days(n: int) -> str:
     return (datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=n)).isoformat()
 
 
-@pytest.mark.parametrize("extra,offered", [({"expires": _in_days(-1)}, False), ({"expires": _in_days(0)}, True),
-                                           ({"expires": _in_days(30)}, True), ({}, True)])
-def test_expired_manifest_offers_nothing(extra, offered):
+@pytest.mark.parametrize("days,offered", [(-1, False), (0, True), (30, True), (None, True)])
+def test_expired_manifest_offers_nothing(days, offered):
     """Security re-audit S9: a replayed old manifest past its "expires" day is not an update (and no error)."""
+    extra = {} if days is None else {"expires": _in_days(days)}  # dated when the test runs, not when it's collected
     info = updater.check(CFG, session=Session(good_routes(manifest(**extra))))
     assert info["available"] is offered and info["error"] == ""
 

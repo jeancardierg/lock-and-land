@@ -1,6 +1,12 @@
 """v0.4 sources: parsing and filters (no network)."""
 from jobhunter.sources import base, himalayas, jobicy, weworkremotely, watchlist, jooble, with_defaults
 
+
+def _days_ago(n: int) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 CFG = {"search": {"queries": ["intune"], "max_age_days": 14, "title_any": base.DEFAULT_TITLE_ANY}}
 
 
@@ -43,13 +49,14 @@ def test_jooble_parse():
 
 
 def test_watchlist_filters(monkeypatch):
+    recent = _days_ago(3)  # relative: a fixed date ages out of the watchlist's 60-day window
     data = {"jobs": [
         {"id": 1, "title": "IT Operations Engineer", "location": {"name": "Barcelona"}, "absolute_url": "u1",
-         "content": "&lt;p&gt;x&lt;/p&gt;", "updated_at": "2026-11-20T10:00:00Z"},
+         "content": "&lt;p&gt;x&lt;/p&gt;", "updated_at": recent},
         {"id": 2, "title": "IT Manager", "location": {"name": "New York (US only)"}, "absolute_url": "u2",
-         "updated_at": "2026-11-20T10:00:00Z"},
+         "updated_at": recent},
         {"id": 3, "title": "Backend Developer", "location": {"name": "Remote"}, "absolute_url": "u3",
-         "updated_at": "2026-11-20T10:00:00Z"}]}
+         "updated_at": recent}]}
     monkeypatch.setattr(watchlist, "get_json", lambda url, **kw: data)
     cfg = {**CFG, "sources": {"watchlist": {"companies": [{"name": "Acme", "ats": "greenhouse", "board": "acme"}]}}}
     out = list(watchlist.fetch(cfg))
