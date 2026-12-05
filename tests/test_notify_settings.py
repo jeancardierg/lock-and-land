@@ -53,7 +53,12 @@ def test_modes_per_channel(sent, monkeypatch):
     assert notify.flush(c, now=datetime(2026, 11, 23, 9, 6), summary=lambda: "x")["sent"] == {}  # once a day
 
 
-def test_quiet_hours_hold_then_release(sent):
+def test_quiet_hours_hold_then_release(sent, monkeypatch):
+    class _Noon(datetime):   # the window 00:00-23:59 leaves out 23:59, so a run at that minute sent at once
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 23, 12, tzinfo=tz)
+    monkeypatch.setattr(notify, "datetime", _Noon)
     c = cfg(quiet_hours={"enabled": True, "start": "00:00", "end": "23:59"})
     notify.send(c, "Lock & Land: database problem", "check", event="problems")
     assert sent == []

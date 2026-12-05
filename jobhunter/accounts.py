@@ -1,8 +1,9 @@
 """Passwords for job-site accounts (Workday, SuccessFactors, ...) saved by earlier versions of the app.
 
 The app no longer makes or signs in to accounts: bot protection blocks automated sign-up, so you make accounts
-yourself in your normal browser. Passwords an earlier version generated are kept so you don't lose access: the
-Waiting tab lists them, and copying or forgetting one asks in an operating-system pop-up first.
+yourself in your normal browser. Passwords an earlier version generated are kept until you have saved them
+elsewhere: the Waiting tab shows them all (after an operating-system pop-up) and then forgets them all. Nothing
+adds new ones.
 
 Passwords live only in the OS keychain (secrets.py), one entry per site; the list of sites (no passwords) is in
 the keychain too.
@@ -53,3 +54,10 @@ def forget(site: str) -> bool:
     data.pop(site, None)
     _save(data)
     return known
+
+
+def forget_all() -> int:
+    sites = set(index())
+    for site in sites:
+        forget(site)
+    return len(sites)
