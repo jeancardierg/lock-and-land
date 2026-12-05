@@ -171,8 +171,14 @@ def test_hand_edit_revalidation(fake):
 
 # ---------- screening ----------
 
-def test_screening_sources(fake):
+def test_screening_sources(fake, monkeypatch):
     sc, store = fake
+
+    class _Dec2026(master.date):  # the sample profile's Intune job starts 2025-05: "1 year" only until May 2027
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 1)
+    monkeypatch.setattr(master, "date", _Dec2026)
     scr = Screener(CFG, PROF, store)
     a = scr.answer("How many years of experience do you have with Microsoft Intune?")
     assert a.source == "derived" and a.answer == "1" and not a.needs_jean
