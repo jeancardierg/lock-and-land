@@ -102,7 +102,7 @@ top right of every page switch the app between English and Spanish (**EN | ES**)
 5. **Phone alerts with Telegram (optional, 3 min).** On Configuration → **Phone alerts**:
    1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot` and follow the prompts. It gives you a token.
    2. Paste the token in the app and press **Save** (the app checks it with Telegram).
-   3. Open your new bot in Telegram and press **Start**, then press **Find my chat** in the app.
+   3. Press **Find my chat** in the app, send the 6-digit code it shows to your bot in Telegram (or tap its link), then press **Find my chat** again.
    4. Press **Send test message**.
 
    You get a message when letters are ready, when a job is waiting for you, when a sign-in expires or when the
@@ -162,7 +162,7 @@ None of this leaves your computer unless you send it: emails go out only after y
 | The model download stops | Check your internet and free disk space, then press the download button again. It resumes |
 | Letters take many minutes | Normal with 8 GB of memory. They are written in the background |
 | The window doesn't open | Click the Lock & Land icon near the clock (Windows) or in the menu bar (Mac) |
-| No phone alerts | Configuration → Phone alerts: press Start in your bot, then Find my chat, then Send test message |
+| No phone alerts | Configuration → Phone alerts: press Find my chat, send the code to your bot, press Find my chat again, then Send test message |
 
 Bug reports and ideas are welcome in [Issues](../../issues). Please never paste your recovery key, app password,
 tokens or your facts profile into an issue.

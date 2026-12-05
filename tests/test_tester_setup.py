@@ -38,6 +38,20 @@ def test_app_password_is_checked_before_it_is_saved(cfgfile, monkeypatch):
     assert yaml.safe_load(cfgfile.read_text())["mail"]["backend"] == "gmail_api"
 
 
+def test_app_password_needs_the_native_yes(cfgfile, monkeypatch):
+    from jobhunter.desktop import confirm
+    monkeypatch.setattr(mailimap, "test_login", lambda u, p: None)
+    asked = []
+    monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append(d) or False)
+    with pytest.raises(ValueError, match="Not confirmed"):
+        C.gmail_app_password("alex@example.com", "abcd efgh ijkl mnop")
+    assert "alex@example.com" in asked[0] and not secrets.get("GMAIL_APP_PASSWORD")
+    assert yaml.safe_load(cfgfile.read_text())["profile"]["email"] == "you@gmail.com"
+    monkeypatch.setattr(confirm, "ask", lambda q, d="": True)
+    assert C.gmail_app_password("alex@example.com", "abcd efgh ijkl mnop")["ok"]
+    assert secrets.get("GMAIL_APP_PASSWORD") == "abcdefghijklmnop"
+
+
 def test_app_password_saves_and_switches_to_imap(cfgfile, monkeypatch):
     seen = []
     monkeypatch.setattr(mailimap, "test_login", lambda u, p: seen.append((u, p)))

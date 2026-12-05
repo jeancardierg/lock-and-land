@@ -319,8 +319,12 @@ CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 
 def inject(html: str, path: str, prefs: dict | None = None) -> str:
     p, _, h = path.partition("#")
     csp = "" if os.environ.get("JOBHUNTER_NO_CSP") == "1" else f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
-    shim = csp + (SHIM.replace("__PATH__", json.dumps(p or "/")).replace("__HASH__", json.dumps("#" + h if h else ""))
-            .replace("__PREFS__", json.dumps(prefs or {}).replace("</", "<\\/")))
+
+    def js(v) -> str:  # a value inside the inline <script>: "</" can't end it early
+        return json.dumps(v).replace("</", "<\\/")
+
+    shim = csp + (SHIM.replace("__PATH__", js(p or "/")).replace("__HASH__", js("#" + h if h else ""))
+            .replace("__PREFS__", js(prefs or {})))
     low = html[:2000].lower()
     i = low.find("<head>")
     if i >= 0:

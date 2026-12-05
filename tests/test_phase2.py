@@ -188,9 +188,17 @@ def test_email_approval_needs_second_confirmation(client, db, fake, tmp_path, mo
     assert "jobs@acme.example" in r["confirm"] and r["confirm_email"] is True
     sent.assert_not_called()
     assert db.job(jid)["state"] == "needs_review"
+    from jobhunter.desktop import confirm
+    asked = []
+    monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append((q, d)) or True)
     r = c.post(f"/api/jobs/{jid}/approve", json={"confirm_email": True}).json()
     assert r["done"] == "Sent by email."
     sent.assert_called_once()
+    # the native Yes shows who gets it and how the letter starts, on one line
+    letter = " ".join(db.application(jid)["letter_text"].split())
+    assert "jobs@acme.example" in asked[0][0]
+    line = asked[0][1].split("\n")[-1]
+    assert line == "Letter: " + letter[:200]
     assert sent.call_args.args[0] == "jobs@acme.example"
     assert db.job(jid)["state"] == "submitted"
 
