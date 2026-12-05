@@ -139,6 +139,9 @@ def test_spanish_readme_matches_english_sections():
     heads = lambda s: [len(h) for h in re.findall(r"^(#+) ", s, re.M)]  # noqa: E731
     assert heads(en) == heads(es)
     assert "README.es.md" in en and "README.md" in es
+    for a, b in (("GUIDE.md", "GUIA.md"), ("DEVELOPERS.md", "DESARROLLADORES.md")):  # the guides moved out of the READMEs
+        en, es = ((ROOT / "docs" / f).read_text(encoding="utf-8") for f in (a, b))
+        assert heads(en) == heads(es) and b in en and a in es, (a, b)
 
 
 def test_language_switch_note_is_in_the_language_you_switch_to():
