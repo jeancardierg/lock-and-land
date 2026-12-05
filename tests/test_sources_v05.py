@@ -74,13 +74,15 @@ def test_careerjet(monkeypatch):
 
 
 def test_workable_and_smartrecruiters(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    recent = datetime.now(timezone.utc) - timedelta(days=3)  # relative: a fixed date ages out of the 60-day window
     def gj(url, params=None, **k):
         if "workable" in url:
             return {"name": "W", "jobs": [{"title": "Nurse", "shortcode": "AB", "city": "Barcelona", "country": "Spain",
-                                           "url": "https://apply.workable.com/w/j/AB", "published_on": "2026-11-20"}]}
+                                           "url": "https://apply.workable.com/w/j/AB", "published_on": recent.strftime("%Y-%m-%d")}]}
         return {"totalFound": 1, "content": [{"id": "77", "name": "Sysadmin", "company": {"name": "S"},
                                               "location": {"city": "Madrid", "country": "es", "remote": True},
-                                              "releasedDate": "2026-11-20T00:00:00Z"}]}
+                                              "releasedDate": recent.strftime("%Y-%m-%dT%H:%M:%SZ")}]}
     monkeypatch.setattr(watchlist, "get_json", gj)
     cfg = {**CFG, "sources": {"watchlist": {"enabled": True, "companies": [
         {"name": "W", "ats": "workable", "board": "w"}, {"name": "S", "ats": "smartrecruiters", "board": "S1"}]}}}
