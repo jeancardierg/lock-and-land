@@ -153,7 +153,7 @@ function render(soft){
   const aiDone=o.state==='ok'&&!S.setup_needed.includes('ai'), aboutDone=S.criteria_done&&S.facts;
   const jooble=S.sources.find(s=>s.key==='jooble')||{};
   const steps=[
-    {done:aboutDone,t:'⟦Tell Lock &amp; Land about you⟧',d:'⟦Add your CV and say what jobs you want. About 5 minutes.⟧',go:`<button class="btn go" onclick="jhGo('/setup')">⟦Open⟧</button>`},
+    {done:aboutDone,t:'⟦Tell Lock &amp; Land about you⟧',d:'⟦Add your CV and say what jobs you want. About 5 minutes.⟧',go:`<button class="btn go" data-click="jhGo" data-args='["/setup"]'>⟦Open⟧</button>`},
     {done:aiDone,t:'⟦Set up the free local AI⟧',d:'⟦It writes your cover letters on this computer. Install it once, then download the models (a big download).⟧',go:`<a class="btn${aboutDone&&!aiDone?' go':''}" href="#aicard">⟦Show me⟧</a>`},
     {done:gmailOk(g),opt:true,t:'⟦Connect your Gmail⟧',d:'⟦Optional. Reads job alerts and recruiter emails, and sends the applications you approve.⟧',go:`<a class="btn" href="#gmail">⟦Show me⟧</a>`},
     {done:jooble.state==='ok',opt:true,t:'⟦Add more job sites⟧',d:'⟦Optional. Free keys for Jooble and others find many more jobs where you live.⟧',go:`<a class="btn" href="#sources">⟦Show me⟧</a>`},
@@ -168,7 +168,7 @@ function render(soft){
 
   if(S.legacy.length) h+=`<div class="card"><h2>⟦Import your existing install⟧ ${pill('warn','⟦Recommended⟧')}</h2>
     <p>⟦Copies settings, CVs, facts, jobs and letters. The database is encrypted on the way in, and keys from <code>.env</code> and the Gmail token go into the keychain. The old folder keeps working until you retire it below.⟧</p>
-    <div class="row"><select id="legacy" class="btn">${S.legacy.map(p=>`<option>${esc(p)}</option>`).join('')}</select><button class="btn go" onclick="doImport()">⟦Import⟧</button></div></div>`;
+    <div class="row"><select id="legacy" class="btn">${S.legacy.map(p=>`<option>${esc(p)}</option>`).join('')}</select><button class="btn go" data-click="doImport">⟦Import⟧</button></div></div>`;
 
   h+=`<h3 id="aih">⟦Local AI⟧</h3><div class="card" id="aicard" style="min-height:${aiRoom()}">${aiHtml()}</div>`;
   h+=`<h3>⟦Email⟧</h3><div class="card" id="gmail">${gmailHtml(g)}</div>`;
@@ -177,24 +177,24 @@ function render(soft){
   h+=`<h3>⟦Employer review links⟧</h3><div class="card" id="revlinks">${rlHtml(S.review_links)}</div>`;
 
   const sel=S.selection||{},anyMine=S.sources.some(s=>s.user_set);
-  h+=`<h3>⟦Job sites⟧</h3><p class="muted"><small>${sel.country_name?`⟦Picked for you from where you live (⟧<b>${esc(sel.country_name)}</b>)${sel.relocation&&sel.relocation.length?`, ⟦the countries you would move to (⟧<b>${esc(sel.relocation.join(', '))}</b>)`:''} ⟦and your work mode. Change these on⟧ <a href="/setup">⟦Job criteria⟧</a>.`:`⟦Set the country you live in on⟧ <a href="/setup">⟦Job criteria⟧</a> ⟦and the job sites for it are picked for you.⟧`} ⟦Sites marked⟧ <b>⟦Free, no key⟧</b> ⟦work straight away. The others need a free key: open one to see how to get it.⟧</small></p>${anyMine?`<div class="row"><button class="btn" onclick="resetSources()">⟦Reset to suggested⟧</button><small class="muted">⟦Forget your own on/off choices below.⟧</small></div>`:''}<div class="card" id="sources"><table>`+S.sources.map(s=>{
+  h+=`<h3>⟦Job sites⟧</h3><p class="muted"><small>${sel.country_name?`⟦Picked for you from where you live (⟧<b>${esc(sel.country_name)}</b>)${sel.relocation&&sel.relocation.length?`, ⟦the countries you would move to (⟧<b>${esc(sel.relocation.join(', '))}</b>)`:''} ⟦and your work mode. Change these on⟧ <a href="/setup">⟦Job criteria⟧</a>.`:`⟦Set the country you live in on⟧ <a href="/setup">⟦Job criteria⟧</a> ⟦and the job sites for it are picked for you.⟧`} ⟦Sites marked⟧ <b>⟦Free, no key⟧</b> ⟦work straight away. The others need a free key: open one to see how to get it.⟧</small></p>${anyMine?`<div class="row"><button class="btn" data-click="resetSources">⟦Reset to suggested⟧</button><small class="muted">⟦Forget your own on/off choices below.⟧</small></div>`:''}<div class="card" id="sources"><table>`+S.sources.map(s=>{
     let st=s.auth==='public'?pill('ok',s.secret?'⟦Free, no key⟧':'⟦Free, no key⟧'):s.auth==='via_gmail'?(gmailOk(g)?pill('ok','⟦Via Gmail⟧'):pill('warn','⟦Needs Gmail⟧')):s.state==='ok'?pill('ok','⟦Key saved⟧'):s.state==='blocked'?pill('warn','⟦Paused⟧'):pill(s.enabled?'bad':'mute','⟦Needs a free key⟧');
     if(s.paid) st=pill('mute','⟦Paid, optional⟧')+' '+(s.state==='ok'?pill('ok','⟦Keys saved⟧'):'');
     if(!s.enabled) st=pill('mute','⟦Off⟧')+' '+st;
     if(s.user_set) st+=' '+pill('warn','⟦Your choice⟧');else if(s.managed&&s.suggested) st+=' '+pill('ok','⟦Suggested⟧');
     if(s.fails>=3) st+=' '+pill('bad','⟦Failing⟧');
     const how=KEYHOW[s.key], t=TESTS[s.key];
-    let extra=`<div class="row"><button class="btn" onclick="toggleSource('${s.key}',${!s.enabled})">${s.enabled?'⟦Turn off⟧':'⟦Turn on⟧'}</button></div>`;
+    let extra=`<div class="row"><button class="btn" ${jhOn('click','toggleSource',s.key,!s.enabled)}>${s.enabled?'⟦Turn off⟧':'⟦Turn on⟧'}</button></div>`;
     if(s.fails>=3) extra+=`<p class="bad"><small>&#9888; ⟦The last ${s.fails} fetches failed. It stays on and is tried again on the next fetch.⟧</small></p>`;
     if(s.key==='adzuna'&&s.usage) extra+=`<p><small>⟦Calls: ${s.usage.today}/${s.usage.per_day} today · ${s.usage.month}/${s.usage.per_month} this month⟧${s.usage.blocked?` · <b class="warn">${esc(s.usage.blocked)}</b>`:''}</small></p>`;
     if(s.secret){
-      const body=`${how?stepsHtml(how.steps):''}<div class="row"><input type="password" id="key_${s.key}" placeholder="⟦Paste the ${esc(s.name.replace(/ \(.*\)/,''))} key here${s.optional_key?' (optional)':''}⟧" autocomplete="off"><button class="btn go" onclick="saveKey('${s.key}','${s.secret}')">⟦Save⟧</button>${s.state==='ok'&&s.key!=='themuse'?`<button class="btn" onclick="testKey('${s.key}')">⟦Test⟧</button>`:''}</div>`;
+      const body=`${how?stepsHtml(how.steps):''}<div class="row"><input type="password" id="key_${s.key}" placeholder="⟦Paste the ${esc(s.name.replace(/ \(.*\)/,''))} key here${s.optional_key?' (optional)':''}⟧" autocomplete="off"><button class="btn go" ${jhOn('click','saveKey',s.key,s.secret)}>⟦Save⟧</button>${s.state==='ok'&&s.key!=='themuse'?`<button class="btn" ${jhOn('click','testKey',s.key)}>⟦Test⟧</button>`:''}</div>`;
       extra+=s.state==='ok'&&!(t&&!t.ok)?`<details><summary class="muted"><small>⟦Change the key⟧</small></summary>${body}</details>`:`<details ${s.enabled&&s.state!=='ok'&&!s.optional_key?'open':''}><summary><small>⟦<b>How to get the free key</b>⟧</small></summary>${body}</details>`;
       if(t) extra+=`<p class="${t.ok?'ok':'bad'}"><small>${t.ok?'&#10003; ':'&#9888; '}${esc(t.detail)}</small></p>`;
     }
     if(s.alert_portals&&s.alert_portals.length) extra+=`<p><small>⟦Set up alerts for your countries on:⟧ ${s.alert_portals.map(p=>ext(p.url,p.name)).join(' · ')}</small></p>`;
-    if(s.extra_secrets&&s.extra_secrets.length&&(s.relevant||s.enabled||s.state==='ok')) extra+=s.extra_secrets.map(x=>`<div class="row"><small style="min-width:12em"><b>${esc(x.label)}</b> ${x.saved?pill('ok','⟦Saved⟧'):pill('mute','⟦Not set⟧')}${x.signup?`<br>${ext(x.signup,'⟦get it here⟧')}`:''}</small><input type="${x.plain?'text':'password'}" id="x_${x.secret}" placeholder="${esc(x.placeholder||'⟦Paste it here⟧')}" autocomplete="off"><button class="btn go" onclick="saveExtra('${x.secret}')">⟦Save⟧</button></div>`).join('');
-    if(s.key==='adzuna') extra+=`<details><summary class="muted"><small>⟦I have Adzuna keys⟧</small></summary><div class="row"><input type="text" id="az_id" placeholder="App ID"><input type="password" id="az_key" placeholder="⟦App key⟧"><button class="btn go" onclick="adzuna()">⟦Save and test⟧</button>${s.state==='ok'?`<button class="btn" onclick="adzunaTest()">⟦Test⟧</button>`:''}</div></details>`;
+    if(s.extra_secrets&&s.extra_secrets.length&&(s.relevant||s.enabled||s.state==='ok')) extra+=s.extra_secrets.map(x=>`<div class="row"><small style="min-width:12em"><b>${esc(x.label)}</b> ${x.saved?pill('ok','⟦Saved⟧'):pill('mute','⟦Not set⟧')}${x.signup?`<br>${ext(x.signup,'⟦get it here⟧')}`:''}</small><input type="${x.plain?'text':'password'}" id="x_${x.secret}" placeholder="${esc(x.placeholder||'⟦Paste it here⟧')}" autocomplete="off"><button class="btn go" ${jhOn('click','saveExtra',x.secret)}>⟦Save⟧</button></div>`).join('');
+    if(s.key==='adzuna') extra+=`<details><summary class="muted"><small>⟦I have Adzuna keys⟧</small></summary><div class="row"><input type="text" id="az_id" placeholder="App ID"><input type="password" id="az_key" placeholder="⟦App key⟧"><button class="btn go" data-click="adzuna">⟦Save and test⟧</button>${s.state==='ok'?`<button class="btn" data-click="adzunaTest">⟦Test⟧</button>`:''}</div></details>`;
     const why=s.why&&s.managed?`<br><small><b>${s.suggested===false&&!s.user_set&&!s.relevant?'⟦Not picked⟧':s.managed?'⟦Why⟧':'⟦Note⟧'}:</b> ${esc(s.why)}${s.user_set?' '+(s.suggested?'⟦(suggested: on)⟧':'⟦(suggested: off)⟧'):''}</small>`:'';
     return `<tr><td><b>${esc(s.name)}</b>${s.untested?' <small class="muted">⟦not yet tested⟧</small>':''}<br>${st}</td><td><small class="muted">${esc(how?how.what:s.note)}</small>${why}${extra}</td></tr>`}).join('')+
     `<tr><td>⟦<b>Glassdoor, and searching Indeed or InfoJobs directly</b>⟧<br>${pill('mute','⟦Not used⟧')}</td><td><small class="muted">⟦These sites don't let personal apps search them, so Lock &amp; Land never visits them. Their jobs still arrive through their alert emails (Job-alert emails above), and Jooble and Careerjet cover many of their ads.⟧</small></td></tr></table></div>`;
@@ -203,10 +203,10 @@ function render(soft){
   h+=`<h3>⟦Your data⟧</h3><div class="card" id="recovery"><h2>⟦Recovery key⟧ ${S.recovery_saved?pill('ok','⟦Saved⟧'):pill('warn','⟦Not saved yet⟧')}</h2>
     <p>⟦Your jobs and letters are locked with a key that this computer keeps for you. The <b>recovery key</b> is a spare copy. You only need it if you move to a new computer or reinstall⟧ ${IS_MAC?'macOS':'Windows'}.</p>
     ${stepsHtml(['⟦Press <b>Show recovery key</b> (the app asks you to confirm).⟧','⟦Press <b>Copy</b> and paste it into your password manager, or write it down and keep it somewhere safe. Don\'t email it to yourself.⟧','⟦Press <b>I\'ve saved it</b>.⟧'])}
-    <div class="row"><button class="btn${S.recovery_saved?'':' go'}" onclick="showKey()" ${db.has_key?'':'disabled'}>⟦Show recovery key⟧</button>${S.recovery_saved?'':`<button class="btn" onclick="act(()=>api('/api/connections/recovery-key/saved',{}),'⟦Great, marked as saved⟧')">⟦I've saved it⟧</button>`}</div>
+    <div class="row"><button class="btn${S.recovery_saved?'':' go'}" data-click="showKey" ${db.has_key?'':'disabled'}>⟦Show recovery key⟧</button>${S.recovery_saved?'':`<button class="btn" data-click="keySaved">⟦I've saved it⟧</button>`}</div>
     ${db.has_key?'':'⟦<p class="muted"><small>The key is made the first time Lock &amp; Land saves a job. Come back after the first search.</small></p>⟧'}
     <div id="keyout"></div>
-    <details style="margin-top:8px"><summary class="muted"><small>⟦New computer? Restore from a recovery key⟧</small></summary><div class="row" id="rk"><input type="text" id="rkey" placeholder="xxxxxxxx-xxxxxxxx-…"><button class="btn go" onclick="restoreKey()">⟦Restore⟧</button></div></details>
+    <details style="margin-top:8px"><summary class="muted"><small>⟦New computer? Restore from a recovery key⟧</small></summary><div class="row" id="rk"><input type="text" id="rkey" placeholder="xxxxxxxx-xxxxxxxx-…"><button class="btn go" data-click="restoreKey">⟦Restore⟧</button></div></details>
     ${db.health&&db.health.ok===false?`<p class="bad"><small>⟦The daily check found a problem with the database: see <b>Daily check and backups</b> under Advanced.⟧</small></p>`:''}</div>`;
 
   // ---------- advanced: everything a tester can ignore ----------
@@ -215,21 +215,21 @@ function render(soft){
   h+=`<div class="card"><h2>⟦Where passwords and keys are kept⟧ ${pill(S.keychain.startsWith('unavailable')?'bad':'ok',keychainName())}</h2><p class="muted"><small>⟦Backend:⟧ <code>${esc(S.keychain)}</code>. ⟦Look for entries named⟧ <b>jobhunter</b> (⟦the app's internal name)⟧${IS_WIN?' ⟦in Credential Manager &rarr; Windows Credentials⟧':IS_MAC?' ⟦in Keychain Access⟧':''}.</small></p></div>`;
   h+=`<div class="card"><h2>⟦Database encryption⟧ ${db.enabled&&!db.plain_files.length?pill('ok','⟦AES-256 (SQLCipher)⟧'):db.enabled?pill('warn',db.plain_files.length+' ⟦plain file(s)⟧'):pill('bad','⟦Off⟧')}</h2>
     <p class="muted"><small>${db.files.map(f=>`${esc(f.name)} ${f.encrypted?'&#128274;':'<b class="bad">⟦not encrypted⟧</b>'}`).join(' · ')||'⟦no databases yet⟧'}</small></p>
-    ${db.plain_files.length&&db.enabled?`<div class="row"><button class="btn go" onclick="encryptAll()">⟦Encrypt them now⟧</button></div>`:''}</div>`;
+    ${db.plain_files.length&&db.enabled?`<div class="row"><button class="btn go" data-click="encryptAll">⟦Encrypt them now⟧</button></div>`:''}</div>`;
   {const hl=db.health||{}, bk=db.backups||[];
    h+=`<div class="card" id="backups"><h2>⟦Daily check and backups⟧ ${hl.ok===true?pill('ok','⟦Healthy⟧'):hl.ok===false?pill('bad','⟦Problem found⟧'):pill('mute','⟦Not checked yet⟧')}</h2>
     <p class="muted"><small>⟦Every day the database is checked and an encrypted copy is kept (the last 7).⟧ ${hl.at?'⟦Last check:⟧ '+esc(localTime(hl.at))+(hl.ok===false?' · '+esc(hl.detail):''):''}</small></p>
-    ${bk.length?`<div class="row"><select id="bkname">${bk.map(b=>`<option value="${esc(b.name)}">${esc(b.date)} · ${Math.round(b.bytes/1024)} KB</option>`).join('')}</select><button class="btn" onclick="restoreBackup()">⟦Restore this backup⟧</button></div>`:''}
-    <div class="row"><button class="btn" onclick="act(()=>api('/api/connections/backup/now',{}),'⟦Checked and backed up⟧')">⟦Check and back up now⟧</button><button class="btn" onclick="exportBackup()">⟦Export backup⟧</button></div>
+    ${bk.length?`<div class="row"><select id="bkname">${bk.map(b=>`<option value="${esc(b.name)}">${esc(b.date)} · ${Math.round(b.bytes/1024)} KB</option>`).join('')}</select><button class="btn" data-click="restoreBackup">⟦Restore this backup⟧</button></div>`:''}
+    <div class="row"><button class="btn" data-click="backupNow">⟦Check and back up now⟧</button><button class="btn" data-click="exportBackup">⟦Export backup⟧</button></div>
     <p class="muted"><small>⟦<b>Export backup</b> saves one zip to a folder you pick, best on another drive or a USB stick: the encrypted database, your facts, CVs and settings (no passwords: those stay in the keychain). To use it on a new computer you also need your <b>recovery key</b>.⟧</small></p></div>`}
   h+=`<div class="card"><h2>⟦Disk encryption⟧ ${d.on?pill('ok',d.tool+' ⟦on⟧'):d.on===null?pill('mute','⟦not checked⟧'):pill('warn',d.tool+' ⟦off⟧')}</h2><p class="muted"><small>${d.on?'⟦Letters and logs are also protected by disk encryption.⟧':'⟦Optional extra protection. Your database is already encrypted; turning on⟧ '+esc(d.tool)+' ⟦also protects letters and logs if the computer is stolen.⟧'}</small></p></div>`;
-  if(S.legacy_secret_files.length) h+=`<div class="card"><h2>⟦Old install still has plain-text secrets⟧ ${pill('warn','⟦Clean up⟧')}</h2><p>⟦After the app works for you, wipe the old <code>.env</code>, <code>token.json</code> and <code>credentials.json</code> (overwritten, then deleted). The old database is left alone.⟧</p>${S.legacy_secret_files.map(p=>`<div class="row"><code>${esc(p)}</code><button class="btn" onclick="retire('${esc(p).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">⟦Wipe secrets⟧</button></div>`).join('')}</div>`;
+  if(S.legacy_secret_files.length) h+=`<div class="card"><h2>⟦Old install still has plain-text secrets⟧ ${pill('warn','⟦Clean up⟧')}</h2><p>⟦After the app works for you, wipe the old <code>.env</code>, <code>token.json</code> and <code>credentials.json</code> (overwritten, then deleted). The old database is left alone.⟧</p>${S.legacy_secret_files.map(p=>`<div class="row"><code>${esc(p)}</code><button class="btn" ${jhOn('click','retire',p)}>⟦Wipe secrets⟧</button></div>`).join('')}</div>`;
   const lm=S.last_move;
   h+=`<div class="card"><h2>⟦Data folder⟧</h2><p><code>${esc(S.home)}</code></p>
     <p class="muted"><small>⟦Settings, CVs, facts, letters, logs and the encrypted databases. Sign-ins stay in the keychain whatever folder you pick.⟧</small></p>
     ${lm?`<p class="${lm.ok?'ok':'bad'}"><small>⟦Last change:⟧ ${lm.ok?`moved to ${esc(lm.dst)}${lm.old_folder_kept_as?` ⟦· old folder kept as <code>${esc(lm.old_folder_kept_as)}</code> (delete it when you're happy)⟧`:''}`:esc(lm.error||'failed')}</small></p>`:''}
     <div class="row"><input type="text" id="newhome" placeholder="⟦New folder, e.g.⟧ ${IS_MAC?'/Users/you/Documents/Lock and Land':'C:\\\\Users\\\\you\\\\Documents\\\\Lock and Land'}"></div>
-    <div class="row"><button class="btn go" onclick="moveHome('move')">⟦Move my data there⟧</button><button class="btn" onclick="moveHome('use')">⟦Use that folder (already has Lock &amp; Land data)⟧</button></div>
+    <div class="row"><button class="btn go" data-click="moveHome" data-args='["move"]'>⟦Move my data there⟧</button><button class="btn" data-click="moveHome" data-args='["use"]'>⟦Use that folder (already has Lock &amp; Land data)⟧</button></div>
     <p class="muted"><small>⟦Lock &amp; Land restarts to do it⟧${S.can_restart?'':' ⟦(quit and reopen it yourself: it is not running as the desktop app)⟧'}. ⟦The old folder is renamed, not deleted.⟧</small></p></div>`;
   h+=`</details>`;
   // a full redraw (after a button) keeps the sections you opened, like Advanced, open
@@ -247,7 +247,7 @@ function gmailHtml(g){
   const appMode=g.backend==='imap'||(g.backend==='gmail_api'&&g.state==='no_client'&&!SHOW_OAUTH);
   if(appMode){
     if(g.backend==='imap'&&g.state==='ok') return `<h2>Gmail ${st}</h2>${why}<p class="ok"><small>⟦&#10003; Connected with an app password. It doesn't expire; you can cancel it any time at⟧ ${ext('https://myaccount.google.com/apppasswords','myaccount.google.com/apppasswords')}.</small></p>
-      <div class="row"><button class="btn" id="gcheck" onclick="checkNow(this)">⟦Test again⟧</button><button class="btn" onclick="forgetApp()">⟦Disconnect⟧</button></div>`;
+      <div class="row"><button class="btn" id="gcheck" data-click="checkNow">⟦Test again⟧</button><button class="btn" data-click="forgetApp">⟦Disconnect⟧</button></div>`;
     const me=g.email||($('#gm_email')&&$('#gm_email').value)||'';
     return `<h2>Gmail ${g.backend==='imap'?st:pill('mute','⟦Not connected⟧')}</h2>${why}
       ${g.backend==='imap'&&g.state!=='missing'&&g.detail?`<p class="bad"><small>&#9888; ${esc(g.detail)}</small></p>`:''}
@@ -256,10 +256,10 @@ function gmailHtml(g){
         `⟦Turn on⟧ <b>⟦2-Step Verification⟧</b> ⟦for your Google account:⟧ ${ext('https://myaccount.google.com/signinoptions/twosv','⟦open 2-Step Verification⟧')}. ⟦Google asks for your phone. If it's already on, skip this.⟧`,
         `⟦Open⟧ ${ext('https://myaccount.google.com/apppasswords','⟦Google App passwords⟧')}. ⟦Type a name like⟧ <i>⟦Lock and Land⟧</i> ⟦and press⟧ <b>⟦Create⟧</b>.`,
         `⟦Google shows 16 letters in a yellow box. Copy them (spaces are fine) and paste them below with your Gmail address. Then press <b>Save and test</b>.⟧`])}
-      <div class="row"><input type="text" id="gm_email" placeholder="you@gmail.com" value="${esc(me)}" autocomplete="email"><input type="password" id="gm_pw" placeholder="⟦16-letter app password⟧" autocomplete="off"><button class="btn go" id="gm_save" onclick="saveApp(this)">⟦Save and test⟧</button></div>
+      <div class="row"><input type="text" id="gm_email" placeholder="you@gmail.com" value="${esc(me)}" autocomplete="email"><input type="password" id="gm_pw" placeholder="⟦16-letter app password⟧" autocomplete="off"><button class="btn go" id="gm_save" data-click="saveApp">⟦Save and test⟧</button></div>
       <p id="gm_msg"></p>
       <details><summary class="muted"><small>⟦Don't see "App passwords"?⟧</small></summary><p><small>⟦Google hides it until 2-Step Verification is on, so do step 1 first. Work or school accounts often don't allow app passwords: use a personal Gmail. If you sign in only with a passkey or use Advanced Protection, Google doesn't offer app passwords either: use Google sign-in below, or skip email for now.⟧</small></p></details>
-      <details><summary class="muted"><small>⟦Advanced: use Google sign-in instead⟧</small></summary><p><small>⟦Google sign-in needs a Google Cloud "Desktop app" client file. If someone shared theirs with you, they must also add your Gmail as a <b>test user</b> in their Google Cloud project, and Google then asks you to sign in again every 7 days. The app password is easier.⟧</small></p><div class="row"><button class="btn" onclick="useOauth()">⟦Use Google sign-in⟧</button></div></details>`;
+      <details><summary class="muted"><small>⟦Advanced: use Google sign-in instead⟧</small></summary><p><small>⟦Google sign-in needs a Google Cloud "Desktop app" client file. If someone shared theirs with you, they must also add your Gmail as a <b>test user</b> in their Google Cloud project, and Google then asks you to sign in again every 7 days. The app password is easier.⟧</small></p><div class="row"><button class="btn" data-click="useOauth">⟦Use Google sign-in⟧</button></div></details>`;
   }
   let h=`<h2>Gmail ${st}</h2>${why}`;
   if(g.signin&&g.signin.state==='running') h+=`<p class="warn">⟦Finish signing in on the Google page in your browser. Lock &amp; Land waits up to 10 minutes.⟧</p>`;
@@ -267,15 +267,15 @@ function gmailHtml(g){
   if(g.state==='error') h+=`<p class="warn"><small>⟦Couldn't check Gmail just now (${esc(g.detail)}). It tries again later.⟧</small></p>`;
   if(g.state==='expired') h+=`<p class="bad"><small>⟦Google ended the sign-in. Press <b>Sign in again</b>.⟧</small></p>`;
   if(g.state==='no_client') h+=`<p>⟦Load your Google Cloud <b>Desktop app</b> OAuth client file (Google calls it <code>client_secret_….json</code>).⟧</p>
-      <div class="row"><input type="file" id="cfile" accept=".json,application/json" class="btn"><button class="btn go" onclick="loadClient()">⟦Load client⟧</button></div>`;
+      <div class="row"><input type="file" id="cfile" accept=".json,application/json" class="btn"><button class="btn go" data-click="loadClient">⟦Load client⟧</button></div>`;
   else{h+=stepsHtml(['⟦Press <b>Sign in with Google</b>. Your web browser opens a Google page.⟧','⟦Pick your Gmail account. If Google says the app <i>isn\'t verified</i>, press <b>Continue</b> (it\'s a private app, which is normal).⟧','⟦Tick both boxes (read and send email) and press <b>Continue</b>. Then come back here.⟧']);
-    h+=`<div class="row"><button class="btn go" onclick="signin()" ${g.signin&&g.signin.state==='running'?'disabled':''}>${gmailOk(g)?'⟦Sign in again⟧':'⟦Sign in with Google⟧'}</button>
-      ${gmailOk(g)?`<button class="btn" onclick="signout()">⟦Sign out⟧</button>`:''}<button class="btn" id="gcheck" onclick="checkNow(this)">⟦Check now⟧</button></div>`;}
+    h+=`<div class="row"><button class="btn go" data-click="signin" ${g.signin&&g.signin.state==='running'?'disabled':''}>${gmailOk(g)?'⟦Sign in again⟧':'⟦Sign in with Google⟧'}</button>
+      ${gmailOk(g)?`<button class="btn" data-click="signout">⟦Sign out⟧</button>`:''}<button class="btn" id="gcheck" data-click="checkNow">⟦Check now⟧</button></div>`;}
   if(g.testing_mode) h+=`<p class="muted"><small>⟦This Google app is in⟧ <b>⟦Testing⟧</b>, ⟦so Google asks you to sign in again every 7 days⟧${g.expires_at?` (next: ${new Date(g.expires_at).toLocaleString()})`:''}. ⟦The tray icon turns amber when it's time.⟧</small></p>`;
-  h+=`<div class="row"><button class="btn" onclick="useApp()">⟦Use an app password instead (easier, no weekly sign-in)⟧</button></div>`;
+  h+=`<div class="row"><button class="btn" data-click="useApp">⟦Use an app password instead (easier, no weekly sign-in)⟧</button></div>`;
   return h;
 }
-async function saveApp(b){const m=$('#gm_msg');b.disabled=true;m.className='muted';m.innerHTML='⟦<small>Checking with Gmail…</small>⟧';
+async function saveApp(b=this){const m=$('#gm_msg');b.disabled=true;m.className='muted';m.innerHTML='⟦<small>Checking with Gmail…</small>⟧';
   try{const r=await api('/api/connections/gmail/app-password',{email:$('#gm_email').value,password:$('#gm_pw').value});m.className='ok';m.innerHTML=`<small>⟦&#10003; Connected to ${esc(r.email)}.⟧</small>`;toast('⟦Gmail connected⟧');await load(false)}
   catch(e){m.className='bad';m.innerHTML=`<small>&#9888; ${esc(e.message)}</small>`;b.disabled=false}}
 const useOauth=()=>{SHOW_OAUTH=true;return act(()=>api('/api/connections/gmail/mode',{mode:'gmail_api'}),'⟦Switched to Google sign-in⟧')};
@@ -314,7 +314,7 @@ function aiHtml(){
   const o=S&&S.ollama;
   const intro=`<p class="muted"><small>⟦Lock &amp; Land writes letters and reads job ads with a free AI called <b>Ollama</b> that runs on this computer. Nothing you write is sent to an AI company.⟧</small></p>`;
   if(!AI) return `<h2>⟦Local AI⟧ ${o?(o.state==='ok'?pill('ok','⟦Ready⟧'):o.state==='down'?pill('bad','⟦Not running⟧'):pill('warn','⟦Models missing⟧')):''}</h2>${intro}<p class="muted"><small>⟦Checking this computer…⟧</small></p>`;
-  if(AI.error) return `<h2>⟦Local AI⟧</h2>${intro}<p class="bad"><small>${esc(AI.error)}</small></p><div class="row"><button class="btn" onclick="loadAI(true)">⟦Check again⟧</button></div>`;
+  if(AI.error) return `<h2>⟦Local AI⟧</h2>${intro}<p class="bad"><small>${esc(AI.error)}</small></p><div class="row"><button class="btn" data-click="loadAI" data-args="[true]">⟦Check again⟧</button></div>`;
   const hw=AI.hardware, ol=AI.ollama, p=AI.plan, mac=/mac/i.test(hw.os||'')||IS_MAC;
   const os={state:p.ollama_state}, busy=AI.pull.state==='running', ready=os.state==='ok'&&o&&o.state==='ok'&&p.applied;
   let h=`<h2>⟦Local AI⟧ ${ready?pill('ok','⟦Ready⟧'):os.state==='ok'?pill('warn','⟦Models to download⟧'):os.state==='not_running'?pill('bad','⟦Not running⟧'):pill('bad','⟦Not installed⟧')} ${LEVEL[p.level]||''}</h2>${intro}`;
@@ -330,13 +330,13 @@ function aiHtml(){
       `⟦Open it (in Downloads) and press <b>Install</b>. It takes a minute or two.⟧`,
       `⟦When it finishes, a small llama icon appears near the clock (it may be under the <b>^</b> arrow). Nothing else opens, that's normal.⟧`,
       `⟦Come back here. This card updates by itself once Ollama is running.⟧`]);
-    h+=`<div class="row"><a class="btn go" href="https://ollama.com/download${mac?'/mac':'/windows'}" target="_blank" rel="noopener">⟦Download Ollama⟧</a><button class="btn" onclick="loadAI(true)">⟦Check again⟧</button></div>`;
+    h+=`<div class="row"><a class="btn go" href="https://ollama.com/download${mac?'/mac':'/windows'}" target="_blank" rel="noopener">⟦Download Ollama⟧</a><button class="btn" data-click="loadAI" data-args="[true]">⟦Check again⟧</button></div>`;
   }
-  if(os.state==='not_running') h+=`<p>⟦Ollama is installed but not running.⟧</p><div class="row"><button class="btn go" onclick="startOllama()" ${AI.start.state==='running'?'disabled':''}>${AI.start.state==='running'?'⟦Starting…⟧':'⟦Start Ollama⟧'}</button><button class="btn" onclick="loadAI(true)">⟦Check again⟧</button></div>${AI.start.state==='failed'?`<p class="bad"><small>⟦Couldn't start it:⟧ ${esc(AI.start.detail)}. ⟦Open Ollama yourself (⟧${mac?'⟦from Applications⟧':'⟦from the Start menu⟧'}⟦), then press Check again.⟧</small></p>`:''}`;
+  if(os.state==='not_running') h+=`<p>⟦Ollama is installed but not running.⟧</p><div class="row"><button class="btn go" data-click="startOllama" ${AI.start.state==='running'?'disabled':''}>${AI.start.state==='running'?'⟦Starting…⟧':'⟦Start Ollama⟧'}</button><button class="btn" data-click="loadAI" data-args="[true]">⟦Check again⟧</button></div>${AI.start.state==='failed'?`<p class="bad"><small>⟦Couldn't start it:⟧ ${esc(AI.start.detail)}. ⟦Open Ollama yourself (⟧${mac?'⟦from Applications⟧':'⟦from the Start menu⟧'}⟦), then press Check again.⟧</small></p>`:''}`;
   if(os.state==='ok'&&!ready&&p.level!=='too_weak'){
     h+=`<p><b>${os.state==='ok'?'Step 2: ':''}⟦download the AI models⟧</b>${p.download_gb?` ⟦(about ${p.download_gb} GB, once)⟧`:''}</p>
       <p class="muted"><small>⟦Lock &amp; Land picked the right models for this computer. The download takes 10 to 40 minutes depending on your internet; you can keep using the app, and you can close this window.⟧</small></p>
-      <div class="row"><button class="btn go" onclick="applyAI(false)" ${busy?'disabled':''}>${busy?'⟦Downloading…⟧':p.applied?'⟦Download the missing models⟧':'⟦Download the models⟧'}</button></div>`;
+      <div class="row"><button class="btn go" data-click="applyAI" data-args="[false]" ${busy?'disabled':''}>${busy?'⟦Downloading…⟧':p.applied?'⟦Download the missing models⟧':'⟦Download the models⟧'}</button></div>`;
   }
   if(ready) h+=`<p class="ok"><small>⟦&#10003; Ollama is running and the models are downloaded. Nothing else to do.⟧</small></p>`;
   if(busy) h+=`<p class="warn"><small>${esc(plainPull(AI.pull.detail))}</small></p><div class="bar2"><span style="width:${pullPct(AI.pull.detail)}%"></span></div>`;
@@ -352,13 +352,13 @@ function aiHtml(){
     p.tasks.map(t=>{const cur=AI.current[t.task], same=cur===t.model;
       return `<tr><td><b>${esc(t.label)}</b></td><td><code>${esc(t.model)}</code> ${t.size} · ${t.quant}${t.num_ctx?` ⟦· ${t.num_ctx/1024}k ctx⟧`:''} · ${t.need_gb} GB ${WHERE[t.where]||''} ${t.installed?pill('ok','⟦Downloaded⟧'):pill('mute',t.download_gb+' ⟦GB download⟧')}
         ${same?'':`<br><small class="muted">⟦now:⟧ <code>${esc(cur)}</code>${t.num_ctx&&AI.current_ctx[t.task]!==t.num_ctx?` ⟦· ${AI.current_ctx[t.task]/1024}k ctx⟧`:''}</small>`}</td></tr>`}).join('')+`</table>`;
-  h+=`<div class="row">${ready?'':`<button class="btn" onclick="applyAI(false)" ${busy||os.state!=='ok'?'disabled':''}>⟦Use these settings⟧</button>`}<button class="btn" onclick="loadAI(true)">⟦Check again⟧</button></div>`;
-  if(p.alternative) h+=`<p><small>⟦<b>Option:</b> <code>${esc(p.alternative.model)}</code> for letters (${p.alternative.need_gb} GB). ${esc(p.alternative.why)}⟧</small></p><div class="row"><button class="btn" onclick="applyAI(true)" ${busy||os.state!=='ok'?'disabled':''}>⟦Use the bigger letter model⟧</button></div>`;
+  h+=`<div class="row">${ready?'':`<button class="btn" data-click="applyAI" data-args="[false]" ${busy||os.state!=='ok'?'disabled':''}>⟦Use these settings⟧</button>`}<button class="btn" data-click="loadAI" data-args="[true]">⟦Check again⟧</button></div>`;
+  if(p.alternative) h+=`<p><small>⟦<b>Option:</b> <code>${esc(p.alternative.model)}</code> for letters (${p.alternative.need_gb} GB). ${esc(p.alternative.why)}⟧</small></p><div class="row"><button class="btn" data-click="applyAI" data-args="[true]" ${busy||os.state!=='ok'?'disabled':''}>⟦Use the bigger letter model⟧</button></div>`;
   if(p.fallback) h+=`<p><small>⟦<b>Fallback:</b>⟧ ${esc(p.fallback)}</small></p>`;
   if(p.server_env){const env=Object.entries(p.server_env);
     const cmd=env.map(([k,v])=>mac?`launchctl setenv ${k} ${v}`:`setx ${k} ${v}`).join(mac?'; ':' & ');
     h+=`<p style="margin-top:10px"><small><b>⟦Optional speed-up for Ollama⟧</b> (⟦once, then quit and reopen Ollama):⟧ ${env.map(([k,v])=>`<code>${esc(k)}=${esc(v)}</code>`).join(' ')}. ⟦They halve the memory the context uses and stop models pushing each other out.⟧</small></p>
-      <div class="row"><button class="btn" onclick="copyText(${esc(JSON.stringify(cmd))});toast('Copied. Paste it in ${mac?'⟦Terminal⟧':'⟦Command Prompt⟧'}, then restart Ollama.')">⟦Copy the command⟧</button></div>`}
+      <div class="row"><button class="btn" ${jhOn('click','copyCmd',cmd,`Copied. Paste it in ${mac?'⟦Terminal⟧':'⟦Command Prompt⟧'}, then restart Ollama.`)}>⟦Copy the command⟧</button></div>`}
   h+=`<p><small>⟦<b>Why these models</b>⟧</small></p>${p.reasons.map(r=>`<p><small>${esc(r)}</small></p>`).join('')}
     ${p.tips.length?`<p><small>⟦<b>Tuning tips</b>⟧</small></p>`+p.tips.map(t=>`<p><small>${esc(t).replace(/`([^`]+)`/g,'<code>$1</code>')}</small></p>`).join(''):''}
     ${ol.loaded.length?`<p><small><b>⟦Loaded now:⟧</b> ${ol.loaded.map(m=>`⟦${esc(m.name)} ${m.size_gb} GB, ${Math.round(m.gpu_share*100)}% on GPU⟧`).join(' · ')}</small></p>`:''}
@@ -373,7 +373,7 @@ async function applyAI(alt){
   catch(e){toast(e.message,6000)}
 }
 function keychainName(){const k=S.keychain;return k.includes('Windows')?'⟦Windows Credential Manager⟧':k.includes('macOS')||k.includes('OS_X')?'⟦macOS Keychain⟧':k.startsWith('unavailable')?'⟦keychain (unavailable!)⟧':'⟦OS keychain⟧'}
-async function checkNow(b){b.disabled=true;b.textContent='⟦Checking…⟧';toast('⟦Checking Gmail…⟧',20000);
+async function checkNow(b=this){b.disabled=true;b.textContent='⟦Checking…⟧';toast('⟦Checking Gmail…⟧',20000);
   await load(true);const g=S&&S.gmail||{};
   const ok=g.state==='ok'||g.state==='expiring';
   toast(ok?`⟦Gmail works⟧${g.email?' ('+g.email+')':''}: ⟦checked just now⟧`:`⟦Gmail needs you:⟧ ${g.detail||g.state||'unknown'}`,8000)}
@@ -391,7 +391,7 @@ function notifyHtml(n,t){
     <div class="row"><label>⟦Daily digest at⟧ <input type="time" id="ndigest" value="${n.digest_time}"></label></div>
     <div class="row"><label><input type="checkbox" id="nquiet" ${q.enabled?'checked':''}> ⟦Quiet hours from⟧ <input type="time" id="nqs" value="${q.start}"> ⟦to⟧ <input type="time" id="nqe" value="${q.end}"></label></div>
     <p class="muted"><small>⟦During quiet hours nothing is sent. Alerts wait and arrive together when quiet hours end.⟧</small></p>
-    <div class="row"><button class="btn go" onclick="saveNotify()">⟦Save⟧</button><button class="btn" onclick="testNotify()">⟦Send a test to both⟧</button></div>`;
+    <div class="row"><button class="btn go" data-click="saveNotify">⟦Save⟧</button><button class="btn" data-click="testNotify">⟦Send a test to both⟧</button></div>`;
 }
 // Updates: the check against the public repo's GitHub Releases. Nothing downloads or installs without you.
 function updHtml(u){
@@ -409,11 +409,11 @@ function updHtml(u){
     if(u.can_install&&u.has_build){
       if(['downloading','verifying'].includes(pr.state)&&pr.version===u.latest) act=`<p>${pr.state==='downloading'?`⟦Downloading…⟧ ${mb(pr.done||0)} / ${mb(pr.total||0)}`:'⟦Checking the download and keeping a copy of your current version…⟧'}</p><progress max="${pr.total||1}" value="${pr.state==='downloading'?pr.done||0:pr.total||1}" style="width:100%"></progress>`;
       else if(u.downloaded) act=`<p><small>⟦Downloaded and checked. Installing closes Lock &amp; Land safely (it waits for any email being sent and backs up your data first), installs, and opens it again. It takes about a minute.⟧</small></p>
-        <div class="row"><button class="btn go" onclick="installUpd()">⟦Install now⟧</button><label><input type="checkbox" id="updonquit" ${u.install_on_quit?'checked':''} onchange="onQuitUpd(this.checked)"> ⟦Install when I quit instead⟧</label></div>`;
-      else act=`${pr.state==='failed'&&pr.version===u.latest?`<p class="warn"><small>⟦The download failed:⟧ ${esc(pr.error||'')}</small></p>`:''}<div class="row"><button class="btn go" onclick="downloadUpd()">⟦Download the update⟧</button><button class="btn" onclick="skipUpd('${esc(u.latest)}')">⟦Skip this version⟧</button></div>
+        <div class="row"><button class="btn go" data-click="installUpd">⟦Install now⟧</button><label><input type="checkbox" id="updonquit" ${u.install_on_quit?'checked':''} data-change="onQuitChk"> ⟦Install when I quit instead⟧</label></div>`;
+      else act=`${pr.state==='failed'&&pr.version===u.latest?`<p class="warn"><small>⟦The download failed:⟧ ${esc(pr.error||'')}</small></p>`:''}<div class="row"><button class="btn go" data-click="downloadUpd">⟦Download the update⟧</button><button class="btn" ${jhOn('click','skipUpd',u.latest)}>⟦Skip this version⟧</button></div>
         <small class="muted">⟦Nothing is installed until you press Install.⟧</small>`;
       act+=`<p><small>${ext(u.release_url,'⟦Release page on GitHub⟧')}</small></p>`;
-    } else act=`<div class="row"><a class="btn go" href="${esc(u.release_url)}" target="_blank" rel="noopener">⟦Open the download page⟧</a><button class="btn" onclick="skipUpd('${esc(u.latest)}')">⟦Skip this version⟧</button></div>
+    } else act=`<div class="row"><a class="btn go" href="${esc(u.release_url)}" target="_blank" rel="noopener">⟦Open the download page⟧</a><button class="btn" ${jhOn('click','skipUpd',u.latest)}>⟦Skip this version⟧</button></div>
       <small class="muted">${u.has_build?'⟦Download the installer for your computer from that page and run it. Your data and settings are kept.⟧':'⟦There is no installer for your computer in this release yet.⟧'}</small>${u.install_note==='mac_perm'?`<p class="muted"><small>⟦Lock &amp; Land can't update itself where it is installed with this account (only an administrator can change the Applications folder). Install it from the download page, or move the app to the Applications folder in your home folder and it will update itself from then on.⟧</small></p>`:''}`;
     h+=`<div class="banner"><b>${u.security?'⟦Security fix:⟧ ':''}⟦Version⟧ ${esc(u.latest)} ⟦is available.⟧</b>${u.notes?`<div style="white-space:pre-wrap;margin-top:.5em">${esc(u.notes)}</div>`:''}${act}</div>`;
   } else if(u.disabled!=='off') h+=`<p>${u.error?pill('warn','⟦Could not check⟧'):pill('ok','⟦Up to date⟧')}</p>`;  // a failed check proves nothing
@@ -422,20 +422,21 @@ function updHtml(u){
     <div class="row"><label>⟦Check for new versions⟧ ${sel('updch',u.settings.channel,[['stable','⟦Once a day⟧'],...(u.beta_available?[['beta','⟦Once a day, including test versions⟧']]:[]),['off','⟦Never⟧']])}</label>
       <label>⟦When there is one⟧ ${sel('updmode',u.settings.mode,[['ask','⟦Ask me before downloading and before installing⟧'],['notify','⟦Only tell me⟧']])}</label></div>
     <p class="muted"><small>⟦The app reads one small signed file from the Lock &amp; Land releases on GitHub. It sends nothing about you; GitHub sees your IP address, as with any download. How the alert reaches you is set under Notifications.⟧</small></p>
-    <div class="row"><button class="btn go" onclick="saveUpd()">⟦Save⟧</button><button class="btn" onclick="checkUpd()">⟦Check now⟧</button></div>`;
+    <div class="row"><button class="btn go" data-click="saveUpd">⟦Save⟧</button><button class="btn" data-click="checkUpd">⟦Check now⟧</button></div>`;
   return h}
 const saveUpd=()=>act(()=>api('/api/connections/updates',{channel:$('#updch').value,mode:$('#updmode').value}),'⟦Update settings saved⟧');
 const checkUpd=()=>act(()=>api('/api/connections/updates/check',{}),r=>r.updates.available?'⟦A new version is available⟧':r.updates.error?'⟦The update check failed. It will try again later.⟧':'⟦You have the latest version⟧');
 const downloadUpd=()=>act(()=>api('/api/connections/updates/download',{}),'⟦Downloading the update…⟧');
 const installUpd=()=>{if(confirm('⟦Close Lock & Land now, install the update and open it again?⟧'))act(()=>api('/api/connections/updates/install',{}),'⟦Closing to install the update…⟧')};
 const onQuitUpd=on=>act(()=>api('/api/connections/updates/install-on-quit',{on}),on?'⟦The update will install when you quit⟧':'⟦OK, it will not install when you quit⟧');
+function onQuitChk(){onQuitUpd(this.checked)}
 const skipUpd=v=>act(()=>api('/api/connections/updates/skip',{version:v}),'⟦This version will not be offered again⟧');
 let RL=null;
 function rlHtml(r){RL=RL||JSON.parse(JSON.stringify(r));r=RL;
   const opt=(id,v,list)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
   const chk=(id,on,l)=>`<label><input type="checkbox" id="${id}" ${on?'checked':''}> ${l}</label>`;
   const sites=r.sites.map((s,i)=>`<div class="row"><label style="min-width:9em"><input type="checkbox" data-rls="${i}" ${s.on?'checked':''}> ${esc(r.names[s.id]||s.id)}</label>
-    <button class="btn" type="button" onclick="rlMove(${i},-1)" ${i?'':'disabled'} aria-label="⟦Move up⟧">↑</button><button class="btn" type="button" onclick="rlMove(${i},1)" ${i<r.sites.length-1?'':'disabled'} aria-label="⟦Move down⟧">↓</button></div>`).join('');
+    <button class="btn" type="button" ${jhOn('click','rlMove',i,-1)} ${i?'':'disabled'} aria-label="⟦Move up⟧">↑</button><button class="btn" type="button" ${jhOn('click','rlMove',i,1)} ${i<r.sites.length-1?'':'disabled'} aria-label="⟦Move down⟧">↓</button></div>`).join('');
   const SP={review:'⟦To review⟧',apply:'⟦Waiting for you⟧',all_jobs:'⟦All jobs⟧',tracker:'⟦Tracker⟧'};
   return `<h2>⟦Links to what employees say about a company⟧</h2>
     <p class="muted"><small>⟦Point at a company name in a job ad to get links to its employee reviews. They open in your browser; Lock &amp; Land never reads these sites and shows no score.⟧</small></p>
@@ -450,7 +451,7 @@ function rlHtml(r){RL=RL||JSON.parse(JSON.stringify(r));r=RL;
       <label>⟦Card width⟧ <input type="number" id="rlwidth" min="200" max="380" step="10" value="${r.width_px}" style="width:5.5em"> px</label></div>
     <div class="row">${chk('rlini',r.initials,'⟦Site initial badges⟧')} ${chk('rlfoot',r.footer_note,'⟦Note that the app doesn’t read these sites⟧')}</div>
     <p><b>⟦Where it shows⟧</b></p><div class="row">${Object.keys(SP).map(k=>chk('rlsp_'+k,r.spots[k],SP[k])).join(' ')}</div>
-    <div class="row"><button class="btn go" onclick="saveRL()">⟦Save⟧</button></div>`}
+    <div class="row"><button class="btn go" data-click="saveRL">⟦Save⟧</button></div>`}
 function rlRead(){const r=RL;r.enabled=$('#rlon').checked;r.kununu_dach_only=$('#rldach').checked;r.trigger=$('#rltrig').value;r.delay_ms=+$('#rldelay').value;
   r.placement=$('#rlplace').value;r.cue=$('#rlcue').value;r.style=$('#rlstyle').value;r.width_px=+$('#rlwidth').value;r.initials=$('#rlini').checked;r.footer_note=$('#rlfoot').checked;
   document.querySelectorAll('#revlinks [data-rls]').forEach(c=>{r.sites[+c.dataset.rls].on=c.checked});for(const k in r.spots)r.spots[k]=$('#rlsp_'+k).checked}
@@ -467,9 +468,9 @@ function tgHtml(t){
   const bot=t.bot?ext('https://t.me/'+encodeURIComponent(t.bot),'@'+esc(t.bot)):'⟦your bot⟧';
   const steps=[
     `⟦In Telegram, open⟧ ${ext('https://t.me/BotFather','@BotFather')}, send <b>/newbot</b> ⟦and follow its two questions (a name, then a username ending in⟧ <i>bot</i>⟦). It replies with a⟧ <b>token</b>: ⟦a long code like⟧ <code>123456789:AAH…</code>.${t.has_token?' '+pill('ok','⟦Done⟧'):''}`,
-    `⟦Copy the token, paste it below and press <b>Save</b>. Lock &amp; Land checks it straight away.⟧<div class="row"><input type="password" id="tg" placeholder="${t.has_token?'⟦Token saved. Paste a new one to replace it⟧':'⟦Paste the bot token here⟧'}"><button class="btn${t.has_token?'':' go'}" onclick="saveTg()">⟦Save⟧</button></div>`,
-    `⟦Press⟧ <b>⟦Find my chat⟧</b>. ⟦It shows a 6-digit code: send it to⟧ ${bot} ⟦in Telegram (or tap the link), then press⟧ <b>⟦Find my chat⟧</b> ⟦again. The code works for 10 minutes.⟧${t.chat_set?' '+pill('ok',t.who?'⟦Connected:⟧ '+t.who:'⟦Connected⟧'):''}${TGCODE&&t.bot?`<p>⟦Your code:⟧ <b><code>${esc(TGCODE)}</code></b> · ${ext('https://t.me/'+encodeURIComponent(t.bot)+'?start='+encodeURIComponent(TGCODE),'⟦Open the bot with this code⟧')}</p>`:''}<div class="row"><button class="btn${t.has_token&&!t.chat_set?' go':''}" onclick="tgConnect()" ${t.has_token?'':'disabled'}>⟦Find my chat⟧</button></div>`,
-    `⟦Press <b>Send test message</b>. A message should arrive in Telegram within a few seconds.⟧<div class="row"><button class="btn${t.has_token&&t.chat_set?' go':''}" onclick="tgTest()" ${t.has_token&&t.chat_set?'':'disabled'}>⟦Send test message⟧</button>${t.has_token&&t.chat_set?`<button class="btn" onclick="tgEnable(${!t.enabled})">${t.enabled?'⟦Turn alerts off⟧':'⟦Turn alerts on⟧'}</button>`:''}</div>`,
+    `⟦Copy the token, paste it below and press <b>Save</b>. Lock &amp; Land checks it straight away.⟧<div class="row"><input type="password" id="tg" placeholder="${t.has_token?'⟦Token saved. Paste a new one to replace it⟧':'⟦Paste the bot token here⟧'}"><button class="btn${t.has_token?'':' go'}" data-click="saveTg">⟦Save⟧</button></div>`,
+    `⟦Press⟧ <b>⟦Find my chat⟧</b>. ⟦It shows a 6-digit code: send it to⟧ ${bot} ⟦in Telegram (or tap the link), then press⟧ <b>⟦Find my chat⟧</b> ⟦again. The code works for 10 minutes.⟧${t.chat_set?' '+pill('ok',t.who?'⟦Connected:⟧ '+t.who:'⟦Connected⟧'):''}${TGCODE&&t.bot?`<p>⟦Your code:⟧ <b><code>${esc(TGCODE)}</code></b> · ${ext('https://t.me/'+encodeURIComponent(t.bot)+'?start='+encodeURIComponent(TGCODE),'⟦Open the bot with this code⟧')}</p>`:''}<div class="row"><button class="btn${t.has_token&&!t.chat_set?' go':''}" data-click="tgConnect" ${t.has_token?'':'disabled'}>⟦Find my chat⟧</button></div>`,
+    `⟦Press <b>Send test message</b>. A message should arrive in Telegram within a few seconds.⟧<div class="row"><button class="btn${t.has_token&&t.chat_set?' go':''}" data-click="tgTest" ${t.has_token&&t.chat_set?'':'disabled'}>⟦Send test message⟧</button>${t.has_token&&t.chat_set?`<button class="btn" ${jhOn('click','tgEnable',!t.enabled)}>${t.enabled?'⟦Turn alerts off⟧':'⟦Turn alerts on⟧'}</button>`:''}</div>`,
   ];
   const last=TGMSG||(t.last&&t.last.at?{ok:t.last.ok,detail:(t.last.ok?'⟦Last message sent⟧ ':'⟦Last message failed⟧ ')+t.last.at.replace('T',' ')+(t.last.ok?'':': '+t.last.detail)}:null);
   return `<h2>Telegram ${st}</h2>
@@ -484,6 +485,10 @@ async function saveTg(){if(!$('#tg').value.trim())return toast('⟦Paste the tok
 const tgConnect=()=>tgRun('/api/connections/telegram/connect');
 const tgTest=()=>tgRun('/api/connections/telegram/test');
 const tgEnable=on=>act(()=>api('/api/connections/telegram/enabled',{enabled:on}),on?'⟦Telegram alerts on⟧':'⟦Telegram alerts off⟧');
+const keySaved=()=>act(()=>api('/api/connections/recovery-key/saved',{}),'⟦Great, marked as saved⟧');
+const backupNow=()=>act(()=>api('/api/connections/backup/now',{}),'⟦Checked and backed up⟧');
+const copyKey=k=>copyText(k).then(()=>toast('⟦Copied. Paste it into your password manager now.⟧'));
+function copyCmd(cmd,msg){copyText(cmd);toast(msg)}
 async function act(fn,msg){try{const r=await fn();if(msg)toast(typeof msg==='function'?msg(r):msg);await load(true);return r}catch(e){toast(e.message,6000)}}
 const toggleSource=(k,on)=>act(()=>api('/api/connections/source',{key:k,enabled:on}),on?'⟦Turned on: the next fetch uses it⟧':'⟦Turned off⟧');
 const resetSources=()=>act(()=>api('/api/connections/sources/reset',{}),'⟦Back to the suggested job sites⟧');
@@ -496,7 +501,7 @@ const pull=()=>act(()=>api('/api/connections/ollama/pull',{}),'⟦Downloading mo
 const encryptAll=()=>act(()=>api('/api/connections/encrypt',{}),r=>`⟦Encrypted ${r.encrypted.length} file(s)⟧`);
 async function loadClient(){const f=$('#cfile').files[0];if(!f)return toast('⟦Choose the client_secret_….json file first⟧');const t=await f.text();act(()=>api('/api/connections/gmail/client',{json:t}),'⟦OAuth client saved to the keychain⟧')}
 async function showKey(){if(!confirm('⟦Show the recovery key on screen? Make sure nobody is looking at your screen.⟧'))return;try{const r=await api('/api/connections/recovery-key',{confirm:'show'});
-  $('#keyout').innerHTML=`<p class="key">${esc(r.key)}</p><div class="row"><button class="btn go" onclick="copyText(${esc(JSON.stringify(r.key))}).then(()=>toast('⟦Copied. Paste it into your password manager now.⟧'))">⟦Copy⟧</button>${S.recovery_saved?'':`<button class="btn" onclick="act(()=>api('/api/connections/recovery-key/saved',{}),'⟦Great, marked as saved⟧')">⟦I've saved it⟧</button>`}</div>`}catch(e){toast(e.message)}}
+  $('#keyout').innerHTML=`<p class="key">${esc(r.key)}</p><div class="row"><button class="btn go" ${jhOn('click','copyKey',r.key)}>⟦Copy⟧</button>${S.recovery_saved?'':`<button class="btn" data-click="keySaved">⟦I've saved it⟧</button>`}</div>`}catch(e){toast(e.message)}}
 async function exportBackup(){const w=window.pywebview&&window.pywebview.api;
   const p=w&&w.pick_folder?await w.pick_folder():prompt('⟦Folder to save the backup in (another drive or a USB stick is best):⟧');if(!p)return;
   act(()=>api('/api/connections/backup/export',{path:p}),r=>'⟦Backup saved:⟧ '+r.path)}
@@ -536,10 +541,10 @@ function apMount(){const slot=$('#apslot');if(!slot||!JP)return;
   slot.replaceWith(AP.el)}
 function apDraw(){const d=AP.draft,b=apBase(d);
   const sw=k=>{const p=k==='custom'?(d.key==='custom'?d:AP.custom):JP.PRESETS[k];
-    return `<button class="btn" type="button" data-k="${k}" aria-pressed="${d.key===k}" onclick="apPick('${k}')">${p?`<span class="dots">${['bg','card','ink','acc'].map(c=>`<span style="background:${p.light[c]}"></span>`).join('')}</span>`:''}${PNAME[k]}</button>`};
+    return `<button class="btn" type="button" data-k="${k}" aria-pressed="${d.key===k}" ${jhOn('click','apPick',k)}>${p?`<span class="dots">${['bg','card','ink','acc'].map(c=>`<span style="background:${p.light[c]}"></span>`).join('')}</span>`:''}${PNAME[k]}</button>`};
   AP.el.innerHTML=`<h2>⟦Colour theme⟧</h2><p class="muted"><small>⟦Pick a theme or set your own four colours for light and dark mode. The preview shows the app in them; nothing changes until you press <b>Apply</b>. Grey text, status colours and text box edges are worked out from your four and kept readable.⟧</small></p>
     <div class="aps">${Object.keys(JP.PRESETS).map(sw).join('')}${sw('custom')}</div>
-    <table class="apc"><tr><th></th><th>⟦Light mode⟧</th><th>⟦Dark mode⟧</th></tr>${Object.keys(KNAME).map(k=>`<tr><td>${KNAME[k]}</td>${['light','dark'].map(m=>`<td><input type="color" id="apc-${m}-${k}" value="${JP.hex(b[m][k])}" aria-label="${KNAME[k]}, ${m==='dark'?'⟦Dark mode⟧':'⟦Light mode⟧'}" oninput="apSet('${m}','${k}',this.value)"></td>`).join('')}</tr>`).join('')}</table>
+    <table class="apc"><tr><th></th><th>⟦Light mode⟧</th><th>⟦Dark mode⟧</th></tr>${Object.keys(KNAME).map(k=>`<tr><td>${KNAME[k]}</td>${['light','dark'].map(m=>`<td><input type="color" id="apc-${m}-${k}" value="${JP.hex(b[m][k])}" aria-label="${KNAME[k]}, ${m==='dark'?'⟦Dark mode⟧':'⟦Light mode⟧'}" ${jhOn('input','apInput',m,k)}></td>`).join('')}</tr>`).join('')}</table>
     <div id="apv"></div>`;
   apUpdate()}
 function apUpdate(){const d=AP.draft,b=apBase(d),iss=apIssues(b),same=JSON.stringify(apStore(d))===JSON.stringify(apStore(apSaved()));if(d.key==='custom')AP.custom=apCopy(d);
@@ -548,13 +553,18 @@ function apUpdate(){const d=AP.draft,b=apBase(d),iss=apIssues(b),same=JSON.strin
   const verdict=iss.length?`<p class="bad"><small><b>⟦Some text would be hard to read:⟧</b></small></p><ul class="apx">${iss.slice(0,8).map(x=>{const f=FGNAME[x.fg]||x.fg,g=BGNAME[x.bg]||x.bg,r=x.ratio.toFixed(1),n=x.need;return `<li>${x.mode==='dark'?'⟦Dark mode⟧':'⟦Light mode⟧'}: ${`⟦${f} on ${g}: ${r} to 1, needs ${n} to 1⟧`}</li>`}).join('')}${iss.length>8?`<li>${`⟦and ${iss.length-8} more⟧`}</li>`:''}</ul>`
     :`<p class="ok"><small>⟦&#10003; Readable in both modes: every text passes WCAG AA (4.5 to 1), text box edges and the focus ring pass 3 to 1. Lowest text contrast:⟧ ${Math.min(apLowest(tl),apLowest(td)).toFixed(1)} ⟦to 1.⟧</small></p>`;
   AP.el.querySelector('#apv').innerHTML=`<div class="pvs">${pvHtml(tl,'light')}${pvHtml(td,'dark')}</div>${verdict}
-    <div class="row"><button class="btn go" type="button" onclick="apApply()" ${iss.length||same?'disabled':''}>⟦Apply⟧</button>${iss.length?`<button class="btn" type="button" onclick="apFix()">⟦Fix it for me⟧</button>`:''}<button class="btn" type="button" onclick="apCancel()" ${same?'disabled':''}>⟦Cancel⟧</button>${d.key!=='lockland'?`<button class="btn" type="button" onclick="apPick('lockland')">⟦Back to the default colours⟧</button>`:''}</div>
+    <div class="row"><button class="btn go" type="button" data-click="apApply" ${iss.length||same?'disabled':''}>⟦Apply⟧</button>${iss.length?`<button class="btn" type="button" data-click="apFix">⟦Fix it for me⟧</button>`:''}<button class="btn" type="button" data-click="apCancel" ${same?'disabled':''}>⟦Cancel⟧</button>${d.key!=='lockland'?`<button class="btn" type="button" data-click="apPick" data-args='["lockland"]'>⟦Back to the default colours⟧</button>`:''}</div>
     ${iss.length?'<p class="muted"><small>⟦Apply stays off until everything is readable. <b>Fix it for me</b> moves your colours just enough.⟧</small></p>':''}`}
 function apPick(k){AP.draft=k==='custom'?(AP.draft.key==='custom'?AP.draft:{key:'custom',...apCopy(AP.custom||apBase(AP.draft))}):{key:k};apDraw()}
+function apInput(m,k){apSet(m,k,this.value)}
 function apSet(m,k,v){if(AP.draft.key!=='custom')AP.draft={key:'custom',...apCopy(apBase(AP.draft))};AP.draft[m][k]=v;apUpdate()}
 function apFix(){const b=apBase(AP.draft);AP.draft={key:'custom',light:JP.fix(b.light,'light'),dark:JP.fix(b.dark,'dark')};apDraw();toast('⟦Colours adjusted. Check the preview, then press Apply.⟧')}
 function apCancel(){AP.draft=apSaved();apDraw()}
 function apApply(){const d=AP.draft;if(apIssues(apBase(d)).length)return;window.jhSetPalette(apStore(d));apUpdate();toast('⟦Colours applied to every page⟧')}
+jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,
+  restoreKey,encryptAll,restoreBackup,backupNow,retire,moveHome,checkNow,forgetApp,saveApp,useOauth,loadClient,signin,signout,useApp,
+  loadAI,startOllama,applyAI,copyCmd,saveNotify,testNotify,installUpd,onQuitChk,downloadUpd,skipUpd,saveUpd,checkUpd,rlMove,saveRL,
+  saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel});
 load(false).then(()=>loadAI(false));
 </script>
 </body>
