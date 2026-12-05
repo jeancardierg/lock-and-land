@@ -105,16 +105,16 @@ def test_ollama_states_warn():
 
 def test_apply_writes_models_and_context(tmp_path):
     cfg = tmp_path / "config.yaml"
-    cfg.write_text(yaml.safe_dump({"llm": {"ollama": {"host": "http://localhost:11434"}, "models": {"vision": ""}}}))
+    cfg.write_text(yaml.safe_dump({"llm": {"ollama": {"host": "http://localhost:11434"}, "models": {"writer": "old-model"}}}))
     plan = A.recommend(pc(32, gpu("RTX 4060", 8)), RUNNING)
     A.apply(plan, cfg, use_alternative=True)
     raw = yaml.safe_load(cfg.read_text())
-    assert raw["llm"]["models"]["writer"] == "qwen2.5:14b" and raw["llm"]["models"]["vision"] == ""
+    assert raw["llm"]["models"]["writer"] == "qwen2.5:14b"
     assert raw["llm"]["num_ctx"]["checker"] == 4096 and raw["llm"]["tuned_for"]
     assert list(tmp_path.glob("config.yaml.bak-*"))
     from jobhunter import llm
     loaded = {"llm": raw["llm"]}
-    assert llm.task_ctx(loaded, "checker") == 4096 and llm.task_ctx(loaded, "vision") == 8192
+    assert llm.task_ctx(loaded, "checker") == 4096
     assert A.recommend(pc(32, gpu("RTX 4060", 8)), RUNNING,
                        {t: llm.model(loaded, t) for t in ("writer", "extractor", "checker", "embed")})["applied"] is False
 

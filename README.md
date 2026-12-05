@@ -179,7 +179,6 @@ python -m venv .venv
 .venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip ...
 .venv/bin/python -m pytest -q                     # runs on the fictional sample profile in tests/fixtures
 .venv/bin/python -m jobhunter doctor              # checks your setup
-.venv/bin/python -m jobhunter run                 # one fetch, score and draft cycle in the terminal (never sends)
 ```
 
 - Installers: `packaging/build_windows.ps1` (needs Inno Setup 6) and `packaging/build_mac.sh`. GitHub Actions

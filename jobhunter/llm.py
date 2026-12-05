@@ -2,7 +2,7 @@
 
 - ollama_structured(): JSON Schema in Ollama's `format`, so decoding is constrained to valid output.
 - embed(): vectors from a local embedding model (bge-m3 by default).
-Models per task come from config `llm.models` (writer / extractor / checker / embed / vision).
+Models per task come from config `llm.models` (writer / extractor / checker / embed).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import requests
 log = logging.getLogger(__name__)
 
 DEFAULT_MODELS = {"writer": "qwen2.5:14b", "extractor": "qwen2.5:7b-instruct", "checker": "qwen2.5:7b-instruct",
-                  "embed": "bge-m3", "vision": "qwen2.5vl:7b"}
+                  "embed": "bge-m3"}
 
 
 def _o(cfg: dict) -> dict:
@@ -92,7 +92,6 @@ TASK_OPTIONS = {
     "writer": {"top_p": 0.9, "repeat_penalty": 1.05, "num_predict": 1400},
     "extractor": {"top_p": 0.9, "repeat_penalty": 1.0, "num_predict": 1500},
     "checker": {"top_p": 0.9, "repeat_penalty": 1.0, "num_predict": 800},
-    "vision": {"top_p": 0.9, "repeat_penalty": 1.0, "num_predict": 1200},
 }
 CHARS_PER_TOKEN = 3.0  # conservative for English + Spanish with Qwen's tokenizer (real: ~3.5-4)
 
@@ -138,15 +137,12 @@ def _extract_json(text: str) -> Any:
 
 
 def chat(cfg: dict, system: str, prompt: str, *, task: str = "writer", fmt: Any = None, temperature: float = 0.2,
-         num_ctx: int | None = None, images: list[str] | None = None) -> str:
+         num_ctx: int | None = None) -> str:
     o = _o(cfg)
-    user: dict[str, Any] = {"role": "user", "content": prompt}
-    if images:
-        user["images"] = images  # base64 PNGs, vision models only
     body: dict[str, Any] = {
         "model": model(cfg, task), "stream": False, "keep_alive": o.get("keep_alive", "10m"),
         "options": {**options(cfg, task), "temperature": temperature, "num_ctx": num_ctx or task_ctx(cfg, task)},
-        "messages": [{"role": "system", "content": system}, user],
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
     }
     if fmt is not None:
         body["format"] = fmt
@@ -223,10 +219,10 @@ def unload(cfg: dict, task: str) -> bool:
 
 
 def structured(cfg: dict, system: str, prompt: str, schema: dict, *, task: str = "extractor",
-               temperature: float = 0.0, num_ctx: int | None = None, images: list[str] | None = None) -> dict:
+               temperature: float = 0.0, num_ctx: int | None = None) -> dict:
     """Schema-constrained output (Ollama >= 0.5 accepts a JSON Schema in `format`)."""
     return _extract_json(chat(cfg, system, prompt, task=task, fmt=schema, temperature=temperature,
-                              num_ctx=num_ctx, images=images))
+                              num_ctx=num_ctx))
 
 
 def ollama_json(cfg: dict, system: str, prompt: str, task: str = "extractor", schema: dict | None = None,

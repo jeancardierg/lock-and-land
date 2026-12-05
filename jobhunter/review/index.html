@@ -96,7 +96,7 @@ main{animation:jh-in .22s var(--ease) both}
 <main id="main"><div class="empty">⟦Loading…⟧</div></main>
 <div class="bar" id="bar"></div>
 <script>
-const copyText=t=>window.jhCopy?window.jhCopy(t):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('⟦Copy is not available here: select the text and press Ctrl+C⟧'));
+const copyText=(t,secret)=>window.jhCopy?window.jhCopy(t,secret):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('⟦Copy is not available here: select the text and press Ctrl+C⟧'));
 window.jhGo=window.jhGo||(p=>{location.href=p});  // in the app window, pages load through the app
 let Q={review:[],waiting:[]},i=0,view='review',editing=false,pending=null,FC={},wantId=null;  // FC: full review cards by job id (the queue sends only the open one); wantId: the card to open on (#review=<id>)
 const $=s=>document.querySelector(s), esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
@@ -136,7 +136,7 @@ function renderAdd(){const m=$('#main');$('#bar').innerHTML='';
    <p><button class="btn go" onclick="addJob()">⟦Add and write the letter⟧</button></p></div>`}
 async function addJob(){if(addJob.on)return;addJob.on=true;const v=id=>$(id).value.trim();try{const d=await api('/api/jobs/add',{title:v('#a-title'),company:v('#a-company'),location:v('#a-loc'),url:v('#a-url'),apply_email:v('#a-email'),tailor_cv:$('#a-cv').checked,text:$('#a-text').value});toast(d.done,7000);renderAdd();J=null}catch(e){toast(e.message,6000)}finally{addJob.on=false}}  // a double click sends the ad once
 function render(){const m=$('#main'),bar=$('#bar');if(view==='all'||view==='add'||view==='tracker'||view==='recruiters')return;  // Add a job keeps what you typed through the 30 s refresh
-  if(view==='waiting'){bar.innerHTML='';if(!Q.waiting.length){m.innerHTML='⟦<div class="empty">Nothing is waiting for you.</div>⟧';return}
+  if(view==='waiting'){bar.innerHTML='';if(!Q.waiting.length){m.innerHTML='⟦<div class="empty">Nothing is waiting for you.</div>⟧'+'<div id="accts"></div>';loadAccounts();return}
     m.innerHTML=Q.waiting.map(c=>{const msg=c.route==='email'?'⟦Approved, but the email was not sent. Open Configuration to check Gmail, or apply on the site instead.⟧':c.url?'⟦Apply on the site in your usual browser: paste the letter (and any screening answers), send it there, then press I applied.⟧':'⟦Apply the way the ad says, then press I applied.⟧';
       return `<div class="card"><h2>${esc(c.title)}</h2><div class="pills"><span class="pill">${coName(c,'apply')}</span><span class="pill">${esc(howTo(c))}</span><span class="pill warn">⟦apply now⟧</span></div><p>${msg}</p>
       ${c.url?`<button class="btn go" onclick="window.open(${jsq(c.url)},'_blank')">⟦Open in my usual browser⟧</button> `:''}<button class="btn" onclick="copyLetter(${c.id})">⟦Copy letter⟧${c.answers&&c.answers.length?' ⟦and answers⟧':''}</button> ${c.tailored_cv?`<button class="btn" onclick="cvAct(${c.id},'open',{what:'pdf'})">⟦Open CV⟧</button> <button class="btn" onclick="cvAct(${c.id},'open',{what:'folder'})">⟦Show CV folder⟧</button> `:`<button class="btn" onclick="cvAct(${c.id},'build')">⟦Tailor CV⟧</button> `} <button class="btn" onclick="act(${c.id},'submitted')">⟦I applied⟧</button> <button class="btn" onclick="act(${c.id},'reject',{reason:'gave up'})">⟦Drop it⟧</button></div>`}).join('')+'<div id="accts"></div>';loadAccounts();return}
@@ -171,10 +171,12 @@ function showReasons(){const r=$('#reasons');if(r)r.classList.toggle('on')}
 let ACCTS=null;
 async function copyLetter(id){try{const d=await api(`/api/jobs/${id}/handoff`);await copyText(d.copy);toast('⟦Copied. Paste it into the application.⟧')}catch(e){toast(e.message||'⟦Copy failed⟧',6000)}}
 async function loadAccounts(){const el=$('#accts');if(!el)return;try{if(ACCTS===null)ACCTS=(await api('/api/accounts')).accounts||[];}catch(e){ACCTS=[]}
-  if(!ACCTS.length){el.innerHTML='';return}
-  el.innerHTML=`<div class="card"><h2>⟦Saved job site passwords⟧</h2><p class="muted"><small>⟦Passwords an earlier version of Lock &amp; Land made for job site accounts. They are kept in your keychain only. Copying or forgetting one asks on this computer first.⟧</small></p><table><tr><th>⟦Site⟧</th><th>⟦Email⟧</th><th></th></tr>${ACCTS.map((a,k)=>`<tr><td>${esc(a.site)}</td><td>${esc(a.email||'')}</td><td><button class="btn" onclick="acctPw(${k})">⟦Copy password⟧</button> <button class="btn" onclick="acctForget(${k})">⟦Forget⟧</button></td></tr>`).join('')}</table></div>`}
-async function acctPw(k){try{const d=await api('/api/accounts/reveal',{site:ACCTS[k].site});await copyText(d.password);toast(d.done)}catch(e){toast(e.message,6000)}}
-async function acctForget(k){if(!confirm(`⟦Forget the saved account for ${ACCTS[k].site}?⟧`))return;try{const d=await api('/api/accounts/forget',{site:ACCTS[k].site});ACCTS=null;toast(d.done);await load(true)}catch(e){toast(e.message,6000)}}
+  if(!ACCTS.length){el.innerHTML='';return}const shown=ACCTS.some(a=>'password' in a);
+  el.innerHTML=`<div class="card"><h2>⟦Saved job site passwords⟧</h2><p class="muted"><small>⟦Passwords an earlier version of Lock &amp; Land made for job site accounts. The app no longer uses them: save them in your password manager, then let the app forget them.⟧</small></p><table><tr><th>⟦Site⟧</th><th>⟦Email⟧</th>${shown?'<th>⟦Password⟧</th><th></th>':''}</tr>${ACCTS.map((a,k)=>`<tr><td>${esc(a.site)}</td><td>${esc(a.email||'')}</td>${shown?`<td><code>${esc(a.password||'')}</code></td><td><button class="btn" onclick="acctPw(${k})">⟦Copy password⟧</button></td>`:''}</tr>`).join('')}</table><div class="row">${shown?'':'<button class="btn" onclick="acctShow()">⟦Show all saved site passwords⟧</button> '}<button class="btn" onclick="acctForget()">⟦I have saved them: forget them⟧</button></div></div>`}
+async function acctShow(){try{ACCTS=(await api('/api/accounts/reveal',{})).accounts||[];loadAccounts()}catch(e){toast(e.message,6000)}}
+// secret: kept out of Windows clipboard history
+async function acctPw(k){try{await copyText(ACCTS[k].password,true);toast('⟦Password copied.⟧')}catch(e){toast(e.message,6000)}}
+async function acctForget(){try{const d=await api('/api/accounts/forget',{});ACCTS=null;toast(d.done);await load(true)}catch(e){toast(e.message,6000)}}
 async function act(id,what,body={}){try{const d=await api(`/api/jobs/${id}/${what}`,body);toast(d.done||'⟦Done⟧');await load(true)}catch(e){render();toast(e.message,6000)}}
 // one approve at a time: a double click (or A pressed twice) must not approve the same card twice
 async function approve(extra={}){if(approve.on)return;approve.on=true;try{await approveNow(extra)}finally{approve.on=false}}

@@ -168,7 +168,7 @@ window.open=function(u){u=String(u||'');if(u.startsWith('/'))window.jhGo(u);else
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented)return;
   const h=(a.getAttribute('href')||'').trim();if(!h||h.startsWith('#'))return;
   e.preventDefault();if(h.startsWith('/'))window.jhGo(h);else if(/^(https?|mailto):/i.test(h))api().then(x=>x.external(h))},true);
-window.jhCopy=async t=>{const ok=await (await api()).copy(String(t??''));if(ok===false)throw new Error('Could not copy to the clipboard');return true};
+window.jhCopy=async(t,secret)=>{const a=await api(),s=String(t??''),ok=await (secret?a.copy(s,true):a.copy(s));if(ok===false)throw new Error('Could not copy to the clipboard');return true};
 try{if(navigator.clipboard)navigator.clipboard.writeText=window.jhCopy;else Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:window.jhCopy}})}catch(e){}
 window.__jhErrors=[];addEventListener('error',e=>window.__jhErrors.push(String(e.message||e.type)));
 addEventListener('unhandledrejection',e=>window.__jhErrors.push('promise: '+String(e.reason&&e.reason.message||e.reason)));
@@ -342,8 +342,9 @@ def _error_page(msg: str, path: str) -> str:
             f"<p><button onclick=\"jhGo({escape(json.dumps(path))})\">Try again</button></p></body>")
 
 
-def _win_copy(text: str) -> bool:
-    """Unicode text onto the Windows clipboard (CF_UNICODETEXT), so accents and symbols survive."""
+def _win_copy(text: str, secret: bool = False) -> bool:
+    """Unicode text onto the Windows clipboard (CF_UNICODETEXT), so accents and symbols survive. A secret (a saved
+    site password) is also marked so Windows keeps it out of clipboard history and cloud sync (Win+V)."""
     import ctypes
     from ctypes import wintypes
     k32, u32 = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("user32", use_last_error=True)
@@ -352,7 +353,20 @@ def _win_copy(text: str) -> bool:
     k32.GlobalUnlock.argtypes, k32.GlobalFree.argtypes = [wintypes.HGLOBAL], [wintypes.HGLOBAL]
     u32.OpenClipboard.argtypes, u32.SetClipboardData.argtypes = [wintypes.HWND], [wintypes.UINT, wintypes.HANDLE]
     u32.SetClipboardData.restype = wintypes.HANDLE
-    data = (text + "\0").encode("utf-16-le")
+    u32.RegisterClipboardFormatW.argtypes, u32.RegisterClipboardFormatW.restype = [wintypes.LPCWSTR], wintypes.UINT
+
+    def put(fmt: int, data: bytes) -> bool:
+        h = k32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+        if not h:
+            return False
+        p = k32.GlobalLock(h)
+        ctypes.memmove(p, data, len(data))
+        k32.GlobalUnlock(h)
+        if not u32.SetClipboardData(fmt, h):  # on success Windows owns the memory
+            k32.GlobalFree(h)
+            return False
+        return True
+
     for _ in range(10):  # another app may hold the clipboard for a moment
         if u32.OpenClipboard(None):
             break
@@ -361,15 +375,15 @@ def _win_copy(text: str) -> bool:
         return False
     try:
         u32.EmptyClipboard()
-        h = k32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
-        if not h:
+        if not put(13, (text + "\0").encode("utf-16-le")):  # CF_UNICODETEXT
             return False
-        p = k32.GlobalLock(h)
-        ctypes.memmove(p, data, len(data))
-        k32.GlobalUnlock(h)
-        if not u32.SetClipboardData(13, h):  # CF_UNICODETEXT; on success Windows owns the memory
-            k32.GlobalFree(h)
-            return False
+        if secret:
+            zero = (0).to_bytes(4, "little")  # DWORD 0 = "no"
+            for name, data in (("ExcludeClipboardContentFromMonitorProcessing", zero),
+                               ("CanIncludeInClipboardHistory", zero), ("CanUploadToCloudClipboard", zero)):
+                if not put(u32.RegisterClipboardFormatW(name), data):
+                    u32.EmptyClipboard()  # never leave a password on the clipboard without the flags
+                    return False
         return True
     finally:
         u32.CloseClipboard()
@@ -412,13 +426,14 @@ class Bridge:
             webbrowser.open(str(url))
         return True
 
-    def copy(self, text):
+    def copy(self, text, secret=False):
         """The page's clipboard. The window's pages have no secure origin, so navigator.clipboard doesn't exist
-        there: every Copy button comes here. Returns False if nothing could be copied."""
+        there: every Copy button comes here. secret: keep it out of Windows clipboard history. Returns False if
+        nothing could be copied."""
         text = str(text or "")
         try:
             if sys.platform == "win32":
-                return _win_copy(text)
+                return _win_copy(text, bool(secret))
             if sys.platform == "darwin":
                 return subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=False).returncode == 0
         except OSError as e:
