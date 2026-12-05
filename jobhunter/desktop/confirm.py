@@ -10,9 +10,9 @@ confirmations stay the only check, as before.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
+import re
 import subprocess
 import sys
 
@@ -26,6 +26,13 @@ def active() -> bool:
 
 
 IDYES = 6
+
+
+def _q(s: str) -> str:
+    """An AppleScript string literal. AppleScript doesn't read JSON's \\u00e9 escapes, so accented text goes in as it
+    is; only backslashes and quotes are escaped, and control characters other than new lines and tabs become spaces."""
+    s = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", str(s))
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _win_box(text: str, flags: int, timeout_s: int) -> int:
@@ -60,7 +67,7 @@ def ask(question: str, detail: str = "", timeout_s: int = 180) -> bool:
             # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 (No is the default) | MB_SETFOREGROUND | MB_TOPMOST
             flags = 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000
             return _win_box(text, flags, timeout_s) == IDYES
-        script = (f"display dialog {json.dumps(text)} with title {json.dumps(APP_NAME)} "
+        script = (f"display dialog {_q(text)} with title {_q(APP_NAME)} "
                   'buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel" with icon caution')
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout_s)
         return r.returncode == 0 and "Allow" in r.stdout
@@ -80,9 +87,9 @@ def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", ti
             # MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST (Windows labels the buttons in its language)
             flags = 0x4 | 0x20 | 0x10000 | 0x40000
             return _win_box(text, flags, timeout_s) == IDYES
-        script = (f"display dialog {json.dumps(text)} with title {json.dumps(APP_NAME)} "
-                  f"buttons {{{json.dumps(no)}, {json.dumps(yes)}}} default button {json.dumps(yes)} "
-                  f"cancel button {json.dumps(no)} giving up after {int(timeout_s)}")
+        script = (f"display dialog {_q(text)} with title {_q(APP_NAME)} "
+                  f"buttons {{{_q(no)}, {_q(yes)}}} default button {_q(yes)} "
+                  f"cancel button {_q(no)} giving up after {int(timeout_s)}")
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout_s + 10)
         return r.returncode == 0 and f"button returned:{yes}" in r.stdout and "gave up:true" not in r.stdout
     except Exception as e:

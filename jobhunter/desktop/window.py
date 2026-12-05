@@ -331,8 +331,12 @@ def inject(html: str, path: str, prefs: dict | None = None) -> str:
     nonce = secrets.token_urlsafe(18)
     csp = ("" if os.environ.get("JOBHUNTER_NO_CSP") == "1"
            else f'<meta http-equiv="Content-Security-Policy" content="{CSP.format(nonce=nonce)}">')
-    shim = csp + (SHIM.replace("__PATH__", json.dumps(p or "/")).replace("__HASH__", json.dumps("#" + h if h else ""))
-            .replace("__PREFS__", json.dumps(prefs or {}).replace("</", "<\\/")))
+
+    def js(v) -> str:  # a value inside the inline <script>: "</" can't end it early
+        return json.dumps(v).replace("</", "<\\/")
+
+    shim = csp + (SHIM.replace("__PATH__", js(p or "/")).replace("__HASH__", js("#" + h if h else ""))
+            .replace("__PREFS__", js(prefs or {})))
     html = _SCRIPT_TAG.sub(f'<script nonce="{nonce}"', html)
     shim = _SCRIPT_TAG.sub(f'<script nonce="{nonce}"', shim)
     low = html[:2000].lower()

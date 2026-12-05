@@ -246,7 +246,7 @@ notify:
   quiet_hours: {enabled: false, start: "22:00", end: "08:00"}   # nothing is sent; alerts wait until the end
   telegram:                  # optional phone alerts: short notices only, never letter text
     enabled: false           # set up on the Configuration page: save the bot token (kept in the OS keychain),
-    chat_id: ""              # press Start in your bot, then "Find my chat" fills this and turns alerts on
+    chat_id: ""              # "Find my chat" (plus the code it shows, sent to your bot) fills this and turns alerts on
 
 schedule:
   every_hours: 3

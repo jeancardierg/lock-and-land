@@ -1,14 +1,21 @@
 """Report a problem (jobhunter/feedback.py, review/report.py): what is collected, what is never sent, the send routes."""
 import base64
+import io
 import json
 import zipfile
 
 import pytest
+from PIL import Image
 
 from jobhunter import feedback as F
 
-PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 64).decode()
-JPG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"\0" * 64).decode()
+def _img(fmt: str) -> str:  # a real 2x2 image: screenshots are opened and saved again
+    out = io.BytesIO()
+    Image.new("RGB", (2, 2), "red").save(out, fmt)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+PNG, JPG = _img("PNG"), _img("JPEG")
 
 
 @pytest.fixture(autouse=True)

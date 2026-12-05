@@ -292,6 +292,21 @@ def _image(item: dict, n: int) -> dict:
         raise ReportError("A screenshot couldn't be read. Remove it and add it again.")
     if not raw.startswith(IMAGE_TYPES[ctype]) or (ctype == "image/webp" and raw[8:12] != b"WEBP"):
         raise ReportError("A screenshot isn't a real image file. Remove it and add it again.")
+    # Saved again from the pixels alone, so no metadata (a phone photo's EXIF holds where it was taken) goes out.
+    from PIL import Image, ImageOps
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            im = ImageOps.exif_transpose(im)  # keep it the right way up once the EXIF is gone
+            im.info = {}
+            out = io.BytesIO()
+            if ctype == "image/jpeg":
+                im.convert("RGB").save(out, "JPEG", quality=90)
+            else:
+                ctype = "image/png"
+                im.save(out, "PNG")
+    except Exception:
+        raise ReportError("A screenshot isn't a real image file. Remove it and add it again.")
+    raw = out.getvalue()
     return {"name": f"screenshot-{n}.{EXT[ctype]}", "type": ctype, "data": base64.b64encode(raw).decode(),
             "bytes": len(raw)}
 

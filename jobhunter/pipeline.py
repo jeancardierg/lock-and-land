@@ -14,7 +14,7 @@ from .config import DATA, cv_variant
 from .db import DB, now
 from .schemas import JobFacts, Question
 from .screening import Screener
-from .sources import LAST_STATS, fetch_all
+from .sources import LAST_STATS, SOURCE_ALERT_AFTER, fetch_all, record_source_results
 from .vectors import Store
 
 log = logging.getLogger(__name__)
@@ -29,7 +29,34 @@ def _th(cfg: dict) -> dict:
 # ---------------- batch control: pause, Ollama down, jobs that keep failing ----------------
 
 MAX_FAILS = 3  # a job that errors this many times in a row is parked in 'failed' so it can't block the queue
-_fails: dict[tuple[str, int], int] = {}
+FAILS_FILE = "job_fails.json"  # in data/, so a restart doesn't give a job that keeps crashing fresh tries
+
+
+def _load_fails() -> dict[tuple[str, int], int]:
+    from . import notify
+    d = notify._load(FAILS_FILE, {})
+    out = {}
+    for k, v in (d.items() if isinstance(d, dict) else ()):
+        try:
+            stage, jid = k.rsplit(":", 1)
+            out[(stage, int(jid))] = int(v)
+        except (ValueError, TypeError):
+            pass
+    return out
+
+
+def _save_fails() -> None:
+    from . import notify
+    with notify._lock:
+        notify._save(FAILS_FILE, {f"{s}:{j}": n for (s, j), n in _fails.items()})
+
+
+_fails: dict[tuple[str, int], int] = _load_fails()
+
+
+def _fail_cleared(stage: str, job_id: int) -> None:
+    if _fails.pop((stage, job_id), None) is not None:
+        _save_fails()
 
 
 def _paused() -> bool:
@@ -61,13 +88,29 @@ def _failed(db: DB, stage: str, job_id: int, e: BaseException) -> None:
         _fails.pop(k, None)
         if db.try_move(job_id, "failed", reason=f"{stage} failed {MAX_FAILS} times: {e}"[:300]):
             log.warning("job %s parked in 'failed' after %s %s errors", job_id, MAX_FAILS, stage)
+    _save_fails()
 
 
 # ---------------- ingest ----------------
 
 def ingest(db: DB, cfg: dict) -> dict:
     n = sum(1 for job in fetch_all(cfg) if job.get("title") and db.upsert_job(job))
+    _alert_failing_sources(cfg, record_source_results(LAST_STATS))
     return {"new_jobs": n, "sources": dict(LAST_STATS)}
+
+
+def _alert_failing_sources(cfg: dict, names: list[str]) -> None:
+    """One "problems" alert when a job site has just failed SOURCE_ALERT_AFTER fetches in a row. The site stays on."""
+    if not names:
+        return
+    from . import notify
+    from .i18n import t
+    try:
+        notify.send(cfg, t("Lock & Land: job site not working"),
+                    t("{sites} failed {n} times in a row. See Job sites on the Configuration page.",
+                      sites=", ".join(names), n=SOURCE_ALERT_AFTER), "/connections", event="problems")
+    except Exception as e:  # an alert must never break fetching
+        log.warning("job-site alert not sent: %s", e)
 
 
 
@@ -271,6 +314,16 @@ def asked_by_you(db: DB, job_id: int) -> bool:
                 and (row["reason"] or "").startswith(REQUEUED))
 
 
+def letters_due(db: DB, threshold, limit: int) -> list[int]:
+    """Ids of the scored jobs that get a letter now, best score first, at most limit: at or above the draft score,
+    or (whatever the score) asked_by_you. One query instead of reading every scored job each tick."""
+    return [r[0] for r in db.conn.execute(
+        "SELECT id FROM jobs j WHERE state='scored' AND (COALESCE(score, 0) >= ? OR EXISTS ("
+        "SELECT 1 FROM job_events e WHERE e.id=(SELECT MAX(id) FROM job_events WHERE job_id=j.id) "
+        "AND e.actor='jean' AND e.to_state='scored' AND substr(COALESCE(e.reason, ''), 1, ?)=?)) "
+        "ORDER BY COALESCE(score, 0) DESC, id LIMIT ?", (threshold, len(REQUEUED), REQUEUED, limit))]
+
+
 def _cv_auto(cfg: dict) -> bool:
     from .tailored_cv import _ccfg
     return bool(_ccfg(cfg)["auto"])
@@ -340,7 +393,7 @@ def prepare_batch(db: DB, cfg: dict, limit: int = 40) -> dict:
             break
         try:
             st = prepare(db, cfg, j["id"])
-            _fails.pop(("prepare", j["id"]), None)
+            _fail_cleared("prepare", j["id"])
             out["prepared"] += 1
             out[st] = out.get(st, 0) + 1
         except Exception as e:
@@ -362,7 +415,7 @@ def score_batch(db: DB, cfg: dict, limit: int = 40) -> dict:
             break
         try:
             score(db, cfg, j["id"], prof, store)
-            _fails.pop(("score", j["id"]), None)
+            _fail_cleared("score", j["id"])
             out["scored"] += 1
         except Exception as e:
             log.warning("score failed job %s: %s", j["id"], e)
@@ -442,16 +495,12 @@ def generate_batch(db: DB, cfg: dict, limit: int | None = None) -> dict:
     th = _th(cfg)["draft"]
     out = {"generated": 0, "needs_review": 0, "failed": 0}
     prof, store = master.get(), Store(cfg)
-    for j in db.in_state("scored"):
-        if out["generated"] >= cap:
-            break
+    for jid in letters_due(db, th, cap):
         if _paused():
             out["paused"] = True
             break
-        if (j["score"] or 0) < th and not asked_by_you(db, j["id"]):
-            continue
         # phase 1: letters and screening answers only, so the writer model stays loaded for the whole batch
-        st = generate(db, cfg, j["id"], prof, store, defer_check=True)
+        st = generate(db, cfg, jid, prof, store, defer_check=True)
         out["generated"] += 1
         out[st] = out.get(st, 0) + 1
         if st == "scored":  # requeued (paused, or Ollama stopped): don't try the next letters now

@@ -410,13 +410,21 @@ def telegram_token_saved() -> dict:
 
 
 def telegram_connect() -> dict:
-    """Find the chat of whoever pressed Start in the bot, save it, turn alerts on and say hello there."""
+    """Find the chat that sent the pairing code, confirm a new chat on this computer, save it, turn alerts on and
+    say hello there."""
     from . import notify
     r = notify.telegram_find_chat()
     if r.get("bot"):
         _set_telegram(bot=r["bot"])
     if not r["ok"]:
         return r
+    saved = str(notify.tg_settings(load_config()).get("chat_id") or "").strip()
+    if r["chat_id"] != saved:
+        from .desktop.confirm import ask
+        who = " ".join(str(r.get("who") or "?").split())[:60]  # a Telegram name: one short line in the dialog
+        if not ask("Send Lock & Land's Telegram alerts to this chat?",
+                   f"Chat: {who} ({r['chat_id']})\nOnly say Yes if you just pressed 'Find my chat' yourself."):
+            return {"ok": False, "detail": "Not confirmed on this computer. Nothing was changed."}
     _set_telegram(chat_id=r["chat_id"], chat_name=r.get("who", ""), enabled=True)
     sent = notify.telegram(load_config(), "Lock & Land is connected. Alerts will arrive in this chat.", force=True)
     who = f" ({r['who']})" if r.get("who") else ""
@@ -424,16 +432,6 @@ def telegram_connect() -> dict:
             "detail": f"Connected to your chat{who}. " + ("Check Telegram: a hello message is there." if sent
                                                            else "But the hello message failed: " +
                                                            notify.last_status().get("detail", ""))}
-
-
-def telegram_set_chat(chat_id: str) -> dict:
-    """Manual fallback: a numeric chat id (or @channelname for a channel the bot is admin of)."""
-    import re
-    c = (chat_id or "").strip()
-    if not re.fullmatch(r"-?\d{3,20}|@[A-Za-z0-9_]{5,64}", c):
-        raise ValueError("A chat id is a number like 123456789 (or @channelname for a channel).")
-    _set_telegram(chat_id=c, chat_name="", enabled=True)
-    return {"ok": True}
 
 
 def telegram_enable(on: bool) -> dict:
@@ -448,7 +446,7 @@ def telegram_test() -> dict:
     if not st["has_token"]:
         return {"ok": False, "detail": "Save the bot token first."}
     if not st["chat_set"]:
-        return {"ok": False, "detail": "Press Find my chat first (after pressing Start in the bot)."}
+        return {"ok": False, "detail": "Press Find my chat first and send the code it shows to your bot."}
     ok = notify.telegram(cfg, "Lock & Land test message: Telegram alerts work.", force=True)
     return {"ok": ok, "detail": "Sent. Check Telegram." if ok else notify.last_status().get("detail", "Not sent")}
 
@@ -471,6 +469,10 @@ def gmail_app_password(email: str, password: str) -> dict:
         mailimap.test_login(email, pw)
     except Exception as e:
         raise ValueError(mailimap.explain(e)) from e
+    from .desktop.confirm import ask
+    if not ask("Send and read mail with this Gmail address and app password?",
+               f"Address: {email}\nOnly say Yes if you just pasted them yourself."):
+        raise ValueError("Not confirmed on this computer. Nothing was changed.")
     secrets.set("GMAIL_APP_PASSWORD", pw)
 
     def upd(raw):
@@ -977,15 +979,16 @@ def ensure_home() -> None:
 def status(refresh: bool = False) -> dict:
     cfg = load_config()
     from .i18n import t
-    from .sources import select
+    from .sources import fail_counts, select
     eff = select.effective(cfg)
+    fails = fail_counts()
     sources = []
     for key, meta in SOURCES.items():
         e = eff.get(key) or {}
         s = {"key": key, **meta, "name": t(meta["name"]), "note": t(meta["note"]),  # in the app's language
              "enabled": bool(e.get("enabled")), "suggested": e.get("suggested"),
              "why": e.get("why", ""), "user_set": bool(e.get("user_set")), "relevant": e.get("relevant", True),
-             "managed": e.get("managed", False)}
+             "managed": e.get("managed", False), "fails": fails.get(key, 0)}
         src_cfg = cfg.get("sources") or {}
         s["extra_secrets"] = extra_secrets(key, cfg)
         if key == "job_alerts":
