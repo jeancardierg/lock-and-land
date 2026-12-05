@@ -1,3 +1,25 @@
+# v0.6.5: first release from the public repository, security and reliability fixes (5 Dec 2026)
+
+- **Built in the open.** This release is built, tested and signed by GitHub Actions in the public lock-and-land
+  repository. Installers are uploaded by a separate job, and the update manifest is signed only after approval. The
+  build installs exact, hash-checked packages. pypdf and Pillow are updated, which clears their known advisories.
+- **Updates:** a signed update notice now has an expiry date, so an old one can't be replayed. A rollback only runs
+  an installer it can verify.
+- **Stricter app window:** pages run only the app's own scripts, so stray markup in a job ad can't run code.
+- **Changing where alerts and mail go** (Telegram bot or chat, Gmail app password, Google sign-in file) now asks you
+  in a system Yes/No box. Telegram is linked with a 6-digit pairing code.
+- **Job ad pages** are checked again when the connection is made, so a site can't redirect the app to your own
+  network.
+- **Report a problem:** the form's script checks screenshots are real images and has a global hourly limit.
+- **New: Export backup** (Configuration, Advanced) saves the database backup, your facts, CVs and settings to a folder
+  you choose, such as a USB stick. Secrets stay in your keychain.
+- **Job sites that keep failing** are flagged after 3 failures in a row, and you get one alert.
+- **Tidier data folder:** console.log is rotated and redacted, files from the removed browser feature are deleted,
+  and only the newest replaced database copy is kept.
+- **Saved job site passwords** from older versions can be shown once to save them in your password manager, then
+  forgotten. The app no longer uses them.
+- Removed: the old `run` command and unused vision-model settings. Työmarkkinatori is marked "not yet tested".
+
 # v0.6.4: Recruiters tab, safer letters and backups (4 Dec 2026)
 
 - **New: Recruiters tab.** Every recruiter email with the reply the local AI drafted for it, newest first: copy the
