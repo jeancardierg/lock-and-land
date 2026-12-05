@@ -3,7 +3,7 @@
 #   bash packaging/build_mac.sh
 # Needs: Python 3.11 (python.org installer or `brew install python@3.11`).
 # Not signed/notarized: first launch needs System Settings > Privacy & Security > Open Anyway (right-click > Open no
-# longer works on macOS 15+). If macOS says the app "is damaged": xattr -cr "/Applications/Lock & Land.app". See README.
+# longer works on macOS 15+). If macOS says the app "is damaged": xattr -cr "/Applications/Lock & Land.app". See docs/GUIDE.md.
 # To sign: set CODESIGN_ID="Developer ID Application: ..." (Apple Developer account) and notarize with notarytool.
 set -euo pipefail
 VERSION="${1:-0.6.5}"
