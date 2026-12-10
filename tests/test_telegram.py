@@ -4,7 +4,7 @@ import logging
 import pytest
 import requests
 
-from jobhunter import connections as C
+from jobhunter import telegram_setup as T
 from jobhunter import notify, secrets
 
 TOKEN = "123456789:AAHsecretsecretsecretsecretsecret12"
@@ -37,7 +37,7 @@ def tg(monkeypatch):
     yield calls, replies
     notify._pair.clear()
     secrets.delete("TELEGRAM_BOT_TOKEN")
-    C._set_telegram(enabled=False, chat_id="", chat_name="", bot="")
+    T._set_telegram(enabled=False, chat_id="", chat_name="", bot="")
 
 
 def test_clean_token():
@@ -59,7 +59,7 @@ def _msg(uid, chat, text, date=None):
 
 def _code() -> str:
     """The first press of Find my chat: a 6-digit code to send to the bot, nothing read yet."""
-    r = C.telegram_connect()
+    r = T.connect()
     assert not r["ok"] and r["code"].isdigit() and len(r["code"]) == 6 and r["code"] in r["detail"]
     return r["code"]
 
@@ -68,12 +68,12 @@ def test_connect_finds_chat_turns_on_and_says_hello(tg):
     calls, replies = tg
     code = _code()
     replies["getUpdates"] = Resp(200, {"ok": True, "result": [_msg(1, 42, f"/start {code}")]})
-    r = C.telegram_connect()
+    r = T.connect()
     assert r["ok"] and r["sent"]
-    st = C.telegram_state()
+    st = T.state()
     assert st["enabled"] and st["chat_set"] and st["bot"] == "my_alerts_bot" and st["last"]["ok"]
     assert ("sendMessage", {"chat_id": "42", "text": calls[-1][1]["text"], "disable_web_page_preview": True}) == calls[-1]
-    assert C.telegram_test()["ok"]
+    assert T.test()["ok"]
     # alerts from tasks go out now
     from jobhunter.config import load_config
     notify.send(load_config(), "Lock & Land: your turn", "1 application(s) are waiting for you.")
@@ -84,7 +84,7 @@ def test_connect_without_start_explains(tg):
     _, replies = tg
     code = _code()
     replies["getUpdates"] = Resp(200, {"ok": True, "result": []})
-    r = C.telegram_connect()
+    r = T.connect()
     assert not r["ok"] and "@my_alerts_bot" in r["detail"] and f"/start {code}" in r["detail"] and r["code"] == code
 
 
@@ -94,9 +94,9 @@ def test_only_the_chat_that_sends_the_code_is_accepted(tg):
     stranger = [_msg(1, 666, "/start"), _msg(2, 667, "hi"), _msg(3, 668, "/start 000000" if code != "000000" else "x"),
                 _msg(4, 669, f"/start {code}", date=1)]  # the code, but sent before it was shown
     replies["getUpdates"] = Resp(200, {"ok": True, "result": stranger})
-    assert not C.telegram_connect()["ok"] and not C.telegram_state()["chat_set"]
+    assert not T.connect()["ok"] and not T.state()["chat_set"]
     replies["getUpdates"] = Resp(200, {"ok": True, "result": [_msg(5, 42, code)] + stranger})
-    assert C.telegram_connect()["ok"]
+    assert T.connect()["ok"]
     from jobhunter.config import load_config
     assert notify.tg_settings(load_config())["chat_id"] == "42"
     # an expired code isn't checked any more: the press shows a new one
@@ -111,17 +111,17 @@ def test_a_different_chat_needs_the_native_yes(tg, monkeypatch):
     from jobhunter.config import load_config
     from jobhunter.desktop import confirm
     _, replies = tg
-    C._set_telegram(chat_id="42", enabled=True)
+    T._set_telegram(chat_id="42", enabled=True)
     monkeypatch.setattr(confirm, "ask", lambda q, d="": False)
     code = _code()
     replies["getUpdates"] = Resp(200, {"ok": True, "result": [_msg(1, 77, code)]})
-    r = C.telegram_connect()
+    r = T.connect()
     assert not r["ok"] and "Not confirmed" in r["detail"]
     assert notify.tg_settings(load_config())["chat_id"] == "42"
     monkeypatch.setattr(confirm, "ask", lambda q, d="": True)
     code = _code()
     replies["getUpdates"] = Resp(200, {"ok": True, "result": [_msg(2, 77, code)]})
-    assert C.telegram_connect()["ok"] and notify.tg_settings(load_config())["chat_id"] == "77"
+    assert T.connect()["ok"] and notify.tg_settings(load_config())["chat_id"] == "77"
 
 
 def test_changing_the_token_needs_the_native_yes(tg, monkeypatch):
@@ -147,7 +147,7 @@ def test_bad_token_and_network_errors_never_log_token(tg, caplog):
     _, replies = tg
     replies["getMe"] = Resp(401, {"ok": False, "description": "Unauthorized"})
     assert "BotFather" in notify.telegram_bot()["detail"]
-    C._set_telegram(enabled=True, chat_id="42")
+    T._set_telegram(enabled=True, chat_id="42")
     replies["sendMessage"] = requests.exceptions.ConnectionError(
         f"HTTPSConnectionPool(host='api.telegram.org'): Max retries exceeded with url: /bot{TOKEN}/sendMessage")
     caplog.set_level(logging.INFO)
@@ -170,7 +170,7 @@ def test_api_routes(tg):
     assert TOKEN not in r.text
     assert c.post("/api/connections/telegram/test", json={}, headers=h).json()["ok"] is False  # no chat yet
     assert c.post("/api/connections/telegram/chat", json={"chat_id": "123456789"}, headers=h).status_code in (404, 405)
-    C._set_telegram(chat_id="123456789", enabled=True)  # a chat saved by an older version keeps working
+    T._set_telegram(chat_id="123456789", enabled=True)  # a chat saved by an older version keeps working
     assert c.post("/api/connections/telegram/test", json={}, headers=h).json()["ok"] is True
     assert c.post("/api/connections/telegram/enabled", json={"enabled": False}, headers=h).json()["enabled"] is False
     assert c.post("/api/connections/telegram/test", json={}).status_code == 403  # header required
