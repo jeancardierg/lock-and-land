@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .. import connections as C
+from .. import telegram_setup
 from . import fields
 from .. import secrets
 from ..config import load_config
@@ -86,7 +87,7 @@ def set_secret(body: dict = Body(...)) -> dict:
         if value:  # tell the person straight away whether the key works
             out["test"] = C.source_test(src)
     if name == "TELEGRAM_BOT_TOKEN" and value:
-        out["test"] = C.telegram_token_saved()
+        out["test"] = telegram_setup.token_saved()
     return out
 
 
@@ -157,17 +158,17 @@ def notify_test() -> dict:
 
 @router.post("/api/connections/telegram/connect")
 def telegram_connect() -> dict:
-    return C.telegram_connect()
+    return telegram_setup.connect()
 
 
 @router.post("/api/connections/telegram/enabled")
 def telegram_enabled(body: dict = Body(...)) -> dict:
-    return C.telegram_enable(bool(body.get("enabled")))
+    return telegram_setup.enable(bool(body.get("enabled")))
 
 
 @router.post("/api/connections/telegram/test")
 def telegram_test() -> dict:
-    return C.telegram_test()
+    return telegram_setup.test()
 
 
 @router.post("/api/connections/sources/reset")

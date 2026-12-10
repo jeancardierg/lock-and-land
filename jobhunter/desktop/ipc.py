@@ -1,7 +1,8 @@
 """How the app window talks to the app, with no network port at all.
 
 The tray process owns everything (database, queues, settings). The window process asks it for pages and data over a
-private local channel: a named pipe on Windows, a Unix socket in your own temp folder on macOS. Neither is a TCP
+private local channel: a named pipe on Windows, a Unix socket in your own temp folder on macOS (on Linux in
+your own runtime folder, $XDG_RUNTIME_DIR). Neither is a TCP
 port, so nothing listens on the network, not even on 127.0.0.1. A random key (data folder, readable only by you)
 must be presented on every connection.
 
@@ -40,7 +41,11 @@ def _tag(data_dir: Path) -> str:
 def address(data_dir: Path) -> str:
     if sys.platform == "win32":
         return rf"\\.\pipe\lockandland-{_tag(data_dir)}"
-    return os.path.join(tempfile.gettempdir(), f"lockandland-{_tag(data_dir)}.sock")  # macOS: per-user temp
+    name = f"lockandland-{_tag(data_dir)}.sock"
+    run = os.environ.get("XDG_RUNTIME_DIR") if sys.platform.startswith("linux") else None
+    if run and os.path.isdir(run):  # Linux: /run/user/<uid>, yours only (/tmp is shared by every account)
+        return os.path.join(run, name)
+    return os.path.join(tempfile.gettempdir(), name)  # macOS: per-user temp
 
 
 def _key_file(data_dir: Path) -> Path:

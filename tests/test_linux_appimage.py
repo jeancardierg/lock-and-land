@@ -273,3 +273,16 @@ def test_mcp_apps_start_the_appimage_with_mcp(monkeypatch):
     e = assistant_clients.server_entry()
     assert e["command"].replace("\\", "/") == "/home/a/Applications/LL.AppImage" and e["args"] == ["--mcp"]
     assert "JOBHUNTER_HOME" in e["env"]
+
+
+def test_ipc_socket_in_the_users_runtime_folder(tmp_path, monkeypatch):
+    """Review 10 Dec 2026, finding 7: not in the shared /tmp, where another account could take the name first."""
+    from jobhunter.desktop import ipc
+    monkeypatch.setattr(ipc.sys, "platform", "linux")
+    run = tmp_path / "run"
+    run.mkdir()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    addr = ipc.address(tmp_path / "data")
+    assert ipc.os.path.dirname(addr) == str(run) and ipc.os.path.basename(addr).startswith("lockandland-")
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    assert ipc.os.path.dirname(ipc.address(tmp_path / "data")) == ipc.tempfile.gettempdir()

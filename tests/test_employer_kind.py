@@ -127,12 +127,32 @@ def test_hide_waits_for_the_ai_unless_sure():
     cfg = {"preferences": {"employer_types": {"consultancy": "hide"}}}
     weak = ek.decide({"consultancy": {"score": 2, "sure": False, "why": []}})
     assert ek.hidden_by(weak, cfg) is None                    # no AI reading yet: only sure tags hide
-    assert ek.hidden_by({**weak, "ai": {}}, cfg) == "consultancy"
-    assert ek.hidden_by({**weak, "ai": {}, "user": {"keep": True}}, cfg) is None   # you brought it back
+    assert ek.hidden_by({**weak, "ai": {}}, cfg) is None          # the AI read it and wasn't sure: still only a hint
+    named = {**weak, "ai": {"employer_kind": "consultancy", "contract_kind": "unknown"}}
+    assert ek.hidden_by(named, cfg) == "consultancy"               # the AI named it itself
+    assert ek.hidden_by({**named, "user": {"keep": True}}, cfg) is None   # you brought it back
+
+
+@pytest.mark.parametrize("company, text", [
+    ("Hospital Clinic", "Permanent role. You will supervise temporary staff during the summer."),
+    ("Seat SA", "Contrato indefinido. Darás soporte a la empresa usuaria del ERP."),
+    ("Acme Robotics", "Permanent contract. You will work with freelance designers and our in-house team."),
+    ("Stripe", "Permanent role. Salary up to 1099 EUR per week bonus."),
+    ("Hays Travel", "Join Hays Travel, the UK's largest independent travel agent, as a permanent sysadmin."),
+    ("Ett Hem AB", "Fast anställning som systemadministratör."),
+])
+def test_weak_hints_never_hide_a_job(company, text):
+    """Review 10 Dec 2026, finding 2: one weak phrase plus an AI "unknown" used to hide these."""
+    cfg = {"preferences": {"employer_types": {t: "hide" for t in ek.FILTER_TAGS}}}
+    job = {"title": "Systems engineer", "company": company, "description": text}
+    kind = ek.refresh(job, cfg, ai={"employer_kind": "unknown", "contract_kind": "unknown"})
+    assert ek.hidden_by(kind, cfg) is None
+    assert ek.hidden_by(ek.refresh(job, cfg), cfg, sure_only=True) is None
 
 
 def test_fit_applies_score_down_prefer_and_hide():
-    kind = {"v": ek.KIND_V, "employer": "consultancy", "freelance": True, "fixed_term": False, "ai": {},
+    kind = {"v": ek.KIND_V, "employer": "consultancy", "freelance": True, "fixed_term": False,
+            "ai": {"employer_kind": "consultancy", "contract_kind": "unknown"},
             "sure": {}, "why": {"consultancy": [{"src": "phrase", "text": "en cliente"}]}}
     job = {"kind_json": json.dumps(kind)}
     cfg = {"preferences": {"employer_types": {"consultancy": "down", "freelance": "prefer"},

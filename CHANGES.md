@@ -1,9 +1,20 @@
-# Unreleased
+# v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 
+- **Safer on Linux.** The questions the app asks before a risky step (sending an application email, showing the
+  recovery key, restoring a backup, turning on AI assistants or the ChatGPT/Grok link) now really appear on Linux,
+  through zenity or kdialog. With neither installed the step is refused with a message saying what to install,
+  never let through. The app's private channel moves to your own runtime folder instead of the shared /tmp.
+- **Filters never hide a job on a weak hint.** Only a sure sign (a clear phrase, the job site, your list or your
+  correction) or the AI naming the kind itself hides a job; a weak hint keeps its badge and Score down. "ETT" in a
+  company name is matched in capitals only, so Swedish firms named "Ett ..." are no longer taken for temp agencies.
+- **ChatGPT/Grok link hardened.** Tool calls reach only the assistant tools. The approval page warns, and asks for a
+  tick, when the return address isn't ChatGPT's or Grok's. A stranger can no longer use up your pairing code, a
+  bad refresh request no longer signs the real assistant out, and at most 16 connections are served at once.
+- The paused phone app is no longer in the repository; about 70 lines of unused code are gone.
 - **Dependencies brought up to date, and kept there.** GitHub Actions moved to their Node 24 releases (checkout v7,
   setup-python v7, upload-artifact v7, download-artifact v8), which ends the Node.js 20 deprecation warning. Python:
   soupsieve 4.1.4 (fixes three CSS-selector denial-of-service advisories), cryptography 51.0.1, pydantic 2.14.4,
-  pypdf 7.2.0 and other minor updates; httpx replaced by httpx2 for the test client. Phone app: cupertino_icons 2.0.0.
+  pypdf 7.2.0 and other minor updates; httpx replaced by httpx2 for the test client.
   Dependabot now proposes one grouped update per ecosystem every Monday. Building from source needs Python 3.11.5+.
 - **New: Linux.** Each release now has `LockAndLand-<version>-x86_64.AppImage` for 64-bit Linux (Ubuntu 22.04,
   Debian 12, Fedora 36 or newer): one file, no installation, no administrator password. It uses the desktop's own

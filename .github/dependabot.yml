@@ -33,12 +33,3 @@ updates:
     groups:
       signing: { patterns: ["*"] }
     commit-message: { prefix: "deps(signing)" }
-
-  # Phone app (Flutter). pubspec.lock is enforced in CI (flutter pub get --enforce-lockfile).
-  - package-ecosystem: pub
-    directory: /mobile
-    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid }
-    cooldown: { default-days: 7 }
-    groups:
-      flutter: { patterns: ["*"] }
-    commit-message: { prefix: "deps(mobile)" }
