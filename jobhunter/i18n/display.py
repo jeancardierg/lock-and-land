@@ -59,7 +59,34 @@ _ES: list[tuple[re.Pattern, object]] = [(re.compile(p, re.S), r) for p, r in [
     (r"^fully on-site and pay up to (\S+) is below (\S+)$", r"totalmente presencial y el sueldo hasta \1 está por debajo de \2"),
 ]]
 
+# who hires you (employer_kind.py): "ETT: ad says “x”; known firm “y”"
+BADGE_ES = {"ETT": "ETT", "Consultancy": "Consultora", "Recruiter": "Selección", "Freelance": "Autónomo",
+            "Fixed-term": "Temporal"}
+_KIND = re.compile(r"^(ETT|Consultancy|Recruiter|Freelance|Fixed-term)(?:: (.*))?$", re.S)
+_KIND_PART = [(re.compile(p), r) for p, r in [
+    (r"^ad says (“.*”)$", r"el anuncio dice \1"), (r"^company name (“.*”)$", r"nombre de la empresa \1"),
+    (r"^known firm (“.*”)$", r"empresa conocida \1"), (r"^AI read of the ad$", "lectura del anuncio por la IA"),
+    (r"^your correction$", "tu corrección"), (r"^the job site says so$", "lo dice el portal de empleo"),
+    (r"^(.+): freelance$", r"\1: autónomo"), (r"^(.+): contract$", r"\1: contrato por obra"),
+    (r"^(.+): temporary$", r"\1: temporal")]]
+
+
+def _kind_es(m) -> str:
+    out = BADGE_ES.get(m[1], m[1])
+    if not m[2]:
+        return out
+    parts = []
+    for p in m[2].split("; "):
+        for pat, rep in _KIND_PART:
+            if pat.match(p):
+                p = pat.sub(rep, p, count=1)
+                break
+        parts.append(p)
+    return f"{out}: " + "; ".join(parts)
+
+
 _SENTENCE = re.compile(r"^sentence (\d+): (.*)$", re.S)
+_FREELANCE_PAY = re.compile(r"^(.*); freelance: about (\S+) as an employee \(rough\)$", re.S)
 _DROPPED = re.compile(r"^dropped a summary sentence: (.*)$", re.S)
 
 
@@ -71,6 +98,10 @@ def tx(msg, code: str | None = None):
         return f"frase {m[1]}: {tx(m[2], 'es')}"
     if m := _DROPPED.match(msg):
         return "se quitó una frase del resumen: " + "; ".join(tx(p, "es") for p in m[1].split("; "))
+    if m := _KIND.match(msg):
+        return _kind_es(m)
+    if m := _FREELANCE_PAY.match(msg):
+        return f"{tx(m[1], 'es')}; autónomo: unos {m[2]} como asalariado (aprox.)"
     for pat, rep in _ES:
         if pat.match(msg):
             return pat.sub(rep, msg, count=1)

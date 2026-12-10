@@ -498,10 +498,12 @@ def tag_kinds(db: DB, cfg: dict, limit: int = 2000) -> dict:
 
 
 def retag(db: DB, cfg: dict, company: str | None = None) -> dict:
-    """Your company list or a correction changed: tag the jobs again (all, or one company's), then apply_kinds()."""
+    """Your company list or a correction changed: tag the jobs again (all, or one company's; "" = none, only one job
+    changed and it is already saved), then apply_kinds()."""
     n = 0
     target = employer_kind.norm_company(company) if company else None
-    for j in db.conn.execute("SELECT * FROM jobs WHERE state <> 'submitted'").fetchall():
+    rows = [] if company == "" else db.conn.execute("SELECT * FROM jobs WHERE state <> 'submitted'").fetchall()
+    for j in rows:
         job = dict(j)
         if target is not None and employer_kind.norm_company(job.get("company") or "") != target:
             continue

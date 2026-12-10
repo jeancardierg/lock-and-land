@@ -19,6 +19,9 @@ textarea{min-height:74px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12p
 .bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;justify-content:center;align-items:center}
 .btn{font:inherit;padding:9px 18px;border-radius:9px;border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer}.btn.go{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 #msg{font-size:14px}
+table.kinds{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:14px}table.kinds th,table.kinds td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:center}
+table.kinds th[scope=row]{text-align:left;font-weight:600}table.kinds thead th{font-weight:600;color:var(--muted);font-size:13px}table.kinds input{width:18px;height:18px;accent-color:var(--acc);cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .tag{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:0 8px;margin-left:6px;vertical-align:1px}
 .tag.cv{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .tag.need{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
@@ -121,7 +124,17 @@ async function load(){
     <div><label>⟦Minimum for fully on-site jobs⟧ <span>(EUR)</span></label><input type="number" id="onsite_min_salary" value="${V.onsite_min_salary||''}"></div></div>
     <label>⟦Languages you speak⟧ <span>⟦(jobs requiring others are skipped)⟧</span></label><input type="hidden" id="languages" value="${esc(csv(V.languages))}">
     <label>⟦Ignore ads older than⟧ <span>⟦(days; 14 is a good start)⟧</span></label><input type="number" id="max_age_days" value="${V.max_age_days}" style="max-width:120px">
+  </div>
+  <div class="step" id="ek"><h2>⟦5. Who hires you⟧</h2><p class="muted"><small>⟦Each job is tagged by who would employ you and how. Choose what happens to each kind. Jobs with no clear sign are never hidden, and a hidden job can always be brought back from All jobs.⟧</small></p>
+    <table class="kinds"><thead><tr><th scope="col"><span class="sr">⟦Kind of job⟧</span></th>${EKA.map(a=>`<th scope="col">${EKL[a]}</th>`).join('')}</tr></thead><tbody>
+    ${V.employer_tags.map(t=>`<tr><th scope="row">${esc(t.label)}</th>${EKA.map(a=>`<td><input type="radio" name="ek_${esc(t.key)}" value="${a}" aria-label="${esc(t.label)}: ${EKL[a]}" ${V.employer_types[t.key]===a?'checked':''}></td>`).join('')}</tr>`).join('')}
+    </tbody></table>
+    <p class="muted"><small>⟦Fixed-term contracts are tagged too, and always shown. A freelance day or hourly rate is compared with your minimum salary as a rough employee equivalent (rate divided by 1.3).⟧</small></p>
+    <div class="two"><div><label>⟦Score down by⟧ <span>⟦(points out of 100)⟧</span></label><input type="number" id="ek_down" min="0" max="50" value="${V.employer_points.down}"></div>
+    <div><label>⟦Prefer adds⟧ <span>⟦(points out of 100)⟧</span></label><input type="number" id="ek_prefer" min="0" max="50" value="${V.employer_points.prefer}"></div></div>
+    <label>⟦Your corrections for whole companies⟧ <span>⟦(made with Not right? on a job; remove one to let the app decide again)⟧</span></label><div id="ek_cos"></div>
   </div>`;
+  EKC={...(V.employer_companies||{})};drawCos();
   $('#main').addEventListener('input',touch);$('#main').addEventListener('change',touch);
   GEO=V.home_geo||null;
   picker('home_city',{single:true,geo:true,ph:'⟦Search a city or town…⟧'});
@@ -261,13 +274,21 @@ async function cvFile(inp=this){const f=inp.files[0],m=$('#a_cvmsg');if(!f)retur
     if(ta&&$('#a_cvmsg').className==='ok'){m.textContent+=` ⟦The CV text is in the box above: fix anything the file layout jumbled, then tick the box and save.⟧`;
       if(!/\.pdf$/i.test(f.name))m.textContent+=' ⟦(Only a PDF gets attached to applications.)⟧'}}
   catch(e){m.className='bad';m.textContent=' '+e.message}}
+const EKA=['hide','down','show','prefer'];
+const EKL={hide:'⟦Hide⟧',down:'⟦Score down⟧',show:'⟦Show⟧',prefer:'⟦Prefer⟧'};
+const EKN={ett:'⟦Temp agency (ETT)⟧',consultancy:'⟦Consultancy / outsourcing⟧',recruiter:'⟦Recruitment agency⟧',direct:'⟦Direct employer⟧'};
+let EKC={};
+function drawCos(){const n=Object.keys(EKC);$('#ek_cos').innerHTML=n.length?`<div class="chips">${n.map(k=>`<span class="pkchip">${esc(k)}: ${EKN[EKC[k]]||esc(EKC[k])}<button type="button" aria-label="⟦Remove⟧ ${esc(k)}" ${jhOn('click','removeCo',k)}>×</button></span>`).join('')}</div>`:'<p class="muted"><small>⟦None yet.⟧</small></p>'}
+function removeCo(k){delete EKC[k];drawCos()}
 async function save(){
   const g=id=>$('#'+id).value;
   const body={roles:g('roles'),primary:g('primary'),secondary:g('secondary'),title_words:g('title_words'),skills:g('skills'),must_have:g('must_have'),
     exclude_titles:g('exclude_titles'),avoid:g('avoid'),home_city:g('home_city'),location:g('location'),commute_towns:g('commute_towns'),
     work_mode:(document.querySelector('input[name=mode]:checked')||{}).value,remote_regions:g('remote_regions'),country:g('country'),relocation_countries:g('relocation_countries'),jooble_locations:g('jooble_locations'),
     min_salary:g('min_salary'),onsite_min_salary:g('onsite_min_salary'),languages:g('languages'),max_age_days:g('max_age_days'),
-    seniority:[...document.querySelectorAll('input[name=sen]:checked')].map(x=>x.value),home_geo:GEO};
+    seniority:[...document.querySelectorAll('input[name=sen]:checked')].map(x=>x.value),home_geo:GEO,
+    employer_types:Object.fromEntries(V.employer_tags.map(t=>[t.key,(document.querySelector(`input[name=ek_${t.key}]:checked`)||{}).value||'show'])),
+    employer_points:{down:g('ek_down'),prefer:g('ek_prefer')},employer_companies:EKC};
   if(V.about){let f=$('#a_pdf').files[0];if(f&&!/\.pdf$/i.test(f.name))f=null;
     body.about={name:g('a_name'),email:g('a_email'),phone:g('a_phone'),linkedin:g('a_linkedin'),current_title:g('a_title'),cv_text:g('a_cv'),confirm:$('#a_confirm').checked,
       cv_pdf_b64:f?await dataUrl(f):''};}
@@ -277,7 +298,7 @@ async function save(){
     m.className='ok';m.textContent='⟦Saved. The next fetch uses these criteria.⟧'+(d.facts?` ⟦${d.facts} facts taken from your CV.⟧`:'');setTimeout(()=>jhGo('/configuration'),1200)}
   catch(e){m.className='bad';m.textContent=e.message}
 }
-jhActions({save,cvFile,fillCv,toggleMap,radiusInput,addTowns});
+jhActions({save,cvFile,fillCv,toggleMap,radiusInput,addTowns,removeCo});
 load();
 </script>
 </body>

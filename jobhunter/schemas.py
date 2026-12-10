@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 class Salary(BaseModel):
     min_eur: int | None = None
     max_eur: int | None = None
-    period: Literal["year", "month", "hour", "unknown"] = "unknown"
+    period: Literal["year", "month", "day", "hour", "unknown"] = "unknown"
 
 
 class Question(BaseModel):

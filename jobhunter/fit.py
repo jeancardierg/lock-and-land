@@ -31,6 +31,8 @@ def _annual(v: float | None, period: str) -> int | None:
         return int(v * 12)
     if period == "hour":
         return int(v * 1760)
+    if period == "day":  # a freelance day rate: about 220 working days a year
+        return int(v * 220)
     return int(v) if v >= 12000 else None
 
 
@@ -50,7 +52,10 @@ def salary_from_text(text: str) -> int | None:
             v *= 1000
         tail = text[m.end(): m.end() + 25].lower()
         period = "month" if re.search(r"/\s*(mes|month)|al mes|per month|mensual", tail) else \
-            "hour" if re.search(r"/\s*(h|hora|hour)|por hora|per hour", tail) else "unknown"
+            "hour" if re.search(r"/\s*(h|hora|hour)|por hora|per hour", tail) else \
+            "day" if re.search(r"/\s*(d[ií]a|day|tag|jour)\b|(al|por) d[ií]a|per day|a day|daily|pro tag|par jour", tail) \
+            or re.search(r"(day|daily) rate|tarifa diaria|tagessatz|\btjm\b", text[max(0, m.start() - 30): m.start()], re.I) \
+            else "unknown"
         a = _annual(v, period)
         if a and 12000 <= a <= 400000:
             best = max(best or 0, a)
@@ -101,6 +106,8 @@ def assess(jf, job: dict, cfg: dict) -> dict:
             out.update(filter=why, label=why, kind_hidden=hid)
             return out
         out["adjust"], out["kind"] = employer_kind.adjust(kind, cfg)
+        if kind.get("freelance") and pay:  # an invoiced rate: compare it with salaries as a rough employee equivalent
+            out["salary_equiv"] = pay = int(pay / employer_kind.freelance_factor(cfg))
     k = lambda v: f"€{round(v / 1000)}k"  # noqa: E731
     from .config import home_city
     if p.get("work_mode") == "remote_only" and mode in ("hybrid", "onsite"):
@@ -123,6 +130,8 @@ def assess(jf, job: dict, cfg: dict) -> dict:
         out["label"] = f"hybrid in {home_city(cfg)}"
     else:
         out["label"] = "work mode not stated"
+    if out.get("salary_equiv"):
+        out["label"] += f"; freelance: about {k(out['salary_equiv'])} as an employee (rough)"
     return out
 
 

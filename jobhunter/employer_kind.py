@@ -28,6 +28,7 @@ TAGS = (*EMPLOYER_TAGS, *CONTRACT_TAGS)
 FILTER_TAGS = ("consultancy", "ett", "recruiter", "freelance")  # fixed_term is a Show-only tag (plan D7)
 ACTIONS = ("hide", "down", "show", "prefer")
 DEFAULT_POINTS = {"down": 15, "prefer": 10}
+FREELANCE_FACTOR = 1.3  # rough: an autónomo pays their own social security, holidays and gaps between projects
 LABELS = {"ett": "Temp agency (ETT)", "consultancy": "Consultancy / outsourcing", "recruiter": "Recruitment agency",
           "freelance": "Freelance / autónomo", "fixed_term": "Fixed-term contract"}
 BADGES = {"ett": "ETT", "consultancy": "Consultancy", "recruiter": "Recruiter", "freelance": "Freelance",
@@ -252,6 +253,15 @@ def settings(cfg: dict | None) -> dict:
     return {"actions": actions, "points": points}
 
 
+def freelance_factor(cfg: dict | None) -> float:
+    """Invoiced rate / factor = a rough employee-salary equivalent (preferences.freelance_factor, default 1.3)."""
+    try:
+        f = float(((cfg or {}).get("preferences") or {}).get("freelance_factor", FREELANCE_FACTOR))
+    except (TypeError, ValueError):
+        return FREELANCE_FACTOR
+    return f if 1.0 <= f <= 2.5 else FREELANCE_FACTOR
+
+
 def _hints(job: dict) -> dict:
     """Source hints stored with the job when it was fetched: {tag: [weight, why]}."""
     h = job.get("kind_hints")
@@ -415,6 +425,8 @@ def hidden_by(kind: dict | None, cfg: dict | None, sure_only: bool | None = None
     """The first tag your settings hide for this job (None: keep it). sure_only: only tags the detector is sure of;
     by default, while the AI has not read the ad (new jobs before extraction, jobs from before this feature)."""
     acts = settings(cfg)["actions"]
+    if ((kind or {}).get("user") or {}).get("keep"):
+        return None  # you brought this job back yourself
     if sure_only is None:
         sure_only = "ai" not in (kind or {})
     for t in tags(kind):
@@ -436,6 +448,11 @@ def adjust(kind: dict | None, cfg: dict | None) -> tuple[int, list[str]]:
             n += s["points"]["prefer"]
             moved.append(t)
     return n, moved
+
+
+def shown(kind: dict | None) -> list[dict]:
+    """The job's tags for the pages: [{"tag", "why"}] (why in English; pages pass it through display.tx)."""
+    return [{"tag": t, "why": reason(kind, t)} for t in tags(kind)]
 
 
 def reason(kind: dict | None, tag: str) -> str:

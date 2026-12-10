@@ -1,3 +1,15 @@
+# Unreleased
+
+- **New: who hires you.** Every job is tagged by who would employ you (consultancy / outsourcing, temp agency
+  (ETT), recruitment agency) and how (freelance / autónomo, fixed-term). Job criteria has a new "5. Who hires you"
+  card: Hide, Score down, Show or Prefer for each kind. New installs start with Show everywhere, and jobs with no
+  clear sign are never hidden.
+- Tags come from the job site itself where it says so (BA Jobsuche, NAV, Platsbanken, remote boards), Spain's ETT
+  disclosure rule, a starter list of large firms plus your own list, phrases in 11 languages, and the local AI's
+  reading of the ad. Each tag shows its reason; **Not right?** corrects one job or a whole company.
+- All jobs gets filter chips for the tags. A freelance day or hourly rate is compared with your salary floor as a
+  rough employee equivalent (rate / 1.3).
+
 # v0.6.5: first release from the public repository, security and reliability fixes (5 Dec 2026)
 
 - **Built in the open.** This release is built, tested and signed by GitHub Actions in the public lock-and-land
