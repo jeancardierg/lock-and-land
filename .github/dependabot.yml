@@ -1,0 +1,44 @@
+# Keeps every dependency current: one grouped PR per ecosystem each Monday, after the tests pass in CI.
+# Cooldown: a new upstream release waits 7 days (14 next to the signing key) before it is proposed, so a bad or
+# hijacked upload has time to be pulled. Security updates ignore the cooldown and arrive as soon as an alert opens.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: "deps(actions)" }
+
+  # requirements.txt / requirements-app.txt and their hash-locked .lock files (Python 3.11 wheels).
+  - package-ecosystem: pip
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid }
+    cooldown: { default-days: 7 }
+    groups:
+      python: { patterns: ["*"] }
+    ignore:
+      - dependency-name: numpy          # 2.5+ needs Python 3.12; CI and the installers use 3.11
+        versions: [">=2.5"]
+      - dependency-name: PyGObject      # 3.52+ needs GLib 2.80+ (no Ubuntu 22.04 / Debian 12), see requirements-app.txt
+        versions: [">=3.51"]
+    commit-message: { prefix: "deps(python)" }
+
+  # The release signing step's hash-pinned packages: older releases only (14 days), reviewed by hand.
+  - package-ecosystem: pip
+    directory: /.github
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid }
+    cooldown: { default-days: 14 }
+    groups:
+      signing: { patterns: ["*"] }
+    commit-message: { prefix: "deps(signing)" }
+
+  # Phone app (Flutter). pubspec.lock is enforced in CI (flutter pub get --enforce-lockfile).
+  - package-ecosystem: pub
+    directory: /mobile
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid }
+    cooldown: { default-days: 7 }
+    groups:
+      flutter: { patterns: ["*"] }
+    commit-message: { prefix: "deps(mobile)" }

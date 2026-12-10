@@ -1,27 +1,28 @@
-# Exact versions (K-19): a new upstream release cannot change a build by itself. CI and the installers use Python 3.11,
+# Exact versions (K-19): a new upstream release cannot change a build by itself. CI and the installers use Python 3.11 (3.11.5 or newer),
 # so every version here must have a 3.11 wheel. Bump on purpose, run the tests on 3.11, then commit.
 # CI and the installers install requirements.lock: every package incl. sub-dependencies, with hashes. After any change here:
-#   uv pip compile --universal --python-version 3.11 --generate-hashes --no-header requirements.txt -o requirements.lock
+#   uv pip compile --universal --python-version 3.11.5 --generate-hashes --no-header requirements.txt -o requirements.lock
 requests==2.34.2
-cryptography==50.0.1       # Ed25519 check of signed update manifests (jobhunter/updater.py)
-packaging==26.3            # version comparison for update checks
-pyyaml==6.0.3
-python-dotenv==1.2.3
+cryptography==51.0.1       # Ed25519 check of signed update manifests (jobhunter/updater.py)
+packaging==26.4            # version comparison for update checks
+pyyaml==6.0.4
+python-dotenv==1.2.4
 beautifulsoup4==4.15.0
+soupsieve==4.1.4          # pulled in by beautifulsoup4; pinned for the 2.x CSS-selector ReDoS fixes (GHSA-mmhr-3c5m-f64f, GHSA-7g44-g9rc-x53w, GHSA-6655-6qjp-jx7x); needs Python 3.11.5+
 python-docx==1.2.0
 google-api-python-client==2.203.0
 google-auth-oauthlib==1.5.0
 google-auth-httplib2==0.4.4
-pytest==9.1.1
-pypdf==6.21.4
+pytest==9.2.0
+pypdf==7.2.0
 fpdf2==2.9.0             # tailored CV PDFs (pure Python)
 # Local queues, review page, grounding
-pydantic==2.13.5
+pydantic==2.14.4
 numpy==2.4.6
 huey==3.5.4
 fastapi==0.165.1
-opentelemetry-api==1.45.3   # pulled in by fastapi; 1.46.0 changed get_logger() and every request fails (TypeError)
-httpx==0.29.0          # FastAPI TestClient in tests
+opentelemetry-api==1.45.3   # pulled in by fastapi; 1.46.0 broke every request (TypeError), 1.46.1 works but fastapi 0.165 then imports the deprecated opentelemetry._logs. Move together with fastapi.
+httpx2==2.18.0          # FastAPI TestClient in tests (Starlette 1.x deprecates plain httpx for this)
 win11toast==0.36.3; sys_platform == "win32"
 # v0.4 desktop app: keychain, encrypted database, tray (see requirements-app.txt for the packaged build)
 keyring==25.7.0
