@@ -275,6 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget body() {
+    if (tab == 3) return SearchTab(api: widget.api);
     if (error != null && q == null) {
       return Center(
           child: Padding(
@@ -341,8 +342,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 label: S.t('Review')),
             NavigationDestination(icon: const Icon(Icons.hourglass_bottom), label: S.t('Waiting')),
             NavigationDestination(icon: const Icon(Icons.timeline), label: S.t('Tracker')),
+            NavigationDestination(icon: const Icon(Icons.search), label: S.t('All jobs')),
           ],
         ),
+        floatingActionButton: tab == 3 || tab == 0
+            ? FloatingActionButton.extended(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddJobScreen(api: widget.api)));
+                  await load();
+                },
+                icon: const Icon(Icons.add),
+                label: Text(S.t('Add a job')))
+            : null,
       );
 }
 
@@ -483,4 +494,254 @@ class _JobScreenState extends State<JobScreen> {
             ),
     );
   }
+}
+
+// ---------------- all jobs (search) ----------------
+
+String listLabel(String l) => S.t(const {
+      'any': 'Any list', 'new': 'New', 'scored': 'Scored', 'letter_ready': 'Letter ready', 'apply_now': 'Apply now',
+      'applied': 'Applied', 'filtered_out': 'Filtered out', 'skipped': 'Skipped', 'error': 'Error',
+    }[l] ?? l);
+
+class SearchTab extends StatefulWidget {
+  const SearchTab({super.key, required this.api});
+  final LockAndLandApi api;
+  @override
+  State<SearchTab> createState() => _SearchTabState();
+}
+
+class _SearchTabState extends State<SearchTab> {
+  final text = TextEditingController();
+  String list = 'any';
+  List<Map<String, dynamic>> jobs = [];
+  bool more = false, busy = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    run();
+  }
+
+  Future<void> run() async {
+    setState(() => busy = true);
+    try {
+      final r = await widget.api.search(text: text.text, list: list);
+      setState(() {
+        jobs = ((r['jobs'] as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+        more = r['more'] == true;
+        error = null;
+      });
+    } catch (e) {
+      setState(() => error = '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Row(children: [
+            Expanded(
+                child: TextField(
+                    key: const Key('search'),
+                    controller: text,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => run(),
+                    decoration: InputDecoration(hintText: S.t('Search title, company or ad'), prefixIcon: const Icon(Icons.search)))),
+            const SizedBox(width: 8),
+            DropdownButton<String>(
+                value: list,
+                items: [for (final l in searchLists) DropdownMenuItem(value: l, child: Text(listLabel(l)))],
+                onChanged: (v) {
+                  setState(() => list = v ?? 'any');
+                  run();
+                }),
+          ]),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: run,
+            child: ListView(children: [
+              for (final j in jobs)
+                ListTile(
+                  title: Text('${j['title'] ?? ''}'),
+                  subtitle: Text([j['company'], j['location'], listLabel('${j['list'] ?? ''}')]
+                      .where((x) => x != null && '$x'.isNotEmpty)
+                      .join(' · ')),
+                  leading: j['score'] == null
+                      ? null
+                      : CircleAvatar(
+                          backgroundColor: brand.withValues(alpha: .15),
+                          child: Text('${j['score']}', style: const TextStyle(fontSize: 13))),
+                  onTap: () async {
+                    await Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => JobDetailScreen(api: widget.api, id: j['id'] as int)));
+                    await run();
+                  },
+                ),
+              if (jobs.isEmpty && !busy && error == null)
+                Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(S.t('No jobs found.')))),
+              if (more)
+                Padding(padding: const EdgeInsets.all(16), child: Text(S.t('More jobs match: narrow the search.'))),
+              const SizedBox(height: 80),
+            ]),
+          ),
+        ),
+      ]);
+}
+
+class JobDetailScreen extends StatefulWidget {
+  const JobDetailScreen({super.key, required this.api, required this.id});
+  final LockAndLandApi api;
+  final int id;
+  @override
+  State<JobDetailScreen> createState() => _JobDetailScreenState();
+}
+
+class _JobDetailScreenState extends State<JobDetailScreen> {
+  Map<String, dynamic>? j;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.job(widget.id).then((v) => setState(() => j = v), onError: (e) => setState(() => error = '$e'));
+  }
+
+  Widget bullets(String title, Object? items) {
+    final list = ((items as List?) ?? const []).map((e) => '$e').where((e) => e.isNotEmpty).toList();
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          for (final x in list) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $x')),
+        ]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = j;
+    final fit = (d?['fit'] as Map?) ?? const {};
+    final l = '${d?['list'] ?? ''}';
+    final url = Uri.tryParse('${d?['url'] ?? ''}');
+    return Scaffold(
+      appBar: AppBar(title: Text('${d?['company'] ?? ''}')),
+      body: d == null
+          ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
+          : ListView(padding: const EdgeInsets.all(16), children: [
+              Text('${d['title'] ?? ''}', style: Theme.of(context).textTheme.titleLarge),
+              Text([d['company'], d['location'], listLabel(l)].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
+              if (d['score'] != null) Text('${S.t('Score')}: ${d['score']}'),
+              if (d['tracker_stage'] != null) Text('${S.t('Stage')}: ${S.t('${d['tracker_stage']}')}'),
+              bullets(S.t('Why it fits'), fit['reasons']),
+              bullets(S.t('Watch out'), fit['red_flags']),
+              bullets(S.t('Gaps'), fit['gaps']),
+              if ('${d['letter_draft'] ?? ''}'.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(S.t('Letter'), style: Theme.of(context).textTheme.titleSmall),
+                SelectableText('${d['letter_draft']}'),
+              ],
+              if ('${d['ad_text_untrusted'] ?? ''}'.isNotEmpty)
+                ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text(S.t('The ad (written by the employer)')),
+                    children: [SelectableText('${d['ad_text_untrusted']}')]),
+              bullets(S.t('History'),
+                  [for (final h in ((d['history'] as List?) ?? const []).whereType<Map>()) '${'${h['at'] ?? ''}'.split('T').first}: ${listLabel('${h['to'] ?? ''}')}']),
+              const SizedBox(height: 90),
+            ]),
+      bottomNavigationBar: d == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(spacing: 8, alignment: WrapAlignment.end, children: [
+                    if (url != null && (url.scheme == 'https' || url.scheme == 'http'))
+                      OutlinedButton(
+                          onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
+                          child: Text(S.t('Open the ad'))),
+                    if (const ['scored', 'filtered_out', 'skipped', 'error', 'new', 'letter_ready'].contains(l))
+                      FilledButton(
+                          onPressed: () async {
+                            final m = ScaffoldMessenger.of(context);
+                            try {
+                              final r = await widget.api.redraft(widget.id);
+                              m.showSnackBar(SnackBar(content: Text('${r['done'] ?? ''}')));
+                            } catch (e) {
+                              m.showSnackBar(SnackBar(content: Text('$e')));
+                            }
+                          },
+                          child: Text(S.t(l == 'letter_ready' ? 'Rewrite letter' : 'Write letter'))),
+                  ]))),
+    );
+  }
+}
+
+class AddJobScreen extends StatefulWidget {
+  const AddJobScreen({super.key, required this.api});
+  final LockAndLandApi api;
+  @override
+  State<AddJobScreen> createState() => _AddJobScreenState();
+}
+
+class _AddJobScreenState extends State<AddJobScreen> {
+  final title = TextEditingController(), company = TextEditingController(), location = TextEditingController();
+  final url = TextEditingController(), text = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  Future<void> add() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final r = await widget.api.addJob(
+          title: title.text, text: text.text, company: company.text, location: location.text, url: url.text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${r['done'] ?? ''}')));
+      Navigator.pop(context);
+    } catch (e) {
+      setState(() => error = '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(S.t('Add a job'))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          Text(S.t('Your computer scores it and writes the letter. It appears under Review when ready.')),
+          TextField(key: const Key('add-title'), controller: title, decoration: InputDecoration(labelText: S.t('Job title'))),
+          TextField(controller: company, decoration: InputDecoration(labelText: S.t('Company'))),
+          TextField(controller: location, decoration: InputDecoration(labelText: S.t('Location'))),
+          TextField(
+              controller: url,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: InputDecoration(labelText: S.t('Link to the ad'))),
+          TextField(
+              key: const Key('add-text'),
+              controller: text,
+              minLines: 6,
+              maxLines: 16,
+              decoration: InputDecoration(labelText: S.t('The whole ad text'), alignLabelWithHint: true)),
+          if (error != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          const SizedBox(height: 16),
+          Row(children: [
+            FilledButton(key: const Key('add-go'), onPressed: busy ? null : add, child: Text(S.t('Add'))),
+            if (busy) const Padding(padding: EdgeInsets.only(left: 16), child: CircularProgressIndicator()),
+          ]),
+        ]),
+      );
 }

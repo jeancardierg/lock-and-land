@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockandland/api.dart';
 import 'package:lockandland/main.dart';
 import 'package:lockandland/pairing.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('pairing code', () {
@@ -56,5 +57,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Service Desk Lead'), findsOneWidget);
     expect(find.text('interview'), findsOneWidget);
+  });
+
+  testWidgets('demo: all jobs search and add a job', (tester) async {
+    await tester.pumpWidget(LockAndLandApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All jobs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Service Desk Lead'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search')), 'okta');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Identity Engineer (Okta)'), findsOneWidget);
+    expect(find.text('Service Desk Lead'), findsNothing);
+    await tester.tap(find.text('Identity Engineer (Okta)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Why it fits'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('History'), 300,
+        scrollable: find.descendant(of: find.byType(JobDetailScreen), matching: find.byType(Scrollable)).first);
+    expect(find.text('History'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add a job'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('add-title')), 'Platform Engineer');
+    await tester.enterText(find.byKey(const Key('add-text')), 'too short');
+    await tester.tap(find.byKey(const Key('add-go')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('too short to tailor'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('add-text')), 'An invented ad. ' * 12);
+    await tester.tap(find.byKey(const Key('add-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a job'), findsOneWidget); // back on the list (the button)
   });
 }

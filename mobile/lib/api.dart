@@ -31,7 +31,19 @@ abstract class LockAndLandApi {
   Future<Map<String, dynamic>> redraft(int id);
   Future<Map<String, dynamic>> submitted(int id);
   Future<Map<String, dynamic>> stage(int id, String stage);
+
+  /// Every job, filtered: {jobs, more}. [list] is one of [searchLists].
+  Future<Map<String, dynamic>> search({String text = '', String list = 'any', int? minScore, int limit = 25});
+
+  /// One job of any list: list fields plus fit, letter_draft, ad_text_untrusted, history.
+  Future<Map<String, dynamic>> job(int id);
+
+  /// A job you found yourself. The computer scores it and writes its letter; it then shows up under Review.
+  Future<Map<String, dynamic>> addJob(
+      {required String title, required String text, String company = '', String location = '', String url = ''});
 }
+
+const searchLists = ['any', 'new', 'scored', 'letter_ready', 'apply_now', 'applied', 'filtered_out', 'skipped', 'error'];
 
 /// The phone link to Lock & Land on the computer: HTTPS to the addresses in the pairing code, trusting only the
 /// certificate whose SHA-256 is in that code, with the code's token on every request.
@@ -129,6 +141,22 @@ class LinkApi implements LockAndLandApi {
   Future<Map<String, dynamic>> submitted(int id) => _call('POST', '/api/jobs/$id/submitted', {});
   @override
   Future<Map<String, dynamic>> stage(int id, String stage) => _call('POST', '/api/jobs/$id/stage', {'stage': stage});
+  @override
+  Future<Map<String, dynamic>> search({String text = '', String list = 'any', int? minScore, int limit = 25}) =>
+      _call('POST', '/api/phone/search',
+          {if (text.trim().isNotEmpty) 'text': text.trim(), 'stage': list, 'min_score': ?minScore, 'limit': limit});
+  @override
+  Future<Map<String, dynamic>> job(int id) => _call('GET', '/api/phone/jobs/$id');
+  @override
+  Future<Map<String, dynamic>> addJob(
+          {required String title, required String text, String company = '', String location = '', String url = ''}) =>
+      _call('POST', '/api/jobs/add', {
+        'title': title.trim(),
+        'text': text.trim(),
+        if (company.trim().isNotEmpty) 'company': company.trim(),
+        if (location.trim().isNotEmpty) 'location': location.trim(),
+        if (url.trim().isNotEmpty) 'url': url.trim(),
+      });
 }
 
 /// Invented jobs, kept in memory only: try the app with no computer, and the widget tests.
@@ -144,6 +172,11 @@ class DemoApi implements LockAndLandApi {
   }
 
   final List<Map<String, dynamic>> _jobs = [];
+  int _next = 100;
+  static const _list = {
+    'needs_review': 'letter_ready', 'awaiting_click': 'apply_now', 'submitted': 'applied', 'rejected': 'skipped',
+    'scored': 'scored',
+  };
   static const stages = ['applied', 'interview', 'offer', 'rejected', 'withdrawn'];
 
   static Map<String, dynamic> _job(int id, String title, String company, String loc, int score, String state, String route) => {
@@ -202,6 +235,46 @@ class DemoApi implements LockAndLandApi {
   Future<Map<String, dynamic>> submitted(int id) async {
     _find(id)['state'] = 'submitted';
     return {'done': "Marked as applied. It's in the Tracker now."};
+  }
+
+  @override
+  Future<Map<String, dynamic>> search({String text = '', String list = 'any', int? minScore, int limit = 25}) async {
+    final words = text.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final hits = _jobs.where((j) {
+      final l = _list[j['state']] ?? j['state'];
+      final hay = '${j['title']} ${j['company']}'.toLowerCase();
+      return (list == 'any' || l == list) &&
+          (minScore == null || ((j['score'] as int?) ?? -1) >= minScore) &&
+          words.every(hay.contains);
+    }).map((j) => {...j, 'list': _list[j['state']] ?? j['state']}).toList();
+    return {'jobs': hits.take(limit).toList(), 'more': hits.length > limit};
+  }
+
+  @override
+  Future<Map<String, dynamic>> job(int id) async {
+    final j = _find(id);
+    return {
+      ...j,
+      'list': _list[j['state']] ?? j['state'],
+      'fit': {'reasons': j['reasons'], 'red_flags': j['red_flags'], 'gaps': j['gaps']},
+      'letter_draft': j['letter'],
+      'ad_text_untrusted': 'An invented job ad for the demo.',
+      'history': [
+        {'at': '2026-12-01T09:00:00', 'from': 'new', 'to': 'scored', 'by': 'app', 'why': 'scored'},
+      ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> addJob(
+      {required String title, required String text, String company = '', String location = '', String url = ''}) async {
+    if (title.trim().isEmpty) throw ApiException('Give the job title.', status: 400);
+    if (text.trim().length < 150) {
+      throw ApiException('Paste the whole ad text (it looks too short to tailor a CV to).', status: 400);
+    }
+    final j = _job(_next++, title.trim(), company.trim(), location.trim(), 0, 'scored', 'manual')..['score'] = null;
+    _jobs.add(j);
+    return {'id': j['id'], 'done': 'Added. Lock & Land scores it and writes a letter; it shows up under Review.'};
   }
 
   @override
