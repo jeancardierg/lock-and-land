@@ -9,7 +9,7 @@
 # the distro, which a bundled copy would not be. docs/GUIDE.md lists the one install command per distro.
 # Build on the oldest system you want to support (glibc): CI builds on Ubuntu 22.04, so it runs on 22.04 and newer.
 set -euo pipefail
-VERSION="${1:-0.6.5}"
+VERSION="${1:-0.7.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 PY="${PYTHON:-python3.11}"

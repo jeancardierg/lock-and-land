@@ -1,6 +1,6 @@
 ﻿; Inno Setup script: per-user install, no admin rights. Built by packaging\build_windows.ps1.
 #ifndef AppVersion
-  #define AppVersion "0.6.5"
+  #define AppVersion "0.7.0"
 #endif
 
 [Setup]

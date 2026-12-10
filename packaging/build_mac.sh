@@ -6,7 +6,7 @@
 # longer works on macOS 15+). If macOS says the app "is damaged": xattr -cr "/Applications/Lock & Land.app". See docs/GUIDE.md.
 # To sign: set CODESIGN_ID="Developer ID Application: ..." (Apple Developer account) and notarize with notarytool.
 set -euo pipefail
-VERSION="${1:-0.6.5}"
+VERSION="${1:-0.7.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 APP="dist/Lock & Land.app"
