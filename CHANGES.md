@@ -3,7 +3,7 @@
 - **Dependencies brought up to date, and kept there.** GitHub Actions moved to their Node 24 releases (checkout v7,
   setup-python v7, upload-artifact v7, download-artifact v8), which ends the Node.js 20 deprecation warning. Python:
   soupsieve 4.1.4 (fixes three CSS-selector denial-of-service advisories), cryptography 51.0.1, pydantic 2.14.4,
-  pypdf 7.2.0 and other minor updates; httpx replaced by httpx2 for the test client. Phone app: cupertino_icons 2.0.0.
+  pypdf 7.2.0 and other minor updates; httpx replaced by httpx2 for the test client.
   Dependabot now proposes one grouped update per ecosystem every Monday. Building from source needs Python 3.11.5+.
 - **New: Linux.** Each release now has `LockAndLand-<version>-x86_64.AppImage` for 64-bit Linux (Ubuntu 22.04,
   Debian 12, Fedora 36 or newer): one file, no installation, no administrator password. It uses the desktop's own
