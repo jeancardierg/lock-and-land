@@ -22,6 +22,10 @@ Remove-Item Env:JOBHUNTER_HOME
 if ($p.ExitCode) { throw "frozen self-test failed: see build\selftest\data\console.log" }
 $w = Start-Process dist\jobhunter\jobhunter.exe -ArgumentList "--window-check" -Wait -PassThru
 if ($w.ExitCode) { Write-Warning "App window (WebView2) not available in this build: pages will open in the browser" } else { Write-Host "App window: OK (WebView2)" }
+# the AI assistant helper answers an MCP hello on stdin/stdout
+$hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'
+$mcp = $hello | & dist\jobhunter\lockandland-mcp.exe
+if ("$mcp" -notmatch '"lock-and-land"') { throw "lockandland-mcp self-test failed: $mcp" }
 Write-Host "Self-test OK (build\selftest\data\console.log)"
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
           "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1

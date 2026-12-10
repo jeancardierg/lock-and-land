@@ -174,6 +174,7 @@ function render(soft){
   h+=`<h3>⟦Email⟧</h3><div class="card" id="gmail">${gmailHtml(g)}</div>`;
   h+=`<h3>⟦Notifications⟧</h3><div class="card" id="notify">${notifyHtml(S.notify,S.telegram)}</div><div class="card" id="telegram">${tgHtml(S.telegram)}</div>`;
   if(S.updates) h+=`<h3 id="updates">⟦Updates⟧</h3><div class="card" id="upd">${updHtml(S.updates)}</div>`;
+  h+=`<h3 id="assistants">⟦AI assistants⟧</h3><div class="card" id="asst">${asHtml()}</div>`;
   h+=`<h3>⟦Employer review links⟧</h3><div class="card" id="revlinks">${rlHtml(S.review_links)}</div>`;
 
   const sel=S.selection||{},anyMine=S.sources.some(s=>s.user_set);
@@ -489,6 +490,45 @@ const keySaved=()=>act(()=>api('/api/connections/recovery-key/saved',{}),'⟦Gre
 const backupNow=()=>act(()=>api('/api/connections/backup/now',{}),'⟦Checked and backed up⟧');
 const copyKey=k=>copyText(k).then(()=>toast('⟦Copied. Paste it into your password manager now.⟧'));
 function copyCmd(cmd,msg){copyText(cmd);toast(msg)}
+// AI assistants: Claude Desktop (and other MCP apps) read your jobs through the lockandland-mcp helper; changes they
+// ask for wait here until you confirm. Its own answer (/api/assistant), loaded after the page and after each action.
+let AS=null;
+async function loadAS(){try{AS=await api('/api/assistant')}catch(e){AS={error:e.message}}const c=$('#asst');if(c)c.innerHTML=asHtml();jump()}
+const AS_KIND={add_job:'⟦Add a job⟧',stage:'⟦Move to a tracker stage⟧',reject:'⟦Skip a job⟧',note:'⟦Add a note to a job⟧'};
+function asHtml(){
+  let h=`<h2>⟦Claude and other AI assistants⟧ ${AS&&AS.settings?(AS.settings.enabled?pill('ok','⟦On⟧'):pill('mute','⟦Off⟧')):''}</h2>
+    <p class="muted"><small>⟦Ask Claude Desktop about your job search: what is waiting for you, which jobs fit, what to skip. It reads your jobs through Lock &amp; Land on this computer; nothing is opened to the internet. What it reads goes to the assistant's company as part of your chat (Anthropic for Claude). It can't apply, send emails or see passwords, and anything it wants to change waits here for you.⟧</small></p>`;
+  if(!AS) return h+`<p class="muted"><small>⟦Checking…⟧</small></p>`;
+  if(AS.error) return h+`<p class="bad"><small>${esc(AS.error)}</small></p>`;
+  const c=AS.claude, st=AS.settings, P=AS.proposals||[];
+  h+=`<div class="row"><b>Claude Desktop</b> ${c.connected?(c.current?pill('ok','⟦Connected⟧'):pill('warn','⟦Connect again⟧')):c.installed?pill('mute','⟦Not connected⟧'):pill('mute','⟦Not installed⟧')}</div>`;
+  if(!c.installed&&!c.connected) h+=`<p class="muted"><small>⟦Install Claude Desktop from⟧ ${ext('https://claude.ai/download','claude.ai/download')}⟦, open it once, then press Connect.⟧</small></p>`;
+  if(c.connected&&!c.current) h+=`<p class="warn"><small>⟦Claude Desktop points at another copy of Lock &amp; Land. Press Connect to point it at this one.⟧</small></p>`;
+  if(!c.helper_ok) h+=`<p class="warn"><small>⟦The assistant helper is missing from this install. Reinstall Lock &amp; Land.⟧</small></p>`;
+  h+=`<div class="row">${!c.connected||!c.current?`<button class="btn go" data-click="asConnect">⟦Connect Claude Desktop⟧</button>`:''}${c.connected?`<button class="btn" data-click="asDisconnect">⟦Disconnect⟧</button>`:''}</div>
+    <p class="muted"><small>⟦After connecting, quit Claude Desktop completely and open it again. Then ask it, for example: "Which jobs in Lock &amp; Land are waiting for me?"⟧</small></p>
+    <div class="row"><label><input type="checkbox" id="ason" ${st.enabled?'checked':''}> ⟦Let AI assistants read my jobs⟧</label></div>
+    <div class="row"><label><input type="checkbox" id="asfacts" ${st.profile_facts?'checked':''}> ⟦Also share my CV facts (experience and achievements)⟧</label></div>
+    <div class="row"><button class="btn go" data-click="asSave">⟦Save⟧</button></div>`;
+  h+=`<p><b>⟦Waiting for you⟧</b> ${P.length?pill('warn',String(P.length)):pill('ok','⟦Nothing⟧')}</p>`;
+  h+=P.map(p=>`<div class="banner"><div><b>${esc(AS_KIND[p.kind]||p.kind)}</b> <small class="muted">${esc(p.client||'')} · ${esc(localTime(p.at))}</small></div>
+    ${p.job_id?`<div>${esc(p.job_title||'#'+p.job_id)}${p.job_company?' · '+esc(p.job_company):''}</div>`:''}
+    ${p.kind==='add_job'?`<div><b>${esc(p.title)}</b>${p.company?' · '+esc(p.company):''}${p.url?' · '+ext(p.url,esc(p.url.slice(0,80))):''}</div>`:''}
+    ${p.stage?`<div>⟦New stage:⟧ <b>${esc(p.stage)}</b></div>`:''}${p.reason?`<div>⟦Reason:⟧ ${esc(p.reason)}</div>`:''}
+    ${p.text?`<details><summary>⟦Show the text⟧</summary><div style="white-space:pre-wrap;max-height:20em;overflow:auto">${esc(p.text)}</div></details>`:''}
+    <div class="row"><button class="btn go" ${jhOn('click','asDecide',p.id,'confirm')}>⟦Confirm⟧</button><button class="btn" ${jhOn('click','asDecide',p.id,'discard')}>⟦Discard⟧</button></div></div>`).join('');
+  const entry=JSON.stringify({mcpServers:c.entry},null,2);
+  h+=`<details><summary>⟦Other AI apps (Codex CLI, Cursor, LM Studio…)⟧</summary><p class="muted"><small>⟦Any app that can run a local MCP server can use Lock &amp; Land: add this to its MCP settings.⟧</small></p>
+    <pre style="white-space:pre-wrap">${esc(entry)}</pre><div class="row"><button class="btn" data-click="asCopy">⟦Copy⟧</button></div></details>`;
+  const L=AS.calls||[];
+  if(L.length) h+=`<details><summary>⟦Recent requests from assistants⟧</summary><table>${L.slice(0,15).map(x=>`<tr><td>${esc(localTime(x.at))}</td><td>${esc(x.client)}</td><td><code>${esc(x.tool)}</code></td><td>${x.ok?pill('ok','⟦OK⟧'):pill('warn','⟦Refused⟧')}</td></tr>`).join('')}</table></details>`;
+  return h}
+async function asAct(fn,msg){try{const r=await fn();toast(msg||r.done||'⟦Done⟧',6000)}catch(e){toast(e.message,8000)}await loadAS()}
+const asConnect=()=>asAct(()=>api('/api/assistant/claude/connect',{}));
+const asDisconnect=()=>asAct(()=>api('/api/assistant/claude/disconnect',{}));
+const asSave=()=>asAct(()=>api('/api/assistant/settings',{enabled:$('#ason').checked,profile_facts:$('#asfacts').checked}),'⟦AI assistant settings saved⟧');
+const asDecide=(id,what)=>asAct(()=>api(`/api/assistant/proposals/${+id}/${what==='confirm'?'confirm':'discard'}`,{}));
+function asCopy(){copyCmd(JSON.stringify({mcpServers:AS.claude.entry},null,2),'⟦Copied⟧')}
 async function act(fn,msg){try{const r=await fn();if(msg)toast(typeof msg==='function'?msg(r):msg);await load(true);return r}catch(e){toast(e.message,6000)}}
 const toggleSource=(k,on)=>act(()=>api('/api/connections/source',{key:k,enabled:on}),on?'⟦Turned on: the next fetch uses it⟧':'⟦Turned off⟧');
 const resetSources=()=>act(()=>api('/api/connections/sources/reset',{}),'⟦Back to the suggested job sites⟧');
@@ -564,8 +604,8 @@ function apApply(){const d=AP.draft;if(apIssues(apBase(d)).length)return;window.
 jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,
   restoreKey,encryptAll,restoreBackup,backupNow,retire,moveHome,checkNow,forgetApp,saveApp,useOauth,loadClient,signin,signout,useApp,
   loadAI,startOllama,applyAI,copyCmd,saveNotify,testNotify,installUpd,onQuitChk,downloadUpd,skipUpd,saveUpd,checkUpd,rlMove,saveRL,
-  saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel});
-load(false).then(()=>loadAI(false));
+  saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel,asConnect,asDisconnect,asSave,asDecide,asCopy});
+load(false).then(()=>{loadAI(false);loadAS()});
 </script>
 </body>
 </html>

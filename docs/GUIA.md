@@ -133,6 +133,19 @@ una oferta**, pega el anuncio completo con su título (empresa, ubicación y enl
 escribir la carta**. Se puntúa como cualquier otra oferta, se escribe una carta sea cual sea la puntuación y, con
 **Adaptar también mi CV** marcado, también un CV adaptado. Aparece en **Por revisar**.
 
+### Preguntar a Claude por tus ofertas
+
+Lock & Land puede responder preguntas en Claude Desktop (y en otras apps que ejecutan servidores MCP locales, como
+Codex CLI, Cursor o LM Studio): "¿Qué ofertas están pendientes de mí?", "Compara mis tres ofertas mejor puntuadas",
+"Descarta las que piden alemán". Abre **Configuración > Asistentes de IA** y pulsa **Conectar Claude Desktop**; después
+cierra Claude Desktop del todo y vuelve a abrirlo. Lock & Land tiene que estar abierto.
+
+Claude lee tus ofertas a través de Lock & Land en este ordenador; no se abre nada a internet. Lo que lee pasa a formar
+parte de tu chat con Anthropic. Los datos de tu CV solo se comparten si marcas **Compartir también los datos de mi CV**.
+Claude no puede postularse, enviar correos ni ver contraseñas. Cuando propone un cambio (añadir una oferta, descartar
+otra, mover una etapa del seguimiento, añadir una nota), el cambio espera en **Pendiente de ti** en esa página hasta
+que pulses **Confirmar** o **Descartar**.
+
 ## Dónde están tus datos
 
 | Qué | Dónde |

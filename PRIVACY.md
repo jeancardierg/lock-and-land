@@ -9,7 +9,9 @@ service it talks to and what that service can see. It covers the free app in thi
 
 - No account, no sign-up, no analytics, no tracking, no ads. The app doesn't send usage data anywhere.
 - Your CV, facts profile, letters, settings and job list stay in a data folder on your computer.
-- The AI that reads your CV and writes letters (Ollama) runs on your computer. Your CV is never sent to an AI company.
+- The AI that reads your CV and writes letters (Ollama) runs on your computer. Your CV is never sent to an AI company,
+  unless you connect an AI assistant such as Claude Desktop and switch on sharing your CV facts with it (off by
+  default).
 - The makers of Lock & Land only receive something from you when you press **Send** on **Report a problem**, and
   you see exactly what will be sent first.
 
@@ -37,6 +39,7 @@ where the table says so.
 | Telegram, only if you set up phone alerts | When a notice is due | A short notice and the job title, never letter text |
 | OpenStreetMap services (Photon, Overpass, map tiles) | When you search for a place or open the map on Job criteria | The place you type or the map area shown |
 | GitHub | Update checks and downloads | The app version and operating system (in the User-Agent) |
+| An AI assistant (Claude Desktop or another MCP app), only if you connect it | When you ask it about your jobs | What it reads becomes part of your chat with that company (Anthropic for Claude): job titles, ads, scores, letters, your job criteria, and your CV facts only if you switch that on. Never passwords, keys, your contact details or file paths. Changes it asks for wait for your Confirm |
 | Company review sites (Glassdoor, Indeed, Comparably, Kununu) | Only when you click a review link | They open in your own browser; the app never contacts them |
 
 Their own privacy policies apply to what they receive.
