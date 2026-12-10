@@ -2,7 +2,10 @@
 
 A companion for the desktop app, for Android and iPhone. It shows your **review list**, the jobs **waiting for you**
 and your **tracker**, and lets you skip a job, ask for a new letter, hand off a web application (copies the letter and
-opens the ad in your phone's browser), press **I applied** and move a tracker stage. Letters and scores are still
+opens the ad in your phone's browser), press **I applied** and move a tracker stage. **All jobs** searches every job
+(words, list) and shows one job with its fit notes, letter, the ad and its history; **Add a job** sends an ad you found
+to your computer, which scores it and writes the letter (it then appears under Review). The routes are in
+`docs/PHONE_API.md`. Letters and scores are still
 made by Lock & Land on your computer; the phone runs no AI. Email applications are always approved on the computer.
 
 It talks only to Lock & Land on your own computer, over your Wi-Fi (or a VPN to your computer), through the optional
