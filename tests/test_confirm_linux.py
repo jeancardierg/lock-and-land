@@ -10,7 +10,6 @@ from jobhunter.desktop import confirm
 def linux_desktop(monkeypatch):
     monkeypatch.setenv("JOBHUNTER_DESKTOP", "1")
     monkeypatch.setattr(confirm.sys, "platform", "linux")
-    monkeypatch.setattr(confirm, "LINUX", True)
 
 
 def _tools(monkeypatch, have):

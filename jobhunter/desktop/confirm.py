@@ -24,13 +24,16 @@ from jobhunter.branding import APP_NAME
 log = logging.getLogger(__name__)
 
 
-LINUX = sys.platform.startswith("linux")
 NO_DIALOG = ("No confirmation dialog is available on this computer, so nothing was changed. Install zenity "
              "(sudo apt install zenity) or kdialog, then try again.")
 
 
+def _linux() -> bool:
+    return sys.platform.startswith("linux")
+
+
 def active() -> bool:
-    return os.environ.get("JOBHUNTER_DESKTOP") == "1" and (sys.platform in ("win32", "darwin") or LINUX)
+    return os.environ.get("JOBHUNTER_DESKTOP") == "1" and (sys.platform in ("win32", "darwin") or _linux())
 
 
 def linux_tool() -> str | None:
@@ -103,7 +106,7 @@ def ask(question: str, detail: str = "", timeout_s: int = 180) -> bool:
             # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 (No is the default) | MB_SETFOREGROUND | MB_TOPMOST
             flags = 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000
             return _win_box(text, flags, timeout_s) == IDYES
-        if LINUX:
+        if _linux():
             return _linux_ask(text, timeout_s, "Allow", "Cancel", warn=True)
         script = (f"display dialog {_q(text)} with title {_q(APP_NAME)} "
                   'buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel" with icon caution')
@@ -125,7 +128,7 @@ def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", ti
             # MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST (Windows labels the buttons in its language)
             flags = 0x4 | 0x20 | 0x10000 | 0x40000
             return _win_box(text, flags, timeout_s) == IDYES
-        if LINUX:
+        if _linux():
             return _linux_ask(text, timeout_s, yes, no, warn=False)
         script = (f"display dialog {_q(text)} with title {_q(APP_NAME)} "
                   f"buttons {{{_q(no)}, {_q(yes)}}} default button {_q(yes)} "
@@ -141,6 +144,6 @@ def require(question: str, detail: str = "") -> None:
     """Raise HTTP 403 unless the person confirms in the native dialog."""
     if not ask(question, detail):
         from fastapi import HTTPException
-        if LINUX and active() and linux_tool() is None:
+        if _linux() and active() and linux_tool() is None:
             raise HTTPException(403, NO_DIALOG)
         raise HTTPException(403, "Not confirmed on this computer. Nothing was changed.")
