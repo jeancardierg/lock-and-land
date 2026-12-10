@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from .base import Job, get_json, html_to_text, is_recent
+from .base import Job, get_json, html_to_text, is_recent, type_hints
 
 URL = "https://remotive.com/api/remote-jobs"
 OLD_DEFAULT = {"worldwide", "europe", "emea", "eu", "spain", "anywhere"}
@@ -25,6 +25,7 @@ def parse_job(j: dict) -> Job:
         url=j.get("url") or "",
         description=html_to_text(j.get("description")),
         posted_at=j.get("publication_date") or "",
+        kind_hints=type_hints(j.get("job_type"), "Remotive"),
     )
 
 

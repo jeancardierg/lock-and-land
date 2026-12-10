@@ -12,7 +12,7 @@ from typing import Iterator
 import requests
 
 from ..config import DATA, env
-from .base import UA, Job, fetched, html_to_text, is_recent, throttled
+from .base import UA, Job, fetched, html_to_text, is_recent, throttled, type_hints
 
 USAGE = "jooble_usage.json"
 OLD_DEFAULT = ["Barcelona", "España"]  # the old example config's locations
@@ -34,7 +34,7 @@ def parse_job(j: dict) -> Job:
                company=j.get("company") or "", location=j.get("location") or "",
                remote=any(w in text for w in ("remote", "remoto", "teletrabajo", "híbrid", "hibrid", "hybrid")),
                url=j.get("link") or "", description=html_to_text(j.get("snippet")),
-               posted_at=(j.get("updated") or "")[:19])
+               posted_at=(j.get("updated") or "")[:19], kind_hints=type_hints(j.get("type"), "Jooble"))
 
 
 def plan(cfg: dict, get=env) -> list[tuple[str, str, str, list[str]]]:

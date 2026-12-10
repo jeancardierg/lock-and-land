@@ -9,7 +9,7 @@ import json
 import logging
 from typing import Any
 
-from . import enrich, fit, grounding, llm, master, rules, scoring
+from . import employer_kind, enrich, fit, grounding, llm, master, rules, scoring
 from .config import DATA, cv_variant
 from .db import DB
 from .schemas import JobFacts, Question
@@ -164,6 +164,13 @@ def prepare(db: DB, cfg: dict, job_id: int) -> str:
     if lang:
         db.move(job_id, "filtered", reason=f"language: {lang}", notes=f"language: {lang}")
         return "filtered"
+    kind = employer_kind.refresh(job, cfg)
+    hid = employer_kind.hidden_by(kind, cfg, sure_only=True)  # only what is sure, before the AI reads the ad
+    if hid:
+        why = employer_kind.reason(kind, hid)
+        db.move(job_id, "filtered", reason=why, notes=why, kind_json=employer_kind.to_json(kind),
+                score_reasons=json.dumps({"excluded": why, "excluded_kind": hid}, ensure_ascii=False))
+        return "filtered"
     extra: dict[str, Any] = {}
     if job.get("enrich_json"):  # already fetched on the main queue (enrich_batch)
         ats_questions = (json.loads(job["enrich_json"]) or {}).get("questions") or []
@@ -181,11 +188,17 @@ def prepare(db: DB, cfg: dict, job_id: int) -> str:
     info = {"required_languages": jf.required_languages, "work_mode": jf.work_mode,
             "remote_scope": jf.remote_scope, "office_city": jf.office_city}
     override, reason = rules.decide(job, info, cfg)
+    kind = employer_kind.refresh(job, cfg, ai={"employer_kind": jf.employer_kind, "contract_kind": jf.contract_kind})
+    hid = employer_kind.hidden_by(kind, cfg) if override != "filtered" else None
+    if hid:
+        override, reason = "filtered", employer_kind.reason(kind, hid)
     to = override or "extracted"
     db.move(job_id, to, reason=reason or "facts extracted", facts_json=json.dumps(facts, ensure_ascii=False),
+            kind_json=employer_kind.to_json(kind),
             score_reasons=json.dumps({**info, "rules_v": rules.RULES_V,
                                       **({"excluded" if override == "filtered" else "relocation": reason}
-                                         if override else {})}, ensure_ascii=False), **extra)
+                                         if override else {}), **({"excluded_kind": hid} if hid else {})},
+                                     ensure_ascii=False), **extra)
     return to
 
 
@@ -226,6 +239,8 @@ def score(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = None)
     detail.update(base_score=final, work_mode=a["mode"], salary_eur=a["salary"], fit=a["label"])
     if a["filter"]:
         detail["excluded"] = a["filter"]
+        if a.get("kind_hidden"):
+            detail["excluded_kind"] = a["kind_hidden"]
         db.move(job_id, "filtered", reason=a["filter"], notes=a["filter"], score=final, embed_score=ret.score,
                 score_reasons=json.dumps(detail, ensure_ascii=False))
         return "filtered"
@@ -448,6 +463,8 @@ def refit(db: DB, cfg: dict) -> dict:
                 out["flagged"] += 1
                 continue
             detail["excluded"] = a["filter"]
+            if a.get("kind_hidden"):
+                detail["excluded_kind"] = a["kind_hidden"]
             if job["state"] == "needs_review":
                 db.move(job["id"], "scored", reason="preference: " + a["filter"])
             db.move(job["id"], "filtered", reason=a["filter"], notes=a["filter"], score_reasons=json.dumps(
@@ -458,6 +475,76 @@ def refit(db: DB, cfg: dict) -> dict:
         if new != job["score"] or "fit" not in json.loads(job["score_reasons"] or "{}"):
             db.update_job(job["id"], score=new, score_reasons=detail)
             out["adjusted"] += 1
+    return out
+
+
+# ---------------- who hires you (employer_kind.py): tags for older jobs, and your settings applied again ----------------
+
+def tag_kinds(db: DB, cfg: dict, limit: int = 2000) -> dict:
+    """Jobs without a current employer/contract tag get one (layers 1 to 4, plus the AI reading saved with the job
+    if the job was read before). No AI call: older jobs are only hidden on sure signals (hidden_by)."""
+    rows = db.conn.execute("SELECT * FROM jobs WHERE kind_json IS NULL OR kind_json NOT LIKE ? ORDER BY id DESC LIMIT ?",
+                           (f'%"v": {employer_kind.KIND_V},%', limit)).fetchall()
+    n = 0
+    for j in rows:
+        job = dict(j)
+        if employer_kind.stored_kind(job):
+            continue
+        jf = _facts(job).get("job_facts") or {}
+        ai = {k: jf[k] for k in ("employer_kind", "contract_kind") if k in jf} or None
+        db.update_job(job["id"], kind_json=employer_kind.to_json(employer_kind.refresh(job, cfg, ai)))
+        n += 1
+    return {"kind_tagged": n}
+
+
+def retag(db: DB, cfg: dict, company: str | None = None) -> dict:
+    """Your company list or a correction changed: tag the jobs again (all, or one company's), then apply_kinds()."""
+    n = 0
+    target = employer_kind.norm_company(company) if company else None
+    for j in db.conn.execute("SELECT * FROM jobs WHERE state <> 'submitted'").fetchall():
+        job = dict(j)
+        if target is not None and employer_kind.norm_company(job.get("company") or "") != target:
+            continue
+        new = employer_kind.to_json(employer_kind.refresh(job, cfg))
+        if new != job.get("kind_json"):
+            db.update_job(job["id"], kind_json=new)
+            n += 1
+    out = {"retagged": n}
+    out.update(apply_kinds(db, cfg))
+    return out
+
+
+def apply_kinds(db: DB, cfg: dict) -> dict:
+    """Hide / Score down / Show / Prefer, after you change them: scored jobs are adjusted (refit), and jobs hidden
+    only because of a tag you no longer hide come back: to 'scored' when they were scored, else to the queue."""
+    out = refit(db, cfg)
+    back = 0
+    for j in db.in_state("filtered", order="id"):
+        job = dict(j)
+        detail = json.loads(job["score_reasons"] or "{}") or {}
+        if not detail.get("excluded_kind"):
+            continue
+        kind = employer_kind.stored_kind(job) or employer_kind.refresh(job, cfg)
+        if employer_kind.hidden_by(kind, cfg):
+            continue
+        detail.pop("excluded", None)
+        detail.pop("excluded_kind", None)
+        f = _facts(job).get("job_facts")
+        if f and "base_score" in detail:
+            a = fit.assess(JobFacts.model_validate(f), job, cfg)
+            if a["filter"]:  # still filtered, for another reason (pay, work mode)
+                detail["excluded"] = a["filter"]
+                db.update_job(job["id"], score_reasons=detail, notes=a["filter"])
+                continue
+            detail.update(work_mode=a["mode"], salary_eur=a["salary"], fit=a["label"])
+            new = fit.apply(int(detail["base_score"]), a)
+            db.move(job["id"], "scored", reason="your employer-type settings changed", score=new,
+                    score_reasons=json.dumps(detail, ensure_ascii=False))
+        else:
+            db.move(job["id"], "queued", reason="your employer-type settings changed",
+                    score_reasons=json.dumps(detail, ensure_ascii=False) if detail else None)
+        back += 1
+    out["restored"] = back
     return out
 
 

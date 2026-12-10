@@ -6,7 +6,7 @@ from typing import Iterator
 
 from ..config import env
 from ..regions import remote_words_for
-from .base import Job, fetched, get_json, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, is_recent, location_ok, throttled, title_ok, type_hints
 
 URL = "https://findwork.dev/api/jobs/"
 
@@ -15,7 +15,7 @@ def parse_job(j: dict) -> Job:
     return Job(source="findwork", external_id=str(j.get("id")), title=j.get("role") or "",
                company=j.get("company_name") or "", location=j.get("location") or ("Remote" if j.get("remote") else ""),
                remote=bool(j.get("remote")), url=j.get("url") or "", description=j.get("text") or "",
-               posted_at=j.get("date_posted") or "")
+               posted_at=j.get("date_posted") or "", kind_hints=type_hints(j.get("employment_type"), "Findwork"))
 
 
 def fetch(cfg: dict) -> Iterator[Job]:

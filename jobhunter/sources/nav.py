@@ -72,7 +72,18 @@ def parse_detail(uuid: str, d: dict) -> Job:
                company=(a.get("employer") or {}).get("name") or "",
                location=(place + ", Norway") if place else "Norway", remote=remote,
                url=AD_URL.format(uuid=uuid), description=text,
-               posted_at=a.get("published") or a.get("updated") or "")
+               posted_at=a.get("published") or a.get("updated") or "", kind_hints=engagement_hints(a.get("engagementtype")))
+
+
+def engagement_hints(kind) -> dict:
+    """NAV's engagementtype: Fast (permanent), Vikariat, Engasjement, Prosjekt, Sesong (fixed-term),
+    Selvstendig næringsdrivende (self-employed)."""
+    k = str(kind or "").lower()
+    if "selvstendig" in k:
+        return {"freelance": [3, f"NAV: {kind}"]}
+    if any(w in k for w in ("vikariat", "engasjement", "prosjekt", "sesong")):
+        return {"fixed_term": [3, f"NAV: {kind}"]}
+    return {}
 
 
 def _state() -> dict:

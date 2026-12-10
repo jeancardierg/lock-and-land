@@ -35,6 +35,23 @@ def parse_job(j: dict) -> Job:
                or "")
 
 
+def _temp_agency_refs(params: dict, items: list) -> set[str]:
+    """Jobs from temp agencies (Zeitarbeit): the same search again without them (zeitarbeit=false), and whatever is
+    missing from that list. A strong hint, not a sure one: the AI's reading of the ad confirms it. One extra request
+    per search; if it fails, no hints."""
+    if not items:
+        return set()
+    try:
+        data = get_json(URL, params={**params, "zeitarbeit": "false"}, headers=HEADERS)
+    except Exception:
+        return set()
+    rest = (data or {}).get("ergebnisliste") or (data or {}).get("stellenangebote") or []
+    keep = {j.get("referenznummer") or j.get("refnr") for j in rest}
+    if len(rest) >= len(items) and not keep & {j.get("referenznummer") or j.get("refnr") for j in items}:
+        return set()  # a different list altogether (the filter was ignored or the order changed): no hints
+    return {r for r in (j.get("referenznummer") or j.get("refnr") for j in items) if r and r not in keep}
+
+
 def fetch(cfg: dict) -> Iterator[Job]:
     scfg = cfg["sources"]["ba_jobsuche"]
     if throttled("ba_jobsuche", scfg.get("min_hours_between", 12)):
@@ -50,8 +67,12 @@ def fetch(cfg: dict) -> Iterator[Job]:
         if wo:
             params.update(wo=wo, umkreis=scfg.get("umkreis", 50))
         data = get_json(URL, params=params, headers=HEADERS)
-        for j in (data or {}).get("ergebnisliste") or (data or {}).get("stellenangebote") or []:
+        items = (data or {}).get("ergebnisliste") or (data or {}).get("stellenangebote") or []
+        temp = _temp_agency_refs(params, items)
+        for j in items:
             job = parse_job(j)
+            if job["external_id"] in temp:
+                job["kind_hints"] = {"ett": [2, "BA Jobsuche: Zeitarbeit"]}
             if not job["external_id"] or job["external_id"] in seen:
                 continue
             seen.add(job["external_id"])

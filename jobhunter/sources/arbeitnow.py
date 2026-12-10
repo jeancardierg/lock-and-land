@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from .base import Job, get_json, html_to_text, is_recent, title_ok
+from .base import Job, get_json, html_to_text, is_recent, title_ok, type_hints
 
 URL = "https://www.arbeitnow.com/api/job-board-api"
 
@@ -19,6 +19,7 @@ def parse_job(j: dict) -> Job:
         url=j.get("url") or "",
         description=html_to_text(j.get("description")),
         posted_at=j.get("created_at") or "",
+        kind_hints=type_hints(j.get("job_types"), "Arbeitnow"),
     )
 
 

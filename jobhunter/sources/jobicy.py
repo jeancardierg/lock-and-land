@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from ..regions import remote_words_for
-from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok, type_hints
 
 URL = "https://jobicy.com/api/v2/remote-jobs"
 DEFAULT_TAGS = ["sysadmin", "system administrator", "intune", "identity", "okta", "endpoint", "it manager",
@@ -22,6 +22,7 @@ def parse_job(j: dict) -> Job:
         url=j.get("url") or "",
         description=html_to_text(j.get("jobDescription")) or j.get("jobExcerpt") or "",
         posted_at=j.get("pubDate") or "",
+        kind_hints=type_hints(j.get("jobType"), "Jobicy"),
     )
 
 

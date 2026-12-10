@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, TypedDict
@@ -21,6 +22,21 @@ class Job(TypedDict, total=False):
     apply_email: str
     description: str
     posted_at: str
+    kind_hints: dict  # what the job site itself says about the employer or contract: {tag: [weight, why]}
+
+
+def type_hints(value, site: str) -> dict:
+    """A job site's own job-type field ("Contract", ["Full-Time", "Freelance"], "temporary") as kind hints."""
+    vals = value if isinstance(value, (list, tuple)) else [value]
+    words = " ".join(str(v or "") for v in vals).lower().replace("_", " ").replace("-", " ")
+    out: dict = {}
+    if "freelance" in words or "self employed" in words:
+        out["freelance"] = [3, f"{site}: freelance"]
+    elif "contractor" in words or re.search(r"\bcontract\b", words):
+        out["freelance"] = [2, f"{site}: contract"]
+    if re.search(r"\b(temporary|temp|fixed term)\b", words):
+        out["fixed_term"] = [3, f"{site}: temporary"]
+    return out
 
 
 def html_to_text(html: str | None) -> str:

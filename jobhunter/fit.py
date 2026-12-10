@@ -91,14 +91,23 @@ def assess(jf, job: dict, cfg: dict) -> dict:
     p = prefs(cfg)
     mode, pay = work_mode(jf, job), annual_salary(jf, job)
     floor = int(p["onsite_min_salary_eur"])
-    out = {"mode": mode, "salary": pay, "adjust": 0, "cap": None, "filter": None}
+    out = {"mode": mode, "salary": pay, "adjust": 0, "cap": None, "filter": None, "kind": []}
+    from . import employer_kind
+    kind = employer_kind.stored_kind(job)
+    if kind:
+        hid = employer_kind.hidden_by(kind, cfg)
+        if hid:
+            why = employer_kind.reason(kind, hid)
+            out.update(filter=why, label=why, kind_hidden=hid)
+            return out
+        out["adjust"], out["kind"] = employer_kind.adjust(kind, cfg)
     k = lambda v: f"€{round(v / 1000)}k"  # noqa: E731
     from .config import home_city
     if p.get("work_mode") == "remote_only" and mode in ("hybrid", "onsite"):
         out.update(filter=f"{mode}: you asked for remote only", label=f"{mode} (you want remote only)")
         return out
     if mode == "remote":
-        out.update(adjust=int(p["remote_bonus"]), label="remote (your first choice)")
+        out.update(adjust=out["adjust"] + int(p["remote_bonus"]), label="remote (your first choice)")
     elif mode == "onsite" and p.get("work_mode") == "any":
         out["label"] = "on-site near you"
     elif mode == "onsite":
@@ -106,7 +115,7 @@ def assess(jf, job: dict, cfg: dict) -> dict:
             draft = (cfg.get("thresholds") or {}).get("draft_score", 70)
             out.update(cap=draft - 1, label=f"fully on-site, pay not stated (needs > {k(floor)}): no automatic letter")
         elif pay >= floor:
-            out.update(adjust=-int(p["onsite_penalty"]), label=f"fully on-site, pay up to {k(pay)}")
+            out.update(adjust=out["adjust"] - int(p["onsite_penalty"]), label=f"fully on-site, pay up to {k(pay)}")
         else:
             out.update(filter=f"fully on-site and pay up to {k(pay)} is below {k(floor)}",
                        label=f"fully on-site, pay up to {k(pay)} (below {k(floor)})")

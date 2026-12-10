@@ -1,7 +1,7 @@
 """Versioned SQLite migrations (PRAGMA user_version). Always backs the database up first.
 
 v1 = v0.2 schema. v2 = state machine, job_events, applications, form_runs, enrichment columns,
-LinkedIn title/company repair, WAL mode. v3 = jobs.enrich_json.
+LinkedIn title/company repair, WAL mode. v3 = jobs.enrich_json. v4 = jobs.kind_json (employer/contract type).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from .states import FROM_LEGACY
 
 log = logging.getLogger(__name__)
-TARGET = 3
+TARGET = 4
 
 
 def backup(path: Path) -> Path:
@@ -83,7 +83,13 @@ def _v3(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE jobs ADD COLUMN enrich_json TEXT")
 
 
-STEPS = {2: _v2, 3: _v3}
+def _v4(conn: sqlite3.Connection) -> None:
+    """kind_json: who hires you and how (employer_kind.py), with the job site's own hints."""
+    if "kind_json" not in _cols(conn, "jobs"):
+        conn.execute("ALTER TABLE jobs ADD COLUMN kind_json TEXT")
+
+
+STEPS = {2: _v2, 3: _v3, 4: _v4}
 
 
 def migrate(path: Path, make_backup: bool = True) -> dict:
