@@ -381,13 +381,21 @@ def reapply_employer_settings(company: str | None = None) -> None:
     Prefer, on a thread (it reads every job; the page doesn't wait for it)."""
     def run():
         try:
-            from .. import pipeline
-            from ..config import load_config
-            from ..db import DB
-            pipeline.retag(DB.shared(), load_config(), company=company)
+            with _employer_lock:  # two saves in a row: one after the other, never both moving the same jobs
+                _retag(company)
         except Exception as e:  # noqa: BLE001 (best effort: the next fetch applies it too)
             log.warning("employer-type settings not applied yet: %s", e)
     threading.Thread(target=run, daemon=True, name="employer-kinds").start()
+
+
+_employer_lock = threading.Lock()
+
+
+def _retag(company: str | None) -> None:
+    from .. import pipeline
+    from ..config import load_config
+    from ..db import DB
+    pipeline.retag(DB.shared(), load_config(), company=company)
 
 
 @router.post("/api/connections/source")

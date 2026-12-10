@@ -521,33 +521,41 @@ def apply_kinds(db: DB, cfg: dict) -> dict:
     only because of a tag you no longer hide come back: to 'scored' when they were scored, else to the queue."""
     out = refit(db, cfg)
     back = 0
+    from .states import IllegalTransition
     for j in db.in_state("filtered", order="id"):
         job = dict(j)
-        detail = json.loads(job["score_reasons"] or "{}") or {}
-        if not detail.get("excluded_kind"):
+        try:
+            back += _restore_kind(db, cfg, job)
+        except IllegalTransition:  # the job moved meanwhile (you brought it back, a worker took it): leave it
             continue
-        kind = employer_kind.stored_kind(job) or employer_kind.refresh(job, cfg)
-        if employer_kind.hidden_by(kind, cfg):
-            continue
-        detail.pop("excluded", None)
-        detail.pop("excluded_kind", None)
-        f = _facts(job).get("job_facts")
-        if f and "base_score" in detail:
-            a = fit.assess(JobFacts.model_validate(f), job, cfg)
-            if a["filter"]:  # still filtered, for another reason (pay, work mode)
-                detail["excluded"] = a["filter"]
-                db.update_job(job["id"], score_reasons=detail, notes=a["filter"])
-                continue
-            detail.update(work_mode=a["mode"], salary_eur=a["salary"], fit=a["label"])
-            new = fit.apply(int(detail["base_score"]), a)
-            db.move(job["id"], "scored", reason="your employer-type settings changed", score=new,
-                    score_reasons=json.dumps(detail, ensure_ascii=False))
-        else:
-            db.move(job["id"], "queued", reason="your employer-type settings changed",
-                    score_reasons=json.dumps(detail, ensure_ascii=False) if detail else None)
-        back += 1
     out["restored"] = back
     return out
+
+
+def _restore_kind(db: DB, cfg: dict, job: dict) -> int:
+    """One job hidden by an employer-type tag: back to 'scored' or the queue if you no longer hide that tag."""
+    detail = json.loads(job["score_reasons"] or "{}") or {}
+    if not detail.get("excluded_kind"):
+        return 0
+    kind = employer_kind.stored_kind(job) or employer_kind.refresh(job, cfg)
+    if employer_kind.hidden_by(kind, cfg):
+        return 0
+    detail.pop("excluded", None)
+    detail.pop("excluded_kind", None)
+    f = _facts(job).get("job_facts")
+    if f and "base_score" in detail:
+        a = fit.assess(JobFacts.model_validate(f), job, cfg)
+        if a["filter"]:  # still filtered, for another reason (pay, work mode)
+            detail["excluded"] = a["filter"]
+            db.update_job(job["id"], score_reasons=detail, notes=a["filter"])
+            return 0
+        detail.update(work_mode=a["mode"], salary_eur=a["salary"], fit=a["label"])
+        db.move(job["id"], "scored", reason="your employer-type settings changed", only_from=("filtered",),
+                score=fit.apply(int(detail["base_score"]), a), score_reasons=json.dumps(detail, ensure_ascii=False))
+    else:
+        db.move(job["id"], "queued", reason="your employer-type settings changed", only_from=("filtered",),
+                score_reasons=json.dumps(detail, ensure_ascii=False) if detail else None)
+    return 1
 
 
 def recover_interrupted(db: DB, max_age_min: float = 30) -> int:

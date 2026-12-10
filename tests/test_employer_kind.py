@@ -258,3 +258,23 @@ def test_pages_carry_the_new_controls(page):
         assert "kindOk(j)" in s and "/api/jobs/${id}/kind" in s and "kindForm,kindSave" in s
     else:
         assert "employer_types:" in s and "⟦5. Who hires you⟧" in s and "removeCo" in s
+
+
+def test_apply_kinds_leaves_a_job_that_moved_meanwhile(db, fake, tmp_path, monkeypatch):  # noqa: F811
+    from jobhunter.states import IllegalTransition
+    db.upsert_job(job(**ETT_AD))
+    db.upsert_job(job(external_id="2", title="Other", **{k: v for k, v in ETT_AD.items()}))
+    cfg = cfg_for_tests(tmp_path)
+    cfg["preferences"] = {"employer_types": {"ett": "hide"}}
+    ids = [r["id"] for r in db.jobs()]
+    for jid in ids:
+        assert pipeline.prepare(db, cfg, jid) == "filtered"
+    cfg["preferences"] = {}
+    real = db.move
+
+    def racy(jid, to, *a, **kw):
+        if jid == ids[0]:
+            raise IllegalTransition("moved by a worker")
+        return real(jid, to, *a, **kw)
+    monkeypatch.setattr(db, "move", racy)
+    assert pipeline.apply_kinds(db, cfg)["restored"] == 1   # the other job still comes back
