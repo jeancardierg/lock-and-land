@@ -482,7 +482,7 @@ def refit(db: DB, cfg: dict) -> dict:
 
 def tag_kinds(db: DB, cfg: dict, limit: int = 2000) -> dict:
     """Jobs without a current employer/contract tag get one (layers 1 to 4, plus the AI reading saved with the job
-    if the job was read before). No AI call: older jobs are only hidden on sure signals (hidden_by)."""
+    if the job was read before). No AI call: a job is only hidden on a sure signal or the AI's own reading (hidden_by)."""
     rows = db.conn.execute("SELECT * FROM jobs WHERE kind_json IS NULL OR kind_json NOT LIKE ? ORDER BY id DESC LIMIT ?",
                            (f'%"v": {employer_kind.KIND_V},%', limit)).fetchall()
     n = 0

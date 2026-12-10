@@ -12,7 +12,7 @@ Layers, surest first (plan: "Lock & Land: consulting, autónomo and ETT filters"
   5. the local AI's reading of the ad (JobFacts.employer_kind / contract_kind), only when 1 to 4 are not sure
 
 Weights: 3 = sure, 2 = strong, 1 = weak. A tag needs 2 in total. "Sure" (one sure signal, a source hint, your own
-list, or 4 in total) is the only thing that hides a job before the AI has read it. Unknown is never hidden. Pure functions, no network.
+list, or 4 in total) or the AI naming the tag itself is the only thing that hides a job. Unknown is never hidden. Pure functions, no network.
 """
 from __future__ import annotations
 
@@ -131,7 +131,7 @@ NEGATION = re.compile(r"\b(no|not|non|sin|ni|keine?|pas de|geen|without|never)\s
 
 # the company name itself: a Spanish ETT must carry "empresa de trabajo temporal" (or ETT) in its name
 COMPANY_MARKS: dict[str, list[tuple[str, int]]] = {
-    "ett": [(r"empresa de trabajo temporal", 3), (r"\bett\b", 3), (r"zeitarbeit", 3), (r"personaldienst\w*", 3),
+    "ett": [(r"empresa de trabajo temporal", 3), (r"zeitarbeit", 3), (r"personaldienst\w*", 3),
             (r"personalleasing", 3), (r"\binterim\b", 2), (r"uitzend\w*", 3), (r"bemanning\w*", 3), (r"\bstaffing\b", 2),
             (r"\btemps?\b", 1)],
     "consultancy": [(r"\bconsult(ing|ores|oria|ancy|ants)\b", 2), (r"\boutsourcing\b", 2), (r"\bberatung\b", 1),
@@ -140,6 +140,8 @@ COMPANY_MARKS: dict[str, list[tuple[str, int]]] = {
                   (r"\bpersonalberatung\b", 3), (r"\btalent (search|partners)\b", 1), (r"\bexecutive search\b", 3),
                   (r"\brecrutement\b", 2)],
 }
+# The same, matched on the company name as written: "ETT" in capitals (Spanish legal form), never the Swedish word "Ett"
+COMPANY_MARKS_CS: dict[str, list[tuple[str, int]]] = {"ett": [(r"\bE\.?T\.?T\b", 3)]}
 # Starter list: large firms that describe themselves on their own sites as IT/engineering consultancies, temp
 # agencies (ETTs) or recruiters. Matched on whole words of the company name. Your own list overrides it.
 STARTER: dict[str, tuple[str, ...]] = {
@@ -303,6 +305,9 @@ def detect(job: dict, cfg: dict | None = None) -> dict:
                 if rx.search(fc):
                     add(tag, w, "company", company)
                     break
+        for tag, pats in COMPANY_MARKS_CS.items():
+            if tag not in out and any(re.search(p, company) for p, _ in pats):
+                add(tag, pats[0][1], "company", company)
         hit = _starter_hit(company)
         if hit and hit[0] not in out:
             add(hit[0], TAGGED, "list", company)
@@ -421,16 +426,25 @@ def to_json(kind: dict) -> str:
     return json.dumps(kind, ensure_ascii=False)
 
 
+def _ai_says(kind: dict, tag: str) -> bool:
+    """Did the AI's own reading of the ad name this tag?"""
+    a = kind.get("ai") or {}
+    return AI_KINDS.get(str(a.get("employer_kind"))) == tag or (tag == "freelance" and a.get("contract_kind") == "freelance")
+
+
 def hidden_by(kind: dict | None, cfg: dict | None, sure_only: bool | None = None) -> str | None:
-    """The first tag your settings hide for this job (None: keep it). sure_only: only tags the detector is sure of;
-    by default, while the AI has not read the ad (new jobs before extraction, jobs from before this feature)."""
+    """The first tag your settings hide for this job (None: keep it). Only a tag that is sure (a sure phrase, the
+    source, your list or your correction) or that the AI named itself hides a job: a weak hint never does, even when
+    the AI read the ad and said "unknown" (it still gets its badge, and Score down still applies).
+    sure_only: only sure tags (before the AI has read the ad); by default, while the AI has not read it."""
     acts = settings(cfg)["actions"]
-    if ((kind or {}).get("user") or {}).get("keep"):
+    k = kind or {}
+    if (k.get("user") or {}).get("keep"):
         return None  # you brought this job back yourself
     if sure_only is None:
-        sure_only = "ai" not in (kind or {})
-    for t in tags(kind):
-        if acts.get(t) == "hide" and (not sure_only or (kind or {}).get("sure", {}).get(t)):
+        sure_only = "ai" not in k
+    for t in tags(k):
+        if acts.get(t) == "hide" and ((k.get("sure") or {}).get(t) or (not sure_only and _ai_says(k, t))):
             return t
     return None
 
