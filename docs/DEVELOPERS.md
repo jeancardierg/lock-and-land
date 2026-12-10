@@ -4,7 +4,7 @@
 
 Python 3.11. The app is a tray app (pystray) with a native window (pywebview), background queues (Huey on SQLite)
 and an encrypted SQLite database (SQLCipher). There is no web server and no network port (unless you turn on the optional phone link, see DESKTOP.md): the window's pages call
-the app's FastAPI routes in-process through a private named pipe (Windows) or Unix socket (macOS). The only
+the app's FastAPI routes in-process through a private named pipe (Windows) or Unix socket (macOS, Linux). The only
 network connections are to the job sources, Gmail and Telegram if you set them up, and Ollama on your own computer.
 
 ```bash

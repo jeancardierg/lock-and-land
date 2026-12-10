@@ -11,9 +11,8 @@ LABEL = "app.jobhunter.tray"
 
 
 def _command() -> list[str]:
-    if getattr(sys, "frozen", False):
-        return [sys.executable, "--tray"]  # at login: tray only, the window opens when you click the icon
-    return [sys.executable, "-m", "jobhunter.desktop", "--tray"]
+    from jobhunter.hostenv import launcher
+    return [*launcher(), "--tray"]  # at login: tray only, the window opens when you click the icon (Linux: the AppImage)
 
 
 def _mac_plist() -> Path:
@@ -53,11 +52,11 @@ def enable() -> None:
             plistlib.dump({"Label": LABEL, "ProgramArguments": cmd, "RunAtLoad": True,
                            "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua"}, f)
     else:
+        from jobhunter.hostenv import desktop_exec
         p = _xdg()
         p.parent.mkdir(parents=True, exist_ok=True)
-        import shlex
-        p.write_text(f"[Desktop Entry]\nType=Application\nName=jobhunter\nExec={shlex.join(cmd)}\n"
-                     "X-GNOME-Autostart-enabled=true\n", encoding="utf-8")
+        p.write_text(f"[Desktop Entry]\nType=Application\nName=Lock & Land\nExec={desktop_exec(cmd)}\n"
+                     "Terminal=false\nX-GNOME-Autostart-enabled=true\n", encoding="utf-8")
 
 
 def disable() -> None:

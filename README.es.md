@@ -13,7 +13,7 @@
   <a href="../../releases/latest"><img alt="downloads" src="https://img.shields.io/github/downloads/jeancardierg/lock-and-land/total?style=flat-square"></a>
   <a href="../../actions/workflows/build.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/jeancardierg/lock-and-land/build.yml?branch=main&style=flat-square"></a>
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/jeancardierg/lock-and-land?style=flat-square"></a>
-  <a href="../../releases/latest"><img alt="platforms" src="https://img.shields.io/badge/platforms-Windows%2010%2F11%20%C2%B7%20macOS%20Apple%20Silicon-6e7781?style=flat-square"></a>
+  <a href="../../releases/latest"><img alt="platforms" src="https://img.shields.io/badge/platforms-Windows%2010%2F11%20%C2%B7%20macOS%20Apple%20Silicon%20%C2%B7%20Linux-6e7781?style=flat-square"></a>
   <a href="../../releases/latest"><img alt="AI" src="https://img.shields.io/badge/AI-100%25%20local%20(Ollama)-8250df?style=flat-square"></a>
   <a href="../../releases/latest"><img alt="price" src="https://img.shields.io/badge/price-free-2da44e?style=flat-square"></a>
   <a href="../../releases/latest"><img alt="app languages" src="https://img.shields.io/badge/app%20languages-English%20%C2%B7%20Espa%C3%B1ol-bf8700?style=flat-square"></a>
@@ -22,6 +22,7 @@
 <p align="center">
   <a href="../../releases/latest"><img alt="Descargar Windows" src="https://img.shields.io/badge/Descargar-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white"></a>
   <a href="../../releases/latest"><img alt="Descargar macOS" src="https://img.shields.io/badge/Descargar-macOS-1D1D1F?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="../../releases/latest"><img alt="Descargar Linux" src="https://img.shields.io/badge/Descargar-Linux-E95420?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
 <p align="center"><a href="#instalar">Descargar</a> · <a href="#cómo-se-ve">Funciones</a> · <a href="#instalar">Instalar</a> · <a href="docs/GUIA.md">Guía</a> · <a href="README.md">English</a></p>
@@ -148,10 +149,11 @@ Descarga el instalador para tu ordenador desde la [última versión](../../relea
 |---|---|
 | Windows 10 u 11 | `LockAndLand-setup-<versión>.exe` |
 | Mac con chip Apple (M1 o posterior) | `LockAndLand-<versión>.dmg` |
+| Linux, 64 bits (Ubuntu 22.04, Debian 12, Fedora 36 o posterior) | `LockAndLand-<versión>-x86_64.AppImage` |
 
 Necesitas 8 GB de memoria (mejor 16 GB) y unos 15 GB libres en disco para los modelos de IA.
 
-La app no está firmada con un certificado de pago, así que Windows y macOS muestran un aviso la primera vez. La [guía de instalación](docs/GUIA.md) explica qué pulsar.
+La app no está firmada con un certificado de pago, así que Windows y macOS muestran un aviso la primera vez (en Linux marcas la AppImage como ejecutable). La [guía de instalación](docs/GUIA.md) explica qué pulsar.
 
 ## Más capturas
 
@@ -190,7 +192,7 @@ La app no está firmada con un certificado de pago, así que Windows y macOS mue
 
 ## Tus datos son tuyos
 
-Tu CV, tus cartas y tus ajustes se quedan en una carpeta de datos de tu ordenador. Las contraseñas y claves van al Administrador de credenciales de Windows o al Llavero de macOS, y la base de datos de ofertas está cifrada. Nada sale de tu ordenador sin tu aprobación.
+Tu CV, tus cartas y tus ajustes se quedan en una carpeta de datos de tu ordenador. Las contraseñas y claves van al Administrador de credenciales de Windows, al Llavero de macOS o al llavero de Linux, y la base de datos de ofertas está cifrada. Nada sale de tu ordenador sin tu aprobación.
 
 ## Ayuda y más
 

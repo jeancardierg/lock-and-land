@@ -92,7 +92,7 @@ def _show_running(data_dir: Path) -> bool:
 
 
 def _fatal(msg: str) -> None:
-    """Show a blocking error without a console (Windows message box / macOS dialog)."""
+    """Show a blocking error without a console (Windows message box / macOS dialog / zenity or kdialog on Linux)."""
     log.error(msg)
     try:
         if sys.platform == "win32":
@@ -103,6 +103,8 @@ def _fatal(msg: str) -> None:
             subprocess.run(["osascript", "-e", f'display alert "{APP_NAME}" message {msg!r}'], timeout=60)
         else:
             print(msg, file=sys.stderr)
+            from jobhunter.hostenv import alert
+            alert(APP_NAME, msg)
     except Exception:
         print(msg, file=sys.stderr)
 
@@ -494,6 +496,7 @@ class Tray:
             pystray.MenuItem(lambda _i: i18n.t("Quit {app}", app=APP_NAME), lambda *_: self.quit()),
         )
         self.icon = pystray.Icon("jobhunter", image(64, self._state()), APP_NAME, menu)
+        log.info("tray: %s", type(self.icon).__module__)  # Linux: appindicator, gtk or xorg (no menu on xorg)
         from jobhunter import connections
         connections.MENU_HOOK = self.refresh_menu
         self.icon.run()
@@ -506,10 +509,11 @@ class Tray:
     def restart(self) -> None:
         """Start a fresh instance (it waits for this one to exit), then quit."""
         import subprocess
-        from jobhunter.config import FROZEN
-        cmd = [sys.executable, "--restart"] if FROZEN else [sys.executable, "-m", "jobhunter.desktop", "--restart"]
+        from jobhunter.hostenv import clean_env, launcher
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen(cmd, creationflags=flags, close_fds=True)
+        # Linux AppImage: the AppImage file, in its own session, since this copy's mount goes away when it quits
+        subprocess.Popen([*launcher(), "--restart"], creationflags=flags, close_fds=True, env=clean_env(),
+                         start_new_session=sys.platform.startswith("linux"))
         threading.Timer(0.5, lambda: self.quit(ask_ollama=False, install=False)).start()  # a restart never closes Ollama
 
     def quit(self, ask_ollama: bool = True, wait: bool = False, install: bool = True) -> None:

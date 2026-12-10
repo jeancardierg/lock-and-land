@@ -36,6 +36,8 @@ def toast(title: str, body: str, url: str | None = None) -> bool:
         except Exception as e:
             log.info("notification failed (%s)", type(e).__name__)
             return False
+    if sys.platform.startswith("linux"):
+        return _linux_notify(title, body)
     if sys.platform != "win32":
         # Alert text holds job titles and companies: never write it to the log ("Report a problem" sends the log).
         log.info("notify: no desktop notifications on this system (%d characters not shown)", len(title) + len(body))
@@ -47,6 +49,28 @@ def toast(title: str, body: str, url: str | None = None) -> bool:
         return True
     except Exception as e:
         log.info("toast failed (%s)", type(e).__name__)
+        return False
+
+
+def _linux_notify(title: str, body: str) -> bool:
+    """Desktop notification on Linux: notify-send (libnotify), else gdbus (part of GLib, on every GTK desktop)."""
+    import shutil
+    import subprocess
+    from .hostenv import clean_env
+    if shutil.which("notify-send"):
+        argv = ["notify-send", "--app-name=Lock & Land", "--", title, body]
+    elif shutil.which("gdbus"):
+        q = lambda s: "'" + (s or "").replace("\\", "\\\\").replace("'", "\\'") + "'"   # GVariant strings
+        argv = ["gdbus", "call", "--session", "--dest=org.freedesktop.Notifications",
+                "--object-path=/org/freedesktop/Notifications", "--method=org.freedesktop.Notifications.Notify",
+                q("Lock & Land"), "0", "''", q(title), q(body), "[]", "{}", "-1"]
+    else:
+        log.info("notify: no notify-send or gdbus (%d characters not shown)", len(title) + len(body))
+        return False
+    try:
+        return subprocess.run(argv, timeout=10, capture_output=True, env=clean_env()).returncode == 0
+    except Exception as e:
+        log.info("notification failed (%s)", type(e).__name__)
         return False
 
 

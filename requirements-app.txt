@@ -24,11 +24,16 @@ httpx==0.29.0
 segno==1.6.6            # phone link pairing QR code (pure Python, BSD-3-Clause)
 win11toast==0.36.3; sys_platform == "win32"
 # v0.4 desktop app
-keyring==25.7.0               # Windows Credential Manager / macOS Keychain
-sqlcipher3-wheels==0.5.7      # SQLCipher 4 (AES-256) database encryption, prebuilt for Windows and macOS
+keyring==25.7.0               # Windows Credential Manager / macOS Keychain / Secret Service on Linux
+sqlcipher3-wheels==0.5.7      # SQLCipher 4 (AES-256) database encryption, prebuilt for Windows, macOS and Linux
 pystray==0.19.5               # tray icon
 pillow==13.0.0
-pywebview==6.2.1             # the app window: WebView2 on Windows, WebKit on macOS
+pywebview==6.2.1             # the app window: WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux
 pyobjc-framework-Quartz==13.1; sys_platform == "darwin"   # pystray on macOS
+# Linux: the window (GTK + WebKitGTK) and the tray (AppIndicator) through GObject Introspection. Source only on PyPI:
+# packaging/build_linux.sh compiles them. 3.50.x is the last PyGObject on girepository-1.0, which every desktop distro
+# still ships (3.52+ needs GLib 2.80+, so no Ubuntu 22.04 / Debian 12). The GTK and WebKit libraries come from the system.
+PyGObject==3.50.1; sys_platform == "linux"
+pycairo==1.29.2; sys_platform == "linux"
 pyinstaller==6.22.3
 pytest==9.1.1

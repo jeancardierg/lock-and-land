@@ -20,6 +20,7 @@ PLACES = {
     "packaging/jobhunter.spec": r'APP_VERSION\s*=\s*"([^"]+)"',
     "packaging/build_windows.ps1": r'\$Version\s*=\s*"([^"]+)"',
     "packaging/build_mac.sh": r'VERSION="\$\{1:-([^}]+)\}"',
+    "packaging/build_linux.sh": r'VERSION="\$\{1:-([^}]+)\}"',
 }
 
 

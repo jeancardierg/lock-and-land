@@ -1,4 +1,4 @@
-"""Update install, phase 2 (Windows): download after you say yes, verify, install after a second yes, roll back.
+"""Update install, phase 2 (Windows, macOS, Linux AppImage): download after you say yes, verify, install after a second yes, roll back.
 
 1. Download (first yes): the installer named in the signed manifest, from that release's GitHub download URL, GitHub
    hosts only. It stops as soon as it gets bigger than the manifest's size, and is kept only if its SHA256 matches.
@@ -8,6 +8,7 @@
    (backup.daily(force=True)), data/updates/pending.json records what is happening, then the normal quit runs
    (stop work, let an email send finish, Stopping countdown) and, as the app exits, the installer starts:
    /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1. The installer starts the new version.
+   macOS swaps the .app in place, Linux the AppImage file (the old one is kept next to it as a hidden .previous).
 3. Health check: the new version counts its starts in pending.json. Up and working for HEALTHY_AFTER seconds
    (window channel open, workers running, database opens) = success. A normal quit before then (a restart for a
    setting) does not count (clean_exit). Two starts that crashed or were killed first = the third start rolls back:
@@ -49,8 +50,11 @@ def is_windows() -> bool:
 
 
 def supported() -> bool:
-    """Installs from the app: Windows (per-user Inno installer) and macOS (the .app swapped in place, when this
-    account may write where the app lives). Elsewhere the card links to the release page."""
+    """Installs from the app: Windows (per-user Inno installer), macOS (the .app swapped in place, when this
+    account may write where the app lives) and the Linux AppImage (the file swapped in place, same condition).
+    Elsewhere the card links to the release page."""
+    if updater.install_kind() == "appimage":
+        return linux_note() == "" and linux_app() is not None
     if updater.install_kind() != "installer":
         return False
     if is_windows():
@@ -143,6 +147,85 @@ def mac_stage(dmg: Path, version: str) -> dict:
         shutil.rmtree(mnt, ignore_errors=True)
     _quiet(["xattr", "-dr", "com.apple.quarantine", str(staged)])  # after the checks, never before
     return {"app": str(app), "staged": str(staged), "previous": str(previous)}
+
+
+# ---------------- Linux: the AppImage file is swapped in place ----------------
+
+def linux_app() -> Path | None:
+    """The AppImage file this app runs from ($APPIMAGE; JOBHUNTER_APPIMAGE overrides, for tests)."""
+    from .hostenv import appimage
+    a = appimage()
+    return a if a is not None and a.is_file() and not a.is_symlink() else None
+
+
+def linux_note() -> str:
+    """'' when the AppImage can replace itself; 'linux_perm' when this account can't write the file or its folder
+    (an AppImage someone put in /opt or /usr/local/bin): then the card offers the download page."""
+    app = linux_app()
+    if app is None:
+        return ""
+    return "" if os.access(app.parent, os.W_OK) and os.access(app, os.W_OK) else "linux_perm"
+
+
+def is_appimage(path: Path) -> bool:
+    """An ELF file with the AppImage type 2 mark ("AI" 2 at byte 8)."""
+    try:
+        with path.open("rb") as f:
+            head = f.read(11)
+    except OSError:
+        return False
+    return head[:4] == b"\x7fELF" and head[8:11] == b"AI\x02"
+
+
+# Waits for the app (pid $1) to exit, moves the AppImage $2 to $4, moves $3 into its place and starts it, detached.
+# If the second move fails the old one goes back. Update: $3 = staged new file, $4 = .previous; rollback: $3 =
+# .previous, $4 = .failed. Same folder, so each move is a rename: the file is never half written.
+LINUX_SWAP = r"""pid="$1"; app="$2"; new="$3"; old="$4"
+start() { "$1" </dev/null >/dev/null 2>&1 & }
+i=0; while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 240 ]; do sleep 0.5; i=$((i+1)); done
+rm -f "$old"
+mv "$app" "$old" || exit 1
+if ! mv "$new" "$app"; then mv "$old" "$app"; start "$app"; exit 1; fi
+start "$app"
+"""
+
+
+def linux_swap_cmd(app: str, new: str, old: str) -> list[str]:
+    return ["/bin/sh", "-c", LINUX_SWAP, "lockandland-update", str(os.getpid()), app, new, old]
+
+
+def linux_stage(img: Path, version: str, digest: str) -> dict:
+    """Copy the verified AppImage next to the running one (same folder, so the swap is a rename), check the copy is
+    byte for byte the signed release and an AppImage, and make it executable."""
+    app = linux_app()
+    if app is None:
+        raise InstallError("can't find the AppImage this app runs from")
+    if linux_note():
+        raise InstallError("this account can't replace the AppImage where it is: use the download page")
+    staged, previous = app.parent / f".{app.name}.new", app.parent / f".{app.name}.previous"
+    try:
+        staged.unlink(missing_ok=True)
+        shutil.copyfile(img, staged)
+        if sha256(staged) != digest:
+            raise InstallError(f"the copy of version {version} does not match the signed release")
+        if not is_appimage(staged):
+            raise InstallError("the download is not an AppImage")
+        staged.chmod(0o755)
+    except Exception:
+        staged.unlink(missing_ok=True)
+        raise
+    return {"app": str(app), "staged": str(staged), "previous": str(previous)}
+
+
+def _remove(path: str | None) -> None:
+    """Delete a leftover: a folder (macOS .app) or a file (Linux AppImage)."""
+    if not path:
+        return
+    p = Path(path)
+    if p.is_dir() and not p.is_symlink():
+        shutil.rmtree(p, ignore_errors=True)
+    else:
+        p.unlink(missing_ok=True)
 
 
 def updates_dir() -> Path:
@@ -320,7 +403,7 @@ def set_install_on_quit(on: bool) -> dict:
 def view_extra(cfg: dict) -> dict:
     st = updater.load_state()
     p = load_pending() or {}
-    return {"can_install": supported(), "install_note": mac_note(), "downloaded": bool(ready(cfg)),
+    return {"can_install": supported(), "install_note": mac_note() or linux_note(), "downloaded": bool(ready(cfg)),
             "progress": dict(PROGRESS),
             "install_on_quit": bool(st.get("install_on_quit")) and bool(ready(cfg)),
             "updated": st.get("updated") or {}, "failed": st.get("failed") or {},
@@ -366,11 +449,12 @@ def prepare(cfg: dict) -> list[str]:
     from .config import DATA
     if (DATA / "restore.pending").exists():
         raise InstallError("a backup restore is waiting for the next start; restart the app first")
-    mac = mac_stage(Path(d["path"]), d["version"]) if not is_windows() else None
+    linux = updater.install_kind() == "appimage"
+    mac = mac_stage(Path(d["path"]), d["version"]) if not is_windows() and not linux else None
+    lin = linux_stage(Path(d["path"]), d["version"], d["sha256"]) if linux else None
     b = backup.daily(force=True)
     if (b.get("health") or {}).get("ok") is False:
-        if mac:
-            shutil.rmtree(mac["staged"], ignore_errors=True)
+        _remove((mac or lin or {}).get("staged"))
         raise InstallError("the database check failed, so the update was not installed: see Backups")
     st = updater.load_state()
     p = {"status": "installing", "from": updater.current(), "to": d["version"], "installer": d["path"],
@@ -378,6 +462,9 @@ def prepare(cfg: dict) -> list[str]:
     if mac:
         p.update(platform="mac", rollback=mac["previous"], **mac)
         cmd = mac_swap_cmd(mac["app"], mac["staged"], mac["previous"])
+    elif lin:
+        p.update(platform="linux", rollback=lin["previous"], **lin)
+        cmd = linux_swap_cmd(lin["app"], lin["staged"], lin["previous"])
     else:
         rb = st.get("rollback_installer") or {}
         if rb.get("version") != updater.current() or not Path(rb.get("path", "")).exists():
@@ -393,12 +480,13 @@ def prepare(cfg: dict) -> list[str]:
 
 
 def spawn(cmd: list[str]) -> None:
-    """Start the installer (Windows) or the swap script (macOS) so it outlives this process."""
+    """Start the installer (Windows) or the swap script (macOS, Linux) so it outlives this process."""
     if is_windows():
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         subprocess.Popen(cmd, creationflags=flags, close_fds=True, cwd=str(updates_dir()))
     else:
-        subprocess.Popen(cmd, start_new_session=True, close_fds=True, cwd=str(updates_dir()),
+        from .hostenv import clean_env  # Linux: the new AppImage must not inherit this copy's bundle variables
+        subprocess.Popen(cmd, start_new_session=True, close_fds=True, cwd=str(updates_dir()), env=clean_env(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -434,8 +522,7 @@ def startup(cfg: dict, session=None) -> str:
             return ""  # the installer may still be running
         st["failed"] = {"version": p.get("to"), "at": time.time(), "rolled_back": False}
         updater.save_state(st)
-        if p.get("staged"):
-            shutil.rmtree(p["staged"], ignore_errors=True)
+        _remove(p.get("staged"))
         _save_pending(None)
         _say(cfg, t("Update to {version} did not install", version=p.get("to")),
              t("Nothing changed. See Configuration > Updates."))
@@ -464,8 +551,20 @@ def _rollback_target(p: dict, session=None) -> str:
     """What a rollback may run, checked: pending.json sits in the data folder, so its paths and hashes are never
     trusted on their own. Windows: an installer in data/updates whose hash matches the old version's signed manifest
     (fetched now). macOS: the previous app next to the installed one, that version and with a valid signature.
+    Linux: the previous AppImage next to the running one, whose size and hash match the old version's signed manifest.
     "" when it can't be checked (offline, no manifest): then the user reinstalls by hand."""
     try:
+        if p.get("platform") == "linux":
+            app = linux_app()
+            if app is None:
+                return ""
+            prev = app.parent / f".{app.name}.previous"
+            if prev.is_symlink() or not prev.is_file() or not is_appimage(prev):
+                return ""
+            f = _signed_manifest(str(p.get("from")), session)["files"].get(updater.platform_key() or "") or {}
+            if f.get("size") != prev.stat().st_size or f.get("sha256") != sha256(prev):
+                return ""
+            return str(prev)
         if p.get("platform") == "mac":
             app = mac_app()
             prev = app.parent / f".{app.name}.previous"
@@ -521,6 +620,9 @@ def rollback(cfg: dict, p: dict, session=None) -> bool:
     if mac:
         app = mac_app()
         spawn(mac_swap_cmd(str(app), path, str(app.parent / f".{app.name}.failed")))
+    elif p.get("platform") == "linux":
+        app = linux_app()
+        spawn(linux_swap_cmd(str(app), path, str(app.parent / f".{app.name}.failed")))
     else:
         spawn(installer_cmd(path, f"rollback-{p.get('from')}.log"))
     return True
@@ -539,11 +641,10 @@ def mark_healthy(cfg: dict) -> bool:
     st.pop("failed", None)
     inst = Path(p.get("installer") or "")
     keep = {"pending.json"}
-    if p.get("platform") == "mac":
+    if p.get("platform") in ("mac", "linux"):
         app = Path(p.get("app") or "")
         for leftover in (p.get("previous"), str(app.parent / f".{app.name}.failed")):
-            if leftover:
-                shutil.rmtree(leftover, ignore_errors=True)
+            _remove(leftover)
     elif inst.exists():
         st["rollback_installer"] = {"version": cur, "path": str(inst), "sha256": sha256(inst)}
         keep.add(inst.name)

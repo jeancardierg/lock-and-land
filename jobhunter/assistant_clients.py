@@ -54,8 +54,13 @@ def claude_installed() -> bool:
 
 def server_entry() -> dict:
     """What Claude Desktop runs: the helper next to the app (installed app), or this Python (running from source).
-    JOBHUNTER_HOME points it at the same data folder as the app, wherever that was moved to."""
+    JOBHUNTER_HOME points it at the same data folder as the app, wherever that was moved to. Linux AppImage: the
+    AppImage file with --mcp (its AppRun starts the helper), since the app's own folder is a temporary mount."""
+    from .hostenv import appimage
     env = {"JOBHUNTER_HOME": str(HOME)}
+    img = appimage()
+    if img is not None:
+        return {"command": str(img), "args": ["--mcp"], "env": env}
     if FROZEN:
         return {"command": str(Path(sys.executable).resolve().parent / HELPER), "args": [], "env": env}
     return {"command": sys.executable, "args": ["-m", "jobhunter.mcp_stdio"],

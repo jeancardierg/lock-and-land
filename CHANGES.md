@@ -1,5 +1,11 @@
 # Unreleased
 
+- **New: Linux.** Each release now has `LockAndLand-<version>-x86_64.AppImage` for 64-bit Linux (Ubuntu 22.04,
+  Debian 12, Fedora 36 or newer): one file, no installation, no administrator password. It uses the desktop's own
+  window engine (WebKitGTK), tray icon (AppIndicator) and keychain (GNOME Keyring or KWallet), shows desktop
+  notifications, can start at login, and updates itself from Configuration > Updates like the Windows and Mac apps
+  (the old AppImage is kept for an automatic rollback). The setup guide lists the one install command if a desktop
+  lacks WebKitGTK.
 - **New: ask Claude about your jobs.** Configuration > AI assistants connects Claude Desktop (and other local MCP
   apps such as Codex CLI, Cursor or LM Studio) to Lock & Land. Claude can search your jobs, read an ad and its letter,
   see your review queue, tracker and criteria. It works on this computer through a small helper,

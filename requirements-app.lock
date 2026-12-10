@@ -937,6 +937,32 @@ pyasn1-modules==0.4.2 \
     --hash=sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a \
     --hash=sha256:677091de870a80aae844b1ca6134f54652fa2c8c5a52aa396440ac3106e941e6
     # via google-auth
+pycairo==1.29.2 ; sys_platform == 'linux' \
+    --hash=sha256:00cb8f7a343e6ab5a6a2d275184b511ed2132ef1bdcba03487283cdc01b593d2 \
+    --hash=sha256:0b87aa05a50a2c8cf2489dffc1b12f88b6e2fe384075f8c799367625081ca3cd \
+    --hash=sha256:0e49de5b93fc1e76e670f368b9bd0ffc881c72f506e4293c4b4d79f52cbe4c47 \
+    --hash=sha256:104dc796eaf9ae4194079e1948634cdc8b88088437e1fd8e997853d2e78407c6 \
+    --hash=sha256:29e3389c0b6d3dafda1b2360a8938790c2c7b6971b78e109a565c1cb91f8ae9a \
+    --hash=sha256:3e69fff74fe64f5ba2dfa31f67c6bdf26413342574047437d2ac520d35e9a489 \
+    --hash=sha256:50c30f88fa12b722ac8f997b67f83f5ea8fad06bc1d6c33dbdab504eb9978e56 \
+    --hash=sha256:680a2bd4ab97d088483044774e8007ad7da109f0715df900f3bd328fe52c2e34 \
+    --hash=sha256:6b0410280b82bf60a84185392f720c099d71524dd7983f93d9abe18c8b2cd3a6 \
+    --hash=sha256:75b1b6ff515b6bcb89e86c5f2bb4762c46f0fcbde6c444ea035c8fecd1bc8b55 \
+    --hash=sha256:786373ba1bd78fbdec02cb1c99254eef12438bf942dd13534fe61b948becb527 \
+    --hash=sha256:806cd0f1266776fb6e881ce322569f0439993d66df0eeb8a255b1316f947acd0 \
+    --hash=sha256:88cbf5632be0b9255822b457d3bfe4f9eb0bc24e5520f54b6c4334e4f5b0f5aa \
+    --hash=sha256:98360270afaa909bcc1769f299160123322da29d2a7310763b0ddc16e624d5c6 \
+    --hash=sha256:9bb09bca782b5e21a4beb698075b5504f234af0597920f0c0439979226a76182 \
+    --hash=sha256:a9ed77de6f9ba148d493360d1b2a93be8a785c8ae855d4fd6e8df293ed58ddd8 \
+    --hash=sha256:b97fd674dea445eae40387353f32665dbe19080a2ef63df97fd81273afc6e9d1 \
+    --hash=sha256:bc9e26b7e9577d3655509766275653aa945f101fb28c197496facf8c9ba90321 \
+    --hash=sha256:c5dfa99afdde95b82325f240d144008a6b5be99405e74070540a1b7a857eb2a7 \
+    --hash=sha256:c66e08496678ba36d2d2aed2add1fade358b96c4842cb8b558c77ae01ca61fa7 \
+    --hash=sha256:edbe75fe4267bda95f3bec1fcb6e90cccf10e72a8e2645bd1b3431e9a75225ce \
+    --hash=sha256:fc75fca130e8f9b3d1548b322b0b79b149f482478d1b70e771c66c4dfc654d4f
+    # via
+    #   -r requirements-app.txt
+    #   pygobject
 pycparser==3.12 ; (implementation_name != 'PyPy' and platform_python_implementation != 'PyPy') or (implementation_name != 'PyPy' and sys_platform == 'win32') \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
@@ -1073,6 +1099,9 @@ pygments==2.21.0 \
     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
     --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
     # via pytest
+pygobject==3.50.1 ; sys_platform == 'linux' \
+    --hash=sha256:a4df4e7adef7f4f01685a763d138eac9396585bfc68a7d31bbe4fbca2de0d7cb
+    # via -r requirements-app.txt
 pyinstaller==6.22.3 \
     --hash=sha256:020d4fe0627f5c73dfbcfad1a6578ef354d5fe4bdccd9d8e5a615528f5a45d2b \
     --hash=sha256:052f4a1cd4f81092ccb7a18fe8ebc9ecf832a5917317e39fb3775af4e959b253 \

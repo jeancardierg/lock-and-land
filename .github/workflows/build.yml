@@ -1,11 +1,11 @@
-# Builds the Windows installer and the macOS .dmg on GitHub's runners (no Mac needed).
+# Builds the Windows installer, the macOS .dmg and the Linux AppImage on GitHub's runners (no Mac needed).
 # The tests job runs the test suite on the fictional sample profile in tests/fixtures (no personal files needed); the
 # installers are built only after it passes.
 #
 # This repo is public, so Actions minutes are free. The workflow still skips work nobody needs:
 #   - pull requests and pushes to main: tests on Linux and Windows (no installers). Docs-only changes don't run.
-#   - a tag like v0.6.4: tests, both installers, the GitHub Release and the signed update manifest.
-#   - Actions tab (Run workflow): tests and both installers, to try a build without tagging.
+#   - a tag like v0.6.4: tests, the three installers, the GitHub Release and the signed update manifest.
+#   - Actions tab (Run workflow): tests and the three installers, to try a build without tagging.
 # A newer push to the same pull request cancels the older run. Release and manual runs are never cancelled.
 name: build
 on:
@@ -176,12 +176,70 @@ jobs:
           path: |
             dist/*.dmg
             dist/SHA256SUMS-macos.txt
+  linux:
+    needs: tests   # a red test suite never builds or releases an installer
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')   # installers only for release tags and manual runs
+    timeout-minutes: 30
+    # The AppImage runs on the glibc it was built with and newer: 22.04 builds one for Ubuntu 22.04+, Debian 12+,
+    # Fedora 36+. GitHub retires this image on 23 Mar 2027; move to ubuntu-24.04 then (Ubuntu 22.04 ends May 2027).
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read   # builds never get write access; the publish job uploads
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false   # no token left in .git/config for later steps to read
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.11"
+      # Build: headers PyGObject compiles against. Self-test: what a user's desktop has (GTK, WebKitGTK, AppIndicator,
+      # a keychain) plus a virtual screen.
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libgirepository1.0-dev \
+            libcairo2-dev pkg-config gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring dbus-x11 xvfb
+      - run: SKIP_TESTS=1 PYTHON=python bash packaging/build_linux.sh
+      - name: Bundle size (biggest folders)
+        run: |
+          du -sh dist/jobhunter dist/*.AppImage
+          du -sm dist/jobhunter/_internal/* | sort -rn | head -15
+      # Opens the real window (WebKitGTK) from the AppImage on a throwaway data folder: every page, then many tray
+      # clicks in a row. A window that freezes or a page that doesn't load fails the build instead of reaching users.
+      - name: Window self-test (pages and tray clicks)
+        timeout-minutes: 10
+        run: |
+          cat > "$RUNNER_TEMP/selftest.sh" <<'EOF'
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"   # a fresh keychain, unlocked with a throwaway password
+          eval "$(printf 'ci\n' | gnome-keyring-daemon --unlock --components=secrets)"   # a keychain, as on a desktop
+          eval "$(gnome-keyring-daemon --start --components=secrets)"
+          export JOBHUNTER_HOME="$RUNNER_TEMP/jh-selftest"
+          exec dist/LockAndLand-*.AppImage --appimage-extract-and-run --window-selftest "$RUNNER_TEMP/window-selftest.json"
+          EOF
+          rc=0; timeout 420 xvfb-run -a dbus-run-session -- bash "$RUNNER_TEMP/selftest.sh" || rc=$?
+          if [ "$rc" = 124 ]; then echo "::error::the window self-test hung (window frozen)"; fi
+          cat "$RUNNER_TEMP/window-selftest.json" || echo "::error::no self-test result"
+          tail -n 40 "$RUNNER_TEMP/jh-selftest/data/window.log" || true
+          [ "$rc" = 0 ] && [ -f "$RUNNER_TEMP/window-selftest.json" ]
+      - name: Updater check (an AppImage the in-app updater accepts)
+        run: |
+          .build-venv/bin/python -c "import glob, sys; from pathlib import Path; from jobhunter.updater_install import is_appimage
+          f = Path(glob.glob('dist/LockAndLand-*-x86_64.AppImage')[0]); print(f.name, is_appimage(f)); sys.exit(not is_appimage(f))"
+      - name: SHA256 checksum
+        run: cd dist && sha256sum *.AppImage | tee SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: LockAndLand-linux-x86_64
+          retention-days: 7   # installers are big; the artifact storage quota filled up in Nov 2026
+          path: |
+            dist/*.AppImage
+            dist/SHA256SUMS-linux.txt
   # Uploads what the build jobs made to the GitHub Release. The only job that can write to the repo, and it runs no
   # third-party code: no checkout, no pip, only GitHub's own download-artifact action and the gh CLI.
-  # A missing Mac runner doesn't hold Windows users back: the release goes out with what built.
+  # A missing Mac runner or a failed Linux build doesn't hold Windows users back: the release goes out with what built.
   publish:
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success'
-    needs: [windows, macos]
+    needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -194,9 +252,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MAC: ${{ needs.macos.result }}
+          LINUX: ${{ needs.linux.result }}
         run: |
           ls -l dist
-          if [ "$MAC" != success ]; then echo "::warning::macOS build: $MAC. Publishing Windows only; re-run the macOS job later."; fi
+          if [ "$MAC" != success ]; then echo "::warning::macOS build: $MAC. Publishing without it; re-run the macOS job later."; fi
+          if [ "$LINUX" != success ]; then echo "::warning::Linux build: $LINUX. Publishing without it; re-run the linux job later."; fi
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
           gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber

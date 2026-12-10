@@ -22,8 +22,10 @@ Descarga el instalador para tu ordenador desde la [última versión](https://git
 |---|---|
 | Windows 10 u 11 | `LockAndLand-setup-<versión>.exe` |
 | Mac con chip de Apple (M1 o posterior) | `LockAndLand-<versión>.dmg` |
+| Linux, PC de 64 bits (Ubuntu 22.04, Debian 12, Fedora 36 o posterior) | `LockAndLand-<versión>-x86_64.AppImage` |
 
-Cada versión incluye también `SHA256SUMS-windows.txt` y `SHA256SUMS-macos.txt` por si quieres comprobar la descarga.
+Cada versión incluye también `SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt` y `SHA256SUMS-linux.txt` por si quieres
+comprobar la descarga.
 
 ### Windows
 
@@ -57,6 +59,31 @@ intentar el paso 2:
 ```bash
 xattr -cr "/Applications/Lock & Land.app"
 ```
+
+### Linux
+
+La AppImage es la app entera en un solo archivo: no se instala nada en el sistema y no hace falta contraseña de
+administrador para usarla. Usa el motor de ventanas de tu escritorio (WebKitGTK), su soporte de iconos de bandeja
+(AppIndicator) y su llavero (GNOME Keyring o KWallet). Casi todos los escritorios ya los tienen; si la app dice que no
+puede abrir su ventana, instálalos una vez:
+
+| Distribución | Orden |
+|---|---|
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring` |
+| Fedora | `sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring` |
+| Arch, Manjaro | `sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator gnome-keyring` |
+
+1. Crea una carpeta para ella en tu carpeta personal, por ejemplo `~/Applications`, y mueve allí la AppImage. Tenerla
+   en una carpeta tuya es lo que permite que la app se actualice sola.
+2. Hazla ejecutable: clic derecho → **Propiedades** → **Permitir ejecutar el archivo como un programa**, o en una
+   terminal `chmod +x ~/Applications/LockAndLand-*.AppImage`.
+3. Haz doble clic en ella. Se abre la ventana y el icono naranja aparece en la barra superior.
+
+Si al hacer doble clic no pasa nada, ábrela una vez desde una terminal para ver por qué
+(`~/Applications/LockAndLand-*.AppImage`); en un sistema sin FUSE, añade `--appimage-extract-and-run`. En GNOME sin la extensión de bandeja de Ubuntu, el icono necesita la extensión gratuita
+**AppIndicator and KStatusNotifierItem Support**; la app sigue funcionando sin ella, e **Iniciar al arrancar** la abre
+desde ahí. Las actualizaciones sustituyen el archivo AppImage en su sitio, así que conserva su primer nombre (por
+ejemplo `LockAndLand-0.6.5-x86_64.AppImage` después de actualizar a una versión más nueva).
 
 ## 2. Primer uso
 
@@ -150,8 +177,8 @@ que pulses **Confirmar** o **Descartar**.
 
 | Qué | Dónde |
 |---|---|
-| Contraseñas y claves (contraseña de aplicación de Gmail, token de Telegram, claves de fuentes, llave de la base de datos) | Administrador de credenciales de Windows o Llavero de macOS, servicio `jobhunter` |
-| Ajustes (`config.yaml`), CV, perfil de datos, cartas, CV adaptados (`applications/`), registros | La carpeta de datos: `%LOCALAPPDATA%\jobhunter` en Windows (puedes moverla en Configuración → Carpeta de datos), `~/Library/Application Support/jobhunter` en macOS |
+| Contraseñas y claves (contraseña de aplicación de Gmail, token de Telegram, claves de fuentes, llave de la base de datos) | Administrador de credenciales de Windows, Llavero de macOS o el llavero de Linux (Secret Service: GNOME Keyring, KWallet), servicio `jobhunter` |
+| Ajustes (`config.yaml`), CV, perfil de datos, cartas, CV adaptados (`applications/`), registros | La carpeta de datos: `%LOCALAPPDATA%\jobhunter` en Windows (puedes moverla en Configuración → Carpeta de datos), `~/Library/Application Support/jobhunter` en macOS, `~/.local/share/jobhunter` en Linux |
 | Base de datos de ofertas | La carpeta de datos, cifrada con SQLCipher (AES-256) |
 
 Nada de esto sale de tu ordenador salvo que tú lo envíes: los correos salen solo cuando los apruebas, Informar de un problema envía solo lo que ves en la vista previa, y la búsqueda de actualizaciones solo descarga un archivo de GitHub sin enviar nada sobre ti. No pongas la carpeta de datos en una carpeta sincronizada pública o compartida.
