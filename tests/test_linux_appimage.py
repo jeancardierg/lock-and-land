@@ -282,6 +282,7 @@ def test_ipc_socket_in_the_users_runtime_folder(tmp_path, monkeypatch):
     run = tmp_path / "run"
     run.mkdir()
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
-    assert ipc.address(tmp_path / "data").startswith(str(run) + "/lockandland-")
+    addr = ipc.address(tmp_path / "data")
+    assert ipc.os.path.dirname(addr) == str(run) and ipc.os.path.basename(addr).startswith("lockandland-")
     monkeypatch.delenv("XDG_RUNTIME_DIR")
-    assert ipc.address(tmp_path / "data").startswith(ipc.tempfile.gettempdir())
+    assert ipc.os.path.dirname(ipc.address(tmp_path / "data")) == ipc.tempfile.gettempdir()
