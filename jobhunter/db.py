@@ -143,11 +143,12 @@ class DB:
         try:
             self._write(
                 """INSERT INTO jobs (source, external_id, dedup_key, title, company, location, remote, url,
-                   apply_email, description, posted_at, fetched_at, status, state, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'new', 'queued', ?)""",
+                   apply_email, description, posted_at, fetched_at, status, state, updated_at, kind_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'new', 'queued', ?, ?)""",
                 (job["source"], str(job["external_id"]), key, job["title"], job.get("company"),
                  job.get("location"), int(bool(job.get("remote"))), job.get("url"), job.get("apply_email"),
-                 job.get("description"), job.get("posted_at"), now(), now()),
+                 job.get("description"), job.get("posted_at"), now(), now(),
+                 json.dumps({"hints": job["kind_hints"]}, ensure_ascii=False) if job.get("kind_hints") else None),
             )
             return True
         except sqlite3.IntegrityError:  # already stored (_write rolled the failed INSERT back)

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Iterator
 
 from ..regions import remote_words_for
-from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok
+from .base import Job, fetched, get_json, html_to_text, is_recent, location_ok, throttled, title_ok, type_hints
 
 URL = "https://himalayas.app/jobs/api/search"
 
@@ -29,6 +29,7 @@ def parse_job(j: dict) -> Job:
         url=j.get("applicationLink") or "",
         description=html_to_text(j.get("description")) or j.get("excerpt") or "",
         posted_at=datetime.fromtimestamp(pub, timezone.utc).isoformat() if isinstance(pub, (int, float)) else "",
+        kind_hints=type_hints(j.get("employmentType"), "Himalayas"),
     )
 
 

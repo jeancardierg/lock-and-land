@@ -122,6 +122,12 @@ def ingest_all():
     started = now()
     out = pipeline.ingest(db, cfg)
     out.update(pipeline.enrich_batch(db, cfg, limit=cfg.get("limits", {}).get("enrich_per_run", 200)))
+    try:  # who hires you: tags for jobs from before this feature, then your Hide / Score down / Prefer settings
+        out.update(pipeline.tag_kinds(db, cfg))
+        if out.get("kind_tagged"):
+            out.update(pipeline.apply_kinds(db, cfg))
+    except Exception as e:
+        log.warning("employer-type tags skipped: %s", e)
     db.log_run(started, out)
     gpu_tick()  # start processing right away
     return out

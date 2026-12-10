@@ -3,6 +3,7 @@ depth it also refuses any request that doesn't come from this app (local peer, l
 header), so a web page in your browser could never read or change secrets."""
 from __future__ import annotations
 
+import logging
 import threading
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from . import fields
 from .. import secrets
 from ..config import load_config
 from ..i18n import t as tr
+
+log = logging.getLogger(__name__)
 
 LOCAL = {"127.0.0.1", "::1", "localhost", "testclient"}  # testclient = FastAPI TestClient peer
 SETTABLE = {"ADZUNA_APP_ID", "ADZUNA_APP_KEY", "GMAIL_APP_PASSWORD", "TELEGRAM_BOT_TOKEN", "JOOBLE_API_KEY",
@@ -384,11 +387,36 @@ def setup_save(body: dict = Body(...)) -> dict:
         fields.text_or_list(body, k)
     for k in ("max_age_days", "min_salary", "onsite_min_salary"):
         fields.number(body, k)
-    fields.obj(body, "about")
+    for k in ("about", "employer_types", "employer_points", "employer_companies"):
+        fields.obj(body, k)
     try:
-        return criteria.apply(body)
+        out = criteria.apply(body)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    reapply_employer_settings()
+    return out
+
+
+def reapply_employer_settings(company: str | None = None) -> None:
+    """Who-hires-you settings or your company list changed: tag the jobs again and apply Hide / Score down /
+    Prefer, on a thread (it reads every job; the page doesn't wait for it)."""
+    def run():
+        try:
+            with _employer_lock:  # two saves in a row: one after the other, never both moving the same jobs
+                _retag(company)
+        except Exception as e:  # noqa: BLE001 (best effort: the next fetch applies it too)
+            log.warning("employer-type settings not applied yet: %s", e)
+    threading.Thread(target=run, daemon=True, name="employer-kinds").start()
+
+
+_employer_lock = threading.Lock()
+
+
+def _retag(company: str | None) -> None:
+    from .. import pipeline
+    from ..config import load_config
+    from ..db import DB
+    pipeline.retag(DB.shared(), load_config(), company=company)
 
 
 @router.post("/api/connections/source")

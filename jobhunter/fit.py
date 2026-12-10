@@ -31,6 +31,8 @@ def _annual(v: float | None, period: str) -> int | None:
         return int(v * 12)
     if period == "hour":
         return int(v * 1760)
+    if period == "day":  # a freelance day rate: about 220 working days a year
+        return int(v * 220)
     return int(v) if v >= 12000 else None
 
 
@@ -50,7 +52,10 @@ def salary_from_text(text: str) -> int | None:
             v *= 1000
         tail = text[m.end(): m.end() + 25].lower()
         period = "month" if re.search(r"/\s*(mes|month)|al mes|per month|mensual", tail) else \
-            "hour" if re.search(r"/\s*(h|hora|hour)|por hora|per hour", tail) else "unknown"
+            "hour" if re.search(r"/\s*(h|hora|hour)|por hora|per hour", tail) else \
+            "day" if re.search(r"/\s*(d[ií]a|day|tag|jour)\b|(al|por) d[ií]a|per day|a day|daily|pro tag|par jour", tail) \
+            or re.search(r"(day|daily) rate|tarifa diaria|tagessatz|\btjm\b", text[max(0, m.start() - 30): m.start()], re.I) \
+            else "unknown"
         a = _annual(v, period)
         if a and 12000 <= a <= 400000:
             best = max(best or 0, a)
@@ -91,14 +96,25 @@ def assess(jf, job: dict, cfg: dict) -> dict:
     p = prefs(cfg)
     mode, pay = work_mode(jf, job), annual_salary(jf, job)
     floor = int(p["onsite_min_salary_eur"])
-    out = {"mode": mode, "salary": pay, "adjust": 0, "cap": None, "filter": None}
+    out = {"mode": mode, "salary": pay, "adjust": 0, "cap": None, "filter": None, "kind": []}
+    from . import employer_kind
+    kind = employer_kind.stored_kind(job)
+    if kind:
+        hid = employer_kind.hidden_by(kind, cfg)
+        if hid:
+            why = employer_kind.reason(kind, hid)
+            out.update(filter=why, label=why, kind_hidden=hid)
+            return out
+        out["adjust"], out["kind"] = employer_kind.adjust(kind, cfg)
+        if kind.get("freelance") and pay:  # an invoiced rate: compare it with salaries as a rough employee equivalent
+            out["salary_equiv"] = pay = int(pay / employer_kind.freelance_factor(cfg))
     k = lambda v: f"€{round(v / 1000)}k"  # noqa: E731
     from .config import home_city
     if p.get("work_mode") == "remote_only" and mode in ("hybrid", "onsite"):
         out.update(filter=f"{mode}: you asked for remote only", label=f"{mode} (you want remote only)")
         return out
     if mode == "remote":
-        out.update(adjust=int(p["remote_bonus"]), label="remote (your first choice)")
+        out.update(adjust=out["adjust"] + int(p["remote_bonus"]), label="remote (your first choice)")
     elif mode == "onsite" and p.get("work_mode") == "any":
         out["label"] = "on-site near you"
     elif mode == "onsite":
@@ -106,7 +122,7 @@ def assess(jf, job: dict, cfg: dict) -> dict:
             draft = (cfg.get("thresholds") or {}).get("draft_score", 70)
             out.update(cap=draft - 1, label=f"fully on-site, pay not stated (needs > {k(floor)}): no automatic letter")
         elif pay >= floor:
-            out.update(adjust=-int(p["onsite_penalty"]), label=f"fully on-site, pay up to {k(pay)}")
+            out.update(adjust=out["adjust"] - int(p["onsite_penalty"]), label=f"fully on-site, pay up to {k(pay)}")
         else:
             out.update(filter=f"fully on-site and pay up to {k(pay)} is below {k(floor)}",
                        label=f"fully on-site, pay up to {k(pay)} (below {k(floor)})")
@@ -114,6 +130,8 @@ def assess(jf, job: dict, cfg: dict) -> dict:
         out["label"] = f"hybrid in {home_city(cfg)}"
     else:
         out["label"] = "work mode not stated"
+    if out.get("salary_equiv"):
+        out["label"] += f"; freelance: about {k(out['salary_equiv'])} as an employee (rough)"
     return out
 
 

@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from .. import accounts, company_links, fit, gmail, grounding, master, sqldb
+from .. import accounts, company_links, employer_kind, fit, gmail, grounding, master, sqldb
 from ..config import attachment_problem, cv_attachment, load_config
 from ..db import DB
 from ..routing import route
@@ -163,6 +163,7 @@ def card(db: DB, job, cfg: dict) -> dict:
         "attachment_path": str(att), "attachment_kind": "tailored" if use_tailored else "standard",
         "tailored_cv": _cv_card(tcv), "tailored_cv_error": notes.get("tailored_cv_error"),
         "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
+        "kinds": _kinds(job),
     }
     if r == "email":
         try:
@@ -269,7 +270,15 @@ def list_row(j, cfg: dict, shown: dict | None = None, failed_why: dict | None = 
         "gaps": [(shown or {}).get(x, x) for x in detail.get("gaps", [])[:6]],
         "snippet": re.sub(r"\s+", " ", job.get("description") or "")[:600],
         "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
+        "kinds": _kinds(job),
     }
+
+
+def _kinds(job: dict) -> list[dict]:
+    """Who hires you / how, as badges: [{"tag", "why"}], why in the app's language. Only tags already worked out
+    (the background tags older jobs), so the list never runs the detector for every job on every refresh."""
+    job = job if isinstance(job, dict) else dict(job)
+    return [{**k, "why": tx(k["why"])} for k in employer_kind.shown(employer_kind.stored_kind(job))]
 
 
 @app.get("/api/jobs/{job_id}/card")
@@ -321,12 +330,50 @@ def job_notes(job_id: int) -> dict:
 @app.post("/api/jobs/{job_id}/restore")
 def restore(job_id: int) -> dict:
     db = _db()
-    _job(db, job_id)
+    job = dict(_job(db, job_id))
     try:
         db.move(job_id, "scored", actor="jean", reason="you brought it back")
     except IllegalTransition as e:
         raise HTTPException(409, str(e))
+    kind = employer_kind.stored_kind(job)
+    if kind:  # brought back by you: your employer-type settings don't hide it again
+        db.update_job(job_id, kind_json=employer_kind.to_json(
+            employer_kind.apply_user(kind, {**(kind.get("user") or {}), "keep": True})))
     return {"done": tr("Back in the list as scored. Press Write letter to draft one.")}
+
+
+@app.post("/api/jobs/{job_id}/kind")
+def set_kind(job_id: int, body: dict = Body(...)) -> dict:
+    """Not right? Your correction of a job's tags: {"employer": "ett"|"consultancy"|"recruiter"|"none",
+    "freelance": bool, "scope": "job"|"company"}. For a company it goes into your own list (Job criteria) and every
+    job from that company is tagged again."""
+    db = _db()
+    job = dict(_job(db, job_id))
+    employer = fields.text(body, "employer")
+    if employer not in (*employer_kind.EMPLOYER_TAGS, "none"):
+        raise HTTPException(400, tr("Unknown kind of employer"))
+    scope = fields.text(body, "scope", "job")
+    from .connections import reapply_employer_settings
+    if scope == "company":
+        company = (job.get("company") or "").strip()
+        if not company:
+            raise HTTPException(400, tr("This job has no company name"))
+        from ..config import edit_config
+        with edit_config() as raw:
+            pr = raw.setdefault("preferences", {})
+            pr.setdefault("employer_companies", {})[company[:120]] = employer if employer != "none" else "direct"
+    user = {**((employer_kind.stored_kind(job) or {}).get("user") or {})}
+    if scope != "company":
+        user["employer"] = employer
+    else:
+        user.pop("employer", None)  # the company list decides from now on
+    if "freelance" in body:
+        user["freelance"] = bool(body.get("freelance"))
+    job["kind_json"] = employer_kind.to_json({**(employer_kind.stored_kind(job) or {}), "user": user})
+    kind = employer_kind.refresh(job, load_config())
+    db.update_job(job_id, kind_json=employer_kind.to_json(kind))
+    reapply_employer_settings(company=job.get("company") if scope == "company" else "")
+    return {"done": tr("Saved. Your settings for this kind of job apply in a moment."), "kinds": _kinds({"kind_json": employer_kind.to_json(kind)})}
 
 
 def _job(db: DB, job_id: int):

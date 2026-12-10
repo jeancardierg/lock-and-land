@@ -96,6 +96,7 @@ def from_config(cfg: dict | None = None) -> dict[str, Any]:
         "work_modes": {k: _t(v) for k, v in WORK_MODES.items()}, "seniority_options": SENIORITY, "completed": done(cfg), "about": about,
         "home_geo": (cfg.get("rules") or {}).get("home_geo") or None,
         "language_options": list(LANGS), "region_options": REGIONS,
+        **_employer(cfg),
         "country_options": sorted(n for n, _a, _l in regions.COUNTRIES.values()),
     }
     if template and not done(cfg):  # a new install: start from empty criteria, not the example's
@@ -104,6 +105,33 @@ def from_config(cfg: dict | None = None) -> dict[str, Any]:
                    location="", remote_regions=[], languages=[], jooble_locations=[], home_geo=None, country="",
                    relocation_countries=[])
     return out
+
+
+def _employer(cfg: dict) -> dict:
+    """Who hires you: Hide / Score down / Show / Prefer per tag, the points, and your own company list."""
+    from . import employer_kind as ek
+    s = ek.settings(cfg)
+    raw = ((cfg.get("preferences") or {}).get("employer_companies") or {})
+    return {"employer_types": s["actions"], "employer_points": s["points"],
+            "employer_tags": [{"key": k, "label": _t(ek.LABELS[k])} for k in ek.FILTER_TAGS],
+            "employer_companies": {str(k): str(v) for k, v in raw.items() if str(v) in (*ek.EMPLOYER_TAGS, "direct")}}
+
+
+def _fill_employer(v: dict, pr: dict) -> None:
+    from . import employer_kind as ek
+    if isinstance(v.get("employer_types"), dict):
+        pr["employer_types"] = {t: a for t, a in v["employer_types"].items() if t in ek.FILTER_TAGS and a in ek.ACTIONS}
+    if isinstance(v.get("employer_points"), dict):
+        pts = {}
+        for k, d in ek.DEFAULT_POINTS.items():
+            try:
+                pts[k] = max(0, min(50, int(v["employer_points"].get(k, d))))
+            except (TypeError, ValueError):
+                pts[k] = d
+        pr["employer_points"] = pts
+    if isinstance(v.get("employer_companies"), dict):
+        pr["employer_companies"] = {str(k).strip()[:120]: str(t) for k, t in v["employer_companies"].items()
+                                    if str(k).strip() and str(t) in (*ek.EMPLOYER_TAGS, "direct")}
 
 
 def _default_regions(cc: str) -> list[str]:
@@ -176,6 +204,7 @@ def _fill(raw: dict, v: dict, path: Path) -> dict:
     p["min_salary_eur"] = int(v.get("min_salary") or 0)
     pr["work_mode"] = mode
     pr["onsite_min_salary_eur"] = int(v.get("onsite_min_salary") or p["min_salary_eur"] or 0)
+    _fill_employer(v, pr)
     cc = regions.code(str(v.get("country") or "")) or next((regions.code(x) for x in regions_ if regions.code(x)), "") \
         or regions.code(str(p.get("location") or "").split(",")[-1])
     if cc:

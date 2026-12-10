@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from .base import Job, get_json, is_recent
+from .base import Job, get_json, is_recent, type_hints
 
 URL = "https://jobsearch.api.jobtechdev.se/search"
 
@@ -24,7 +24,17 @@ def parse_hit(h: dict) -> Job:
         apply_email=app.get("email") or "",
         description=desc,
         posted_at=h.get("publication_date") or "",
+        kind_hints=_hints(h),
     )
+
+
+def _hints(h: dict) -> dict:
+    """Platsbanken says how long the job lasts: anything but "Tills vidare" (until further notice) is fixed-term."""
+    out = type_hints((h.get("employment_type") or {}).get("label"), "Platsbanken")
+    dur = str((h.get("duration") or {}).get("label") or "")
+    if dur and "tills" not in dur.lower().replace(" ", ""):
+        out["fixed_term"] = [3, f"Platsbanken: {dur[:40]}"]
+    return out
 
 
 def fetch(cfg: dict) -> Iterator[Job]:
