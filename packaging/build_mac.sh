@@ -23,6 +23,8 @@ if [ -n "${CODESIGN_ID:-}" ]; then
 else
   codesign --force --deep -s - "$APP"   # ad-hoc signature (required on Apple Silicon)
 fi
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+  | "$APP/Contents/MacOS/lockandland-mcp" | grep -q '"lock-and-land"' || { echo "lockandland-mcp self-test failed"; exit 1; }
 "$APP/Contents/MacOS/jobhunter" --window-check || echo "WARNING: app window (WebKit) not available in this build"
 rm -rf build/dmg && mkdir -p build/dmg && cp -R "$APP" build/dmg/ && ln -s /Applications build/dmg/Applications
 hdiutil create -volname "Lock & Land" -srcfolder build/dmg -ov -format UDZO "dist/LockAndLand-$VERSION.dmg"

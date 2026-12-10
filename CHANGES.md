@@ -1,3 +1,13 @@
+# Unreleased
+
+- **New: ask Claude about your jobs.** Configuration > AI assistants connects Claude Desktop (and other local MCP
+  apps such as Codex CLI, Cursor or LM Studio) to Lock & Land. Claude can search your jobs, read an ad and its letter,
+  see your review queue, tracker and criteria. It works on this computer through a small helper,
+  `lockandland-mcp`, with no network port. Off until you switch it on; CV facts only if you tick that too.
+- **Assistants can't change anything by themselves.** Adding a job, skipping one, moving a tracker stage or adding a
+  note becomes a proposal under **Waiting for you**, and runs only when you press Confirm. No assistant can apply,
+  send an email, open a browser or read passwords and keys.
+
 # v0.6.5: first release from the public repository, security and reliability fixes (5 Dec 2026)
 
 - **Built in the open.** This release is built, tested and signed by GitHub Actions in the public lock-and-land
