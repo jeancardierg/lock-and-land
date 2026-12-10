@@ -45,6 +45,8 @@ cat > "$APPDIR/AppRun" <<'EOF'
 # Starts Lock & Land from inside the AppImage. $APPIMAGE (set by the AppImage runtime) is the file you downloaded:
 # the app uses it to start itself again (restart, start at login, after an update).
 HERE="$(dirname "$(readlink -f "$0")")"
+# --mcp: the console helper Claude Desktop (and other MCP apps) start, talking MCP over stdin/stdout
+if [ "${1:-}" = "--mcp" ]; then shift; exec "$HERE/usr/lib/lockandland/lockandland-mcp" "$@"; fi
 exec "$HERE/usr/lib/lockandland/jobhunter" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
@@ -71,5 +73,7 @@ rm -f "$OUT"
 ARCH=x86_64 build/tools/appimagetool --appimage-extract-and-run --no-appstream \
   --runtime-file build/tools/runtime-x86_64 "$APPDIR" "$OUT"
 chmod +x "$OUT"
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+  | "$OUT" --appimage-extract-and-run --mcp | grep -q '"lock-and-land"' || { echo "lockandland-mcp self-test failed"; exit 1; }
 "$OUT" --appimage-extract-and-run --window-check || echo "WARNING: app window (WebKitGTK) not available on this build machine"
 echo "AppImage: $ROOT/$OUT"

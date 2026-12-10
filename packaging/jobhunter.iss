@@ -71,6 +71,8 @@ Filename: "{app}\jobhunter.exe"; Flags: nowait; Check: WantRelaunch
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM jobhunter.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
+; the AI assistant helper, if Claude Desktop is running it
+Filename: "{cmd}"; Parameters: "/C taskkill /IM lockandland-mcp.exe /F"; Flags: runhidden; RunOnceId: "StopHelper"
 
 [Code]
 var

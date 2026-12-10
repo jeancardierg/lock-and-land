@@ -262,3 +262,14 @@ def test_linux_notification_text_never_reaches_the_log(monkeypatch, caplog):
     assert notify.toast("-New job", "Engineer at Acme")
     assert calls[0][-3:] == ["--", "-New job", "Engineer at Acme"]   # a title starting with - is not an option
     assert "Acme" not in caplog.text
+
+
+def test_mcp_apps_start_the_appimage_with_mcp(monkeypatch):
+    """Claude Desktop must start the AppImage file (--mcp makes its AppRun start the helper), never the helper inside
+    the temporary mount, which is gone once the app quits."""
+    from jobhunter import assistant_clients
+    monkeypatch.setattr(hostenv, "LINUX", True)
+    monkeypatch.setenv("JOBHUNTER_APPIMAGE", "/home/a/Applications/LL.AppImage")
+    e = assistant_clients.server_entry()
+    assert e["command"].replace("\\", "/") == "/home/a/Applications/LL.AppImage" and e["args"] == ["--mcp"]
+    assert "JOBHUNTER_HOME" in e["env"]

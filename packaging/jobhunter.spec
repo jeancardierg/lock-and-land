@@ -97,7 +97,28 @@ exe = EXE(
     icon=None if LINUX else str(ASSETS / ("jobhunter.ico" if sys.platform == "win32" else "jobhunter.icns")),
     version=VERSION_INFO,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="jobhunter")
+# lockandland-mcp: the small console helper AI assistants start (Claude Desktop runs it and talks MCP over its
+# stdin/stdout). The tray app is built without a console, so on Windows it can't do that itself. The helper only
+# needs the standard library, PyYAML and these few modules: it passes each call to the running app over its pipe.
+b = Analysis(
+    [str(ROOT / "packaging" / "mcp_entry.py")],
+    pathex=[str(ROOT)],
+    hiddenimports=["jobhunter.mcp_stdio", "jobhunter.assistant_spec", "jobhunter.desktop.ipc", "jobhunter.config"],
+    excludes=["streamlit", "tkinter", "matplotlib", "pytest", "IPython", "numpy", "fastapi", "starlette", "pydantic",
+              "sqlcipher3", "webview", "pystray", "PIL", "googleapiclient", "huey", "keyring", "playwright"],
+    noarchive=False,
+)
+helper = EXE(
+    PYZ(b.pure), b.scripts, [],
+    exclude_binaries=True,
+    name="lockandland-mcp",
+    console=True,                       # MCP speaks over stdin/stdout; Claude Desktop starts it hidden
+    version=VERSION_INFO,
+)
+if LINUX:  # the helper's libraries: the same rule as the app's (the desktop's own, never a copy)
+    b.binaries = [x for x in b.binaries if _keep(x[0])]
+    b.datas = [d for d in b.datas if not d[0].replace("\\", "/").startswith(_GTK_DIRS)]
+coll = COLLECT(exe, a.binaries, a.datas, helper, b.binaries, b.datas, name="jobhunter")
 
 if sys.platform == "darwin":
     app = BUNDLE(

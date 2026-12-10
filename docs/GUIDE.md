@@ -151,6 +151,18 @@ whole ad with its title (company, location and link are optional) and press **Ad
 scored like any other job, a letter is written whatever the score and, with **Tailor my CV too** ticked, a tailored
 CV as well. It shows under **To review**.
 
+### Asking Claude about your jobs
+
+Lock & Land can answer questions in Claude Desktop (and other apps that run local MCP servers, such as Codex CLI,
+Cursor or LM Studio): "Which jobs are waiting for me?", "Compare my three best-scored jobs", "Skip the ones that need
+German". Open **Configuration > AI assistants** and press **Connect Claude Desktop**, then quit Claude Desktop
+completely and open it again. Lock & Land must be running.
+
+Claude reads your jobs through Lock & Land on this computer; nothing is opened to the internet. What it reads becomes
+part of your chat with Anthropic. Your CV facts are shared only if you tick **Also share my CV facts**. Claude can't
+apply, send emails or see passwords. When it suggests a change (add a job, skip one, move a tracker stage, add a
+note), the change waits under **Waiting for you** on that page until you press **Confirm** or **Discard**.
+
 ## Where your data lives
 
 | What | Where |
