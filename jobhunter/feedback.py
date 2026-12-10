@@ -135,7 +135,7 @@ def scrub(text: str, ips: bool = True) -> str:
 
 def _webview_version() -> str:
     if sys.platform != "win32":
-        return "WebKit (system)" if sys.platform == "darwin" else ""
+        return "WebKit (system)" if sys.platform == "darwin" else "WebKitGTK (system)"
     try:
         import winreg
         key = r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"

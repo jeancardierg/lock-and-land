@@ -686,6 +686,8 @@ def check() -> int:
             from webview.platforms import edgechromium  # noqa: F401
         elif sys.platform == "darwin":
             from webview.platforms import cocoa  # noqa: F401
+        else:  # Linux: GTK and WebKitGTK from the system, through PyGObject
+            from webview.platforms import gtk  # noqa: F401
         print("window: ok")
         return 0
     except Exception as e:
@@ -743,6 +745,8 @@ def run(path: str, cmd: str) -> int:
         kw = {"private_mode": False, "storage_path": str(data / "window")}
         if sys.platform == "win32":
             kw["gui"] = "edgechromium"
+        elif sys.platform.startswith("linux"):
+            kw["gui"] = "gtk"
         webview.start(started, **kw)
         # The window is closed. pywebview runs start-up and page calls in non-daemon threads; one still waiting
         # (a slow page) would keep this process alive with no window, and the tray's Open would then do nothing.
@@ -757,8 +761,15 @@ def run(path: str, cmd: str) -> int:
 def _no_window(err: str) -> None:
     msg = (f"{TITLE} couldn't open its window ({err}).\n\nOn Windows, install the Microsoft Edge WebView2 Runtime "
            "(free, from microsoft.com), then open the app again. It keeps working in the background meanwhile.")
+    if sys.platform.startswith("linux"):
+        from jobhunter.hostenv import install_hint
+        msg = (f"{TITLE} couldn't open its window ({err}).\n\nIt needs WebKitGTK from your system. Install it with:\n"
+               f"{install_hint()}\n\nthen open the app again. It keeps working in the background meanwhile.")
     try:
-        if sys.platform == "win32":
+        if sys.platform.startswith("linux"):
+            from jobhunter.hostenv import alert
+            alert(TITLE, msg)
+        elif sys.platform == "win32":
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, msg, TITLE, 0x30)
         elif sys.platform == "darwin":

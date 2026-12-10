@@ -22,8 +22,10 @@ Download the installer for your computer from the [latest release](https://githu
 |---|---|
 | Windows 10 or 11 | `LockAndLand-setup-<version>.exe` |
 | Mac with an Apple chip (M1 or newer) | `LockAndLand-<version>.dmg` |
+| Linux, 64-bit PC (Ubuntu 22.04, Debian 12, Fedora 36 or newer) | `LockAndLand-<version>-x86_64.AppImage` |
 
-Each release also has `SHA256SUMS-windows.txt` and `SHA256SUMS-macos.txt` if you want to check the download.
+Each release also has `SHA256SUMS-windows.txt`, `SHA256SUMS-macos.txt` and `SHA256SUMS-linux.txt` if you want to check
+the download.
 
 ### Windows
 
@@ -53,6 +55,30 @@ If macOS says the app **is damaged**, open **Terminal** (Applications → Utilit
 ```bash
 xattr -cr "/Applications/Lock & Land.app"
 ```
+
+### Linux
+
+The AppImage is the whole app in one file: nothing is installed system-wide and no administrator password is needed
+to run it. It uses your desktop's own window engine (WebKitGTK), tray icon support (AppIndicator) and keychain
+(GNOME Keyring or KWallet). Most desktops already have them; if the app says its window can't open, install them once:
+
+| Distribution | Command |
+|---|---|
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring` |
+| Fedora | `sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring` |
+| Arch, Manjaro | `sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator gnome-keyring` |
+
+1. Make a folder for it in your home folder, for example `~/Applications`, and move the AppImage there. Keep it in a
+   folder of your own: that is what lets the app update itself.
+2. Make it executable: right-click → **Properties** → **Allow executing file as program**, or in a terminal
+   `chmod +x ~/Applications/LockAndLand-*.AppImage`.
+3. Double-click it. The window opens and the orange icon appears in the top bar.
+
+If double-clicking does nothing, start it once from a terminal to see why
+(`~/Applications/LockAndLand-*.AppImage`); on a system without FUSE, add `--appimage-extract-and-run`. On GNOME without Ubuntu's tray extension, the icon needs the free **AppIndicator and
+KStatusNotifierItem Support** extension; the app keeps working without it, and **Start at login** opens it from there.
+Updates replace the AppImage file in place, so it keeps its first name (for example `LockAndLand-0.6.5-x86_64.AppImage`
+after updating to a newer version).
 
 ## 2. First run
 
@@ -129,8 +155,8 @@ CV as well. It shows under **To review**.
 
 | What | Where |
 |---|---|
-| Passwords and keys (Gmail app password, Telegram token, source keys, database key) | Windows Credential Manager or macOS Keychain, service `jobhunter` |
-| Settings (`config.yaml`), CV, facts profile, letters, tailored CVs (`applications/`), logs | The data folder: `%LOCALAPPDATA%\jobhunter` on Windows (you can move it on Configuration → Data folder), `~/Library/Application Support/jobhunter` on macOS |
+| Passwords and keys (Gmail app password, Telegram token, source keys, database key) | Windows Credential Manager, macOS Keychain or the Linux keychain (Secret Service: GNOME Keyring, KWallet), service `jobhunter` |
+| Settings (`config.yaml`), CV, facts profile, letters, tailored CVs (`applications/`), logs | The data folder: `%LOCALAPPDATA%\jobhunter` on Windows (you can move it on Configuration → Data folder), `~/Library/Application Support/jobhunter` on macOS, `~/.local/share/jobhunter` on Linux |
 | Jobs database | The data folder, encrypted with SQLCipher (AES-256) |
 
 None of this leaves your computer unless you send it: emails go out only after you approve them, Report a problem sends only what you preview, and update checks just download a file from GitHub without sending anything about you. Don't put the data folder in a public or shared sync folder.

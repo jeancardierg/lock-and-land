@@ -1,3 +1,12 @@
+# Unreleased
+
+- **New: Linux.** Each release now has `LockAndLand-<version>-x86_64.AppImage` for 64-bit Linux (Ubuntu 22.04,
+  Debian 12, Fedora 36 or newer): one file, no installation, no administrator password. It uses the desktop's own
+  window engine (WebKitGTK), tray icon (AppIndicator) and keychain (GNOME Keyring or KWallet), shows desktop
+  notifications, can start at login, and updates itself from Configuration > Updates like the Windows and Mac apps
+  (the old AppImage is kept for an automatic rollback). The setup guide lists the one install command if a desktop
+  lacks WebKitGTK.
+
 # v0.6.5: first release from the public repository, security and reliability fixes (5 Dec 2026)
 
 - **Built in the open.** This release is built, tested and signed by GitHub Actions in the public lock-and-land
