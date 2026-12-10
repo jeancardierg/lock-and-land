@@ -45,13 +45,6 @@ where the table says so.
 
 Their own privacy policies apply to what they receive.
 
-## Phone app (optional)
-
-If you turn on **Configuration > Phone app**, your phone app connects straight to Lock & Land on your computer over
-your own network (or a VPN you run). The connection is encrypted, and only a phone with your pairing code can use it.
-Nothing goes through a Lock & Land server or any other company. The phone keeps the pairing code in its own secure
-storage (iOS Keychain, Android Keystore) and stores no job data after you close it. It is off until you turn it on.
-
 ## Report a problem
 
 When you send a report, the text you see in the preview goes to the Lock & Land feedback mailbox

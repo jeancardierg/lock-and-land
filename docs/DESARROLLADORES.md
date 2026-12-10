@@ -3,7 +3,7 @@
 [English](DEVELOPERS.md) · **Español** · [Volver al README](../README.es.md)
 
 Python 3.11. La app es una app de bandeja (pystray) con una ventana nativa (pywebview), colas en segundo plano (Huey
-sobre SQLite) y una base de datos SQLite cifrada (SQLCipher). No hay servidor web ni puerto de red (salvo que actives la conexión opcional con el móvil, ver DESKTOP.md, o el enlace para ChatGPT y Grok, `jobhunter/assistant_link.py`, que solo escucha en este ordenador, puerto 8504): las páginas de la
+sobre SQLite) y una base de datos SQLite cifrada (SQLCipher). No hay servidor web ni puerto de red (salvo que actives el enlace para ChatGPT y Grok, `jobhunter/assistant_link.py`, que solo escucha en este ordenador, puerto 8504): las páginas de la
 ventana llaman a las rutas FastAPI de la app dentro del mismo proceso, a través de una tubería con nombre privada
 (Windows) o un socket Unix (macOS, Linux). Las únicas conexiones de red son a las fuentes de ofertas, a Gmail y Telegram si
 los configuras, y a Ollama en tu propio ordenador.

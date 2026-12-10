@@ -17,8 +17,7 @@ What protects it:
 - For assistants that take a key in a header instead of signing in, an access key (shown once, stored as a hash).
 
 The OAuth state (registered assistants, token hashes) is a small file in the data folder, so the link threads never
-open the encrypted database themselves; tool calls go through the app's own in-process dispatcher, as the phone
-link's do.
+open the encrypted database themselves; tool calls go through the app's own in-process dispatcher.
 """
 from __future__ import annotations
 
