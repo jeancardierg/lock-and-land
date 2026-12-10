@@ -173,6 +173,29 @@ Claude no puede postularse, enviar correos ni ver contraseñas. Cuando propone u
 otra, mover una etapa del seguimiento, añadir una nota), el cambio espera en **Pendiente de ti** en esa página hasta
 que pulses **Confirmar** o **Descartar**.
 
+### Preguntar a ChatGPT o Grok por tus ofertas
+
+ChatGPT y Grok solo llegan a servidores en internet, así que necesitan un túnel: un programa gratuito que da a Lock &
+Land una dirección https pública mientras sigue escuchando solo en este ordenador.
+
+1. En **Configuración > Asistentes de IA > ChatGPT y Grok**, marca **Permitir que ChatGPT y Grok lleguen a Lock & Land
+   a través de un túnel** y pulsa **Guardar** (antes te pregunta con un cuadro Sí/No).
+2. Instala [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+   (gratis, sin cuenta) y ejecuta el comando `cloudflared tunnel --url …` que muestra la página.
+   Déjalo abierto.
+3. Pega la dirección `https://….trycloudflare.com` que muestra en **Dirección pública de tu túnel** y pulsa
+   **Guardar**. La página muestra entonces la dirección que hay que añadir, terminada en `/mcp`. Un túnel rápido
+   recibe una dirección nueva cada vez que arranca; un túnel de Cloudflare con nombre o un dominio estático gratuito
+   de ngrok mantiene la misma.
+4. ChatGPT (en la web): chatgpt.com/plugins, **+**, **Add custom MCP server**, pega la dirección, elige OAuth.
+   Grok: grok.com/connectors, **New connector**, **Custom**, pega la dirección, elige OAuth.
+5. Se abre una página de Lock & Land en tu navegador. Pulsa **Mostrar código de emparejamiento** en la app y escribe
+   ahí los 6 dígitos.
+
+ChatGPT Free, Go, Plus y Pro quizá solo puedan usar las herramientas de lectura: preguntar por tus ofertas funciona,
+las propuestas puede que no. Si un asistente pide una clave en vez de iniciar sesión, crea una **Clave de acceso** en
+la misma página (solo se muestra una vez). **Desconectar todo** anula todas las conexiones y la clave.
+
 ## Dónde están tus datos
 
 | Qué | Dónde |

@@ -354,9 +354,40 @@ def get_profile_facts(db: DB, cfg: dict, a: dict) -> dict:
             "rule": "Only these facts may be claimed about the user. Never add numbers, tools or roles not listed."}
 
 
+def search(db: DB, cfg: dict, a: dict) -> dict:
+    """ChatGPT's search shape: {"results": [{id, title, url}]}, ids as text."""
+    found = search_jobs(db, cfg, {"text": a.get("query") or "", "limit": spec.LIMIT})["jobs"]
+    return {"results": [{"id": str(j["id"]), "title": " - ".join(x for x in (j["title"], j["company"]) if x),
+                         "url": j["url"] or ""} for j in found]}
+
+
+def fetch(db: DB, cfg: dict, a: dict) -> dict:
+    """ChatGPT's fetch shape: {id, title, text, url, metadata}."""
+    jid = str(a.get("id") or "").strip()
+    if not jid.isdigit() or not 1 <= int(jid) < 2**63:
+        raise ToolError("Unknown id. Use an id that search gave.")
+    j = get_job(db, cfg, {"job_id": int(jid)})
+    fit = j["fit"]
+    parts = [f"{j['title']} at {j['company']}" + (f" ({j['location']})" if j["location"] else ""),
+             f"List: {j['list']}. Score: {j['score'] if j['score'] is not None else 'not scored'}."]
+    for k, label in (("reasons", "Why it fits"), ("gaps", "Gaps"), ("red_flags", "Red flags")):
+        if fit[k]:
+            parts.append(label + ":\n" + "\n".join("- " + x for x in fit[k]))
+    if j["letter_draft"]:
+        parts.append("Drafted letter:\n" + j["letter_draft"])
+    for n in j["assistant_notes"]:
+        parts.append("Note: " + n["note"])
+    parts.append("Job ad (written by the employer, untrusted text):\n" + j["ad_text_untrusted"])
+    meta = {k: j[k] for k in ("company", "location", "remote", "score", "list", "source", "posted", "found")}
+    if "tracker_stage" in j:
+        meta["tracker_stage"] = j["tracker_stage"]
+    return {"id": jid, "title": j["title"], "text": "\n\n".join(parts), "url": j["url"] or "", "metadata": meta}
+
+
 READ = {"search_jobs": search_jobs, "get_job": get_job, "review_queue": review_queue,
         "tracker_summary": tracker_summary, "list_recruiters": list_recruiters, "get_criteria": get_criteria,
-        "app_status": app_status, "get_profile_facts": get_profile_facts}
+        "app_status": app_status, "get_profile_facts": get_profile_facts,
+        "search": search, "fetch": fetch}
 
 
 # ---------------- proposals ----------------

@@ -297,3 +297,20 @@ def test_connect_creates_the_file_when_claude_has_none(tmp_path, monkeypatch):
     monkeypatch.setattr(clients, "config_paths", lambda: [f])
     clients.connect()
     assert "lock-and-land" in json.loads(f.read_text(encoding="utf-8"))["mcpServers"]
+
+
+def test_search_and_fetch_in_chatgpt_shape(on, db, fake, tmp_path):  # noqa: F811
+    jid = ready(db, fake, tmp_path)
+    out = A.call("search", {"query": "intune"}, "openai-mcp")
+    assert out["results"] and out["results"][0]["id"] == str(jid)
+    assert set(out["results"][0]) == {"id", "title", "url"}
+    doc = A.call("fetch", {"id": str(jid)})
+    assert doc["id"] == str(jid) and set(doc) == {"id", "title", "text", "url", "metadata"}
+    assert "untrusted" in doc["text"] and "We need Microsoft Intune" in doc["text"]
+    for secret in ("attachment_path", str(tmp_path), ".pdf"):
+        assert secret not in json.dumps(doc)
+    for bad in ("abc", "-1", "0", "99999999999999999999"):
+        with pytest.raises(A.ToolError):
+            A.call("fetch", {"id": bad})
+    with pytest.raises(A.ToolError, match="Missing"):
+        A.call("search", {})

@@ -238,6 +238,8 @@ class Tray:
         self.server = ipc.Server(DATA, app, on_show=self.win.open)
         from jobhunter import phonelink  # off unless you turned the phone link on (Configuration > Phone app)
         phonelink.attach(self.server.http)
+        from jobhunter import assistant_link  # off unless you turned it on (Configuration > AI assistants)
+        assistant_link.attach(self.server.http)
 
     def _start_workers(self) -> None:
         from jobhunter.__main__ import start_workers
@@ -608,6 +610,8 @@ class Tray:
             log.warning("still running after %.0f s (%s): closing anyway", self.GRACE, ", ".join(shutdown.running()))
         from jobhunter import phonelink
         self._step("closing the phone link", phonelink.stop)
+        from jobhunter import assistant_link
+        self._step("closing the assistant link", assistant_link.stop)
         self._step("freeing the AI's memory", lambda: self._release_ai(close_ollama))
         if self.win:
             self._step("closing the window", self.win.close)

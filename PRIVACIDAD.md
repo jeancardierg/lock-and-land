@@ -10,7 +10,7 @@ la app, cada servicio con el que habla y qué puede ver ese servicio. Se aplica 
 - Sin cuenta, sin registro, sin analítica, sin seguimiento y sin anuncios. La app no envía datos de uso a ningún sitio.
 - Tu CV, tu perfil de datos, tus cartas, tus ajustes y tu lista de ofertas se quedan en una carpeta de datos de tu ordenador.
 - La IA que lee tu CV y escribe las cartas (Ollama) funciona en tu ordenador. Tu CV nunca se envía a una empresa de IA,
-  salvo que conectes un asistente de IA como Claude Desktop y actives compartir con él los datos de tu CV (desactivado
+  salvo que conectes un asistente de IA como Claude Desktop, ChatGPT o Grok y actives compartir con él los datos de tu CV (desactivado
   por defecto).
 - Quienes hacemos Lock & Land solo recibimos algo tuyo cuando pulsas **Enviar** en **Informar de un problema**, y
   antes ves exactamente qué se va a enviar.
@@ -39,6 +39,7 @@ indica.
 | Telegram, solo si activas los avisos al móvil | Cuando toca un aviso | Un aviso breve y el título de la oferta, nunca el texto de la carta |
 | Servicios de OpenStreetMap (Photon, Overpass, teselas del mapa) | Al buscar un lugar o abrir el mapa en Criterios de búsqueda | El lugar que escribes o la zona del mapa que se ve |
 | GitHub | Comprobación y descarga de actualizaciones | La versión de la app y el sistema operativo (en el User-Agent) |
+| ChatGPT (OpenAI) o Grok (xAI), solo si activas su enlace y los apruebas | Cuando les preguntas por tus ofertas | Lo mismo que para Claude, más abajo, a través de un túnel que ejecutas tú (Cloudflare o ngrok transportan el tráfico cifrado). Cada uno debe aprobarse con un código de emparejamiento que solo muestra la app |
 | Un asistente de IA (Claude Desktop u otra app MCP), solo si lo conectas | Cuando le preguntas por tus ofertas | Lo que lee pasa a formar parte de tu chat con esa empresa (Anthropic en el caso de Claude): títulos, anuncios, puntuaciones, cartas, tus criterios de búsqueda, y los datos de tu CV solo si lo activas. Nunca contraseñas, claves, tus datos de contacto ni rutas de archivos. Los cambios que pida esperan a que pulses Confirmar |
 | Webs de opiniones de empresas (Glassdoor, Indeed, Comparably, Kununu) | Solo al pulsar un enlace de opiniones | Se abren en tu propio navegador; la app nunca se conecta a ellas |
 

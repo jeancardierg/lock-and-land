@@ -163,6 +163,27 @@ part of your chat with Anthropic. Your CV facts are shared only if you tick **Al
 apply, send emails or see passwords. When it suggests a change (add a job, skip one, move a tracker stage, add a
 note), the change waits under **Waiting for you** on that page until you press **Confirm** or **Discard**.
 
+### Asking ChatGPT or Grok about your jobs
+
+ChatGPT and Grok only reach servers on the internet, so they need a tunnel: a free program that gives Lock & Land a
+public https address while it keeps listening on this computer only.
+
+1. In **Configuration > AI assistants > ChatGPT and Grok**, tick **Let ChatGPT and Grok reach Lock & Land through a
+   tunnel** and press **Save** (a Yes/No box asks you first).
+2. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+   (free, no account) and run the `cloudflared tunnel --url …` command the page shows. Leave
+   it open.
+3. Paste the `https://….trycloudflare.com` address it prints into **Public address from your tunnel** and press
+   **Save**. The page then shows the address to add, ending in `/mcp`. A quick tunnel gets a new address each time
+   it starts; a named Cloudflare tunnel or a free ngrok static domain keeps the same one.
+4. ChatGPT (on the web): chatgpt.com/plugins, **+**, **Add custom MCP server**, paste the address, choose OAuth.
+   Grok: grok.com/connectors, **New connector**, **Custom**, paste the address, choose OAuth.
+5. A Lock & Land page opens in your browser. Press **Show pairing code** in the app and type the 6 digits there.
+
+ChatGPT Free, Go, Plus and Pro may only use read tools: asking about your jobs works, proposals may not. If an
+assistant asks for a key instead of signing in, make an **Access key** on the same page (it is shown once).
+**Disconnect all** ends every connection and the key.
+
 ## Where your data lives
 
 | What | Where |

@@ -532,12 +532,42 @@ function asHtml(){
     ${p.stage?`<div>⟦New stage:⟧ <b>${esc(p.stage)}</b></div>`:''}${p.reason?`<div>⟦Reason:⟧ ${esc(p.reason)}</div>`:''}
     ${p.text?`<details><summary>⟦Show the text⟧</summary><div style="white-space:pre-wrap;max-height:20em;overflow:auto">${esc(p.text)}</div></details>`:''}
     <div class="row"><button class="btn go" ${jhOn('click','asDecide',p.id,'confirm')}>⟦Confirm⟧</button><button class="btn" ${jhOn('click','asDecide',p.id,'discard')}>⟦Discard⟧</button></div></div>`).join('');
+  h+=rmHtml(AS.remote);
   const entry=JSON.stringify({mcpServers:c.entry},null,2);
   h+=`<details><summary>⟦Other AI apps (Codex CLI, Cursor, LM Studio…)⟧</summary><p class="muted"><small>⟦Any app that can run a local MCP server can use Lock &amp; Land: add this to its MCP settings.⟧</small></p>
     <pre style="white-space:pre-wrap">${esc(entry)}</pre><div class="row"><button class="btn" data-click="asCopy">⟦Copy⟧</button></div></details>`;
   const L=AS.calls||[];
   if(L.length) h+=`<details><summary>⟦Recent requests from assistants⟧</summary><table>${L.slice(0,15).map(x=>`<tr><td>${esc(localTime(x.at))}</td><td>${esc(x.client)}</td><td><code>${esc(x.tool)}</code></td><td>${x.ok?pill('ok','⟦OK⟧'):pill('warn','⟦Refused⟧')}</td></tr>`).join('')}</table></details>`;
   return h}
+let AS_KEY='';  // a new access key, shown once until the page reloads
+function rmHtml(R){if(!R)return '';
+  let h=`<h3>⟦ChatGPT and Grok⟧ ${R.enabled?(R.running?pill('ok','⟦On⟧'):pill('bad','⟦Not running⟧')):pill('mute','⟦Off⟧')}</h3>
+    <p class="muted"><small>⟦ChatGPT and Grok only reach servers on the internet. Lock &amp; Land listens on this computer only, and a free tunnel you run (cloudflared or ngrok) gives it a public https address. Every assistant must be approved once with a pairing code that only this window shows. On ChatGPT Free, Go, Plus and Pro the assistant may only use the read tools: questions about your jobs work, proposals may not.⟧</small></p>
+    <div class="row"><label><input type="checkbox" id="rmon" ${R.enabled?'checked':''}> ⟦Let ChatGPT and Grok reach Lock &amp; Land through a tunnel⟧</label></div>`;
+  if(R.error) h+=`<p class="bad"><small>${esc(R.error)}</small></p>`;
+  h+=`<div class="row"><label>⟦Public address from your tunnel⟧ <input id="rmurl" placeholder="https://name.trycloudflare.com" value="${esc(R.public_url||'')}" size="38"></label><button class="btn go" data-click="rmSave">⟦Save⟧</button></div>`;
+  if(!R.enabled) return h;
+  const tun=`cloudflared tunnel --url ${R.local}`;
+  h+=`<details ${R.public_url?'':'open'}><summary>⟦How to make the tunnel⟧</summary><ol class="muted"><li><small>⟦Install cloudflared (free, no account needed):⟧ ${ext('https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/','developers.cloudflare.com')}</small></li>
+    <li><small>⟦Run this in a terminal and leave it open:⟧</small><pre>${esc(tun)}</pre><button class="btn" ${jhOn('click','rmCopy',tun)}>⟦Copy⟧</button></li>
+    <li><small>⟦Paste the https://….trycloudflare.com address it prints above and press Save. A quick tunnel gets a new address each time it starts; a named Cloudflare tunnel or a free ngrok static domain keeps the same one.⟧</small></li></ol></details>`;
+  if(R.mcp_url) h+=`<p>⟦Address to add in the assistant:⟧</p><pre>${esc(R.mcp_url)}</pre><div class="row"><button class="btn" ${jhOn('click','rmCopy',R.mcp_url)}>⟦Copy⟧</button></div>
+    <p class="muted"><small>⟦ChatGPT (on the web): open chatgpt.com/plugins, press +, then Add custom MCP server, paste the address, choose OAuth with dynamic client registration and create it. Grok: open grok.com/connectors, New connector, Custom, paste the address and choose OAuth. A Lock &amp; Land page then asks for the pairing code.⟧</small></p>`;
+  const P=R.pair||{};
+  h+=`<div class="row">${P.code?`<span class="key">${esc(P.code)}</span> <small class="muted">⟦Type this code on the approval page. It works once, for 10 minutes.⟧</small>`:`<button class="btn go" data-click="rmPair">⟦Show pairing code⟧</button>`}</div>`;
+  h+=`<details><summary>⟦Access key (for assistants that ask for a key instead)⟧</summary><p class="muted"><small>⟦Use it as a Bearer token in an Authorization header. Anyone with the key and the address can read your jobs, so keep it private. Disconnect all ends it.⟧</small></p>
+    ${AS_KEY?`<p class="key">${esc(AS_KEY)}</p><div class="row"><button class="btn" ${jhOn('click','rmCopy',AS_KEY)}>⟦Copy⟧</button></div><p class="warn"><small>⟦Copy it now: it is not shown again.⟧</small></p>`:''}
+    <div class="row"><button class="btn" data-click="rmKey">${R.key&&R.key.created?'⟦Make a new key⟧':'⟦Make a key⟧'}</button>${R.key&&R.key.created?` <small class="muted">⟦Made⟧ ${esc(localTime(new Date(R.key.created*1000).toISOString()))}</small>`:''}</div></details>`;
+  const C=R.clients||[];
+  h+=`<p><b>⟦Approved assistants⟧</b> ${C.length?pill('ok',String(C.length)):pill('mute','⟦None⟧')}</p>`;
+  if(C.length) h+=`<table>${C.map(x=>`<tr><td>${esc(x.name)}</td><td><small class="muted">${esc(x.redirect_host)}</small></td><td><small>${x.used?esc(localTime(new Date(x.used*1000).toISOString())):'⟦Never used⟧'}</small></td></tr>`).join('')}</table>`;
+  if(C.length||(R.key&&R.key.created)) h+=`<div class="row"><button class="btn" data-click="rmDisconnect">⟦Disconnect all⟧</button></div>`;
+  return h}
+const rmSave=()=>asAct(()=>api('/api/assistant/remote',{enabled:$('#rmon').checked,public_url:$('#rmurl').value}));
+const rmPair=()=>asAct(()=>api('/api/assistant/remote/pair',{}),'⟦Pairing code ready⟧');
+async function rmKey(){try{const r=await api('/api/assistant/remote/key',{});AS_KEY=r.key;toast('⟦New access key made⟧',6000)}catch(e){toast(e.message,8000)}await loadAS()}
+const rmDisconnect=()=>confirm('⟦Disconnect every assistant and end the access key?⟧')&&asAct(()=>api('/api/assistant/remote/disconnect',{}));
+const rmCopy=t=>copyCmd(t,'⟦Copied⟧');
 async function asAct(fn,msg){try{const r=await fn();toast(msg||r.done||'⟦Done⟧',6000)}catch(e){toast(e.message,8000)}await loadAS()}
 const asConnect=()=>asAct(()=>api('/api/assistant/claude/connect',{}));
 const asDisconnect=()=>asAct(()=>api('/api/assistant/claude/disconnect',{}));
@@ -619,7 +649,7 @@ function apApply(){const d=AP.draft;if(apIssues(apBase(d)).length)return;window.
 jhActions({jhGo:p=>window.jhGo(p),phoneOn,phoneCopy,phoneUnpair,doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,
   restoreKey,encryptAll,restoreBackup,backupNow,retire,moveHome,checkNow,forgetApp,saveApp,useOauth,loadClient,signin,signout,useApp,
   loadAI,startOllama,applyAI,copyCmd,saveNotify,testNotify,installUpd,onQuitChk,downloadUpd,skipUpd,saveUpd,checkUpd,rlMove,saveRL,
-  saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel,asConnect,asDisconnect,asSave,asDecide,asCopy});
+  saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel,asConnect,asDisconnect,asSave,asDecide,asCopy,rmSave,rmPair,rmKey,rmDisconnect,rmCopy});
 load(false).then(()=>{loadAI(false);loadAS()});
 </script>
 </body>

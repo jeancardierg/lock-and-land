@@ -75,13 +75,14 @@ def test_off_by_default():
 
 def test_allowlist_only():
     ok = [("GET", "/api/queue"), ("GET", "/api/jobs/12/card"), ("GET", "/api/tracker"), ("POST", "/api/jobs/3/reject"),
-          ("POST", "/api/jobs/3/approve"), ("POST", "/api/jobs/3/stage"), ("GET", "/api/phone/hello")]
+          ("POST", "/api/jobs/3/approve"), ("POST", "/api/jobs/3/stage"), ("GET", "/api/phone/hello"),
+          ("POST", "/api/jobs/add"), ("POST", "/api/phone/search"), ("GET", "/api/phone/jobs/4"), ("GET", "/api/jobs/4/notes")]
     for m, p in ok:
         assert phonelink.match(m, p), (m, p)
     refused = [("GET", "/api/connections"), ("POST", "/api/connections/secret"), ("GET", "/api/accounts"),
                ("POST", "/api/accounts/reveal"), ("GET", "/configuration"), ("GET", "/"), ("GET", "/api/jobs"),
                ("GET", "/api/jobs/1/handoff"), ("POST", "/api/jobs/1/cv/open"), ("POST", "/api/jobs/1/edit"),
-               ("POST", "/api/jobs/add"), ("GET", "/api/queue/../connections"), ("GET", "/api/jobs/1/card/x"),
+               ("GET", "/api/queue/../connections"), ("GET", "/api/jobs/1/card/x"),
                ("POST", "/api/queue"), ("GET", "/api/jobs/abc/card"), ("GET", "/static/x.js"), ("GET", "/setup")]
     for m, p in refused:
         assert phonelink.match(m, p) is None, (m, p)
@@ -166,3 +167,17 @@ def test_configuration_toggle_needs_native_yes(monkeypatch):
     assert r.status_code == 403 and asked and not phonelink.running()
     r = c.post("/api/connections/phone-link", json={"enabled": "yes"}, headers={"X-Jobhunter": "1"})
     assert r.status_code == 400
+
+
+def test_phone_search_job_and_add(link):
+    text = "We are hiring an endpoint engineer for Intune, Autopilot and Okta in Barcelona. " * 3
+    st, out = _req(link, "POST", "/api/jobs/add", body={"title": "Endpoint engineer", "company": "Acme",
+                                                          "text": text, "tailor_cv": False, "evil": 1})
+    assert st == 200 and out["id"]
+    st, found = _req(link, "POST", "/api/phone/search", body={"text": "autopilot"})
+    assert st == 200 and [j["id"] for j in found["jobs"]] == [out["id"]]
+    st, one = _req(link, "GET", f"/api/phone/jobs/{out['id']}")
+    assert st == 200 and one["ad_text_untrusted"].startswith("We are hiring")
+    assert _req(link, "GET", "/api/phone/jobs/987654")[0] == 404
+    assert _req(link, "POST", "/api/phone/search", body={"stage": "all of them"})[0] == 400
+    assert _req(link, "GET", f"/api/jobs/{out['id']}/notes")[0] == 200
