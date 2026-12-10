@@ -81,11 +81,3 @@ def transition(conn: sqlite3.Connection, job_id: int, to: str, actor: str = "sys
         conn.execute("INSERT INTO job_events(job_id, from_state, to_state, actor, reason) VALUES (?,?,?,?,?)",
                      (job_id, prev, to, actor, reason[:500]))
     return prev
-
-
-def try_transition(conn, job_id: int, to: str, **kw) -> bool:
-    try:
-        transition(conn, job_id, to, **kw)
-        return True
-    except IllegalTransition:
-        return False

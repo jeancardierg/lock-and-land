@@ -182,10 +182,6 @@ def name(cc: str) -> str:
     return COUNTRIES.get((cc or "").upper(), ("", [], []))[0]
 
 
-def languages(cc: str) -> list[str]:
-    return COUNTRIES.get((cc or "").upper(), ("", [], []))[2]
-
-
 def groups(cc: str) -> list[str]:
     """Regions a country belongs to, as remote ads name them."""
     cc, out = (cc or "").upper(), []
