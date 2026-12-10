@@ -237,7 +237,7 @@ class Tray:
         from jobhunter.review.app import app
         self.server = ipc.Server(DATA, app, on_show=self.win.open)
         from jobhunter import assistant_link  # off unless you turned it on (Configuration > AI assistants)
-        assistant_link.attach(self.server.http)
+        assistant_link.attach()
 
     def _start_workers(self) -> None:
         from jobhunter.__main__ import start_workers

@@ -6,7 +6,7 @@ ngrok, both free) gives it a public https address, which you paste into ChatGPT 
 
 What protects it:
 - OAuth 2.1, as ChatGPT and Grok expect: the assistant registers itself, then you approve it once in your browser by
-  typing a 6-digit pairing code that only the Lock & Land window shows (valid 10 minutes, 5 tries). PKCE (S256) is
+  typing a 6-digit pairing code that only the Lock & Land window shows (valid 10 minutes; each assistant gets 2 wrong tries, so a stranger can't use it up). PKCE (S256) is
   required. Anyone who finds the address can't connect without that code.
 - Every MCP request needs a short-lived access token (1 hour). Refresh tokens last 30 days and change on each use.
   Only SHA-256 hashes of tokens are stored. "Disconnect all" ends every connection at once.
@@ -16,8 +16,8 @@ What protects it:
   read tools are enough for questions about your jobs.
 - For assistants that take a key in a header instead of signing in, an access key (shown once, stored as a hash).
 
-The OAuth state (registered assistants, token hashes) is a small file in the data folder, so the link threads never
-open the encrypted database themselves; tool calls go through the app's own in-process dispatcher.
+The OAuth state (registered assistants, token hashes) is a small file in the data folder. Tool calls go straight to
+assistant.py on two worker threads of their own, never through the app's other routes.
 """
 from __future__ import annotations
 
@@ -42,7 +42,9 @@ DEFAULT_PORT = 8504
 MAX_BODY = 256 * 1024
 MAX_CLIENTS = 20
 ACCESS_TTL, REFRESH_TTL, CODE_TTL, PAIR_TTL = 3600, 30 * 86400, 120, 600
-PAIR_TRIES = 5
+PAIR_TRIES = 20           # wrong tries in all before a code ends
+PAIR_TRIES_EACH = 2       # wrong tries per registered assistant: a stranger can't burn your code
+MAX_THREADS = 16          # connections served at once; more get 503 (the tunnel can bring many)
 REGISTER_PER_HOUR = 30   # anyone who finds the address can register; this keeps that from churning the list
 SCOPE = "lockandland"
 
@@ -148,7 +150,7 @@ class Store:
     def new_pair(self) -> str:
         with self.lock:
             code = f"{_rand.randbelow(10**6):06d}"
-            self.pair = {"code": code, "until": time.time() + PAIR_TTL, "tries": 0}
+            self.pair = {"code": code, "until": time.time() + PAIR_TTL, "tries": 0, "by": {}}
             return code
 
     def pair_state(self) -> dict:
@@ -157,15 +159,21 @@ class Store:
             return {"code": p["code"], "expires_in": int(p["until"] - time.time())}
         return {}
 
-    def check_pair(self, given: str) -> bool:
+    def check_pair(self, given: str, client_id: str = "") -> bool:
+        """Wrong tries are counted per assistant: one that got it wrong twice is refused for this code, and the code
+        itself only ends after PAIR_TRIES wrong tries in all, so a stranger who registers can't use up yours."""
         with self.lock:
             p = self.pair
             if not p or time.time() >= p["until"] or p["tries"] >= PAIR_TRIES:
+                return False
+            by = p.setdefault("by", {})
+            if by.get(client_id, 0) >= PAIR_TRIES_EACH:
                 return False
             if hmac.compare_digest(str(given or "").strip().encode(), p["code"].encode()):
                 self.pair = {}    # one approval per code
                 return True
             p["tries"] += 1
+            by[client_id] = by.get(client_id, 0) + 1
             return False
 
     # authorization codes
@@ -207,13 +215,15 @@ class Store:
                 "scope": SCOPE}
 
     def refresh(self, token: str, client_id: str) -> dict | None:
+        """A new token pair for a valid refresh token of this assistant. The old one is used up only when the request
+        is valid: a request naming the wrong assistant leaves the real one signed in."""
         with self.lock:
-            t = self.data["tokens"].pop(_h(str(token or "")), None)
-            if t:
-                self._save()
-        if not t or t["kind"] != "refresh" or t["until"] < time.time() or t["client_id"] != client_id \
-                or client_id not in self.data["clients"]:
-            return None
+            k = _h(str(token or ""))
+            t = self.data["tokens"].get(k)
+            if not t or t["kind"] != "refresh" or t["until"] < time.time() or t["client_id"] != client_id \
+                    or client_id not in self.data["clients"]:
+                return None
+            del self.data["tokens"][k]
         return self.issue(client_id, t["resource"])
 
     def check(self, token: str, resource: str) -> dict | None:
@@ -285,6 +295,15 @@ def ok_redirect(u: str) -> bool:
     return p.scheme == "http" and p.hostname in ("127.0.0.1", "localhost")
 
 
+# Where ChatGPT and Grok send you back after you approve them. Any other return address gets a warning and a tick
+KNOWN_HOSTS = ("chatgpt.com", "openai.com", "grok.com", "x.ai")
+
+
+def known_host(redirect: str) -> bool:
+    h = (urlsplit(redirect).hostname or "").lower()
+    return h in ("127.0.0.1", "localhost") or any(h == k or h.endswith("." + k) for k in KNOWN_HOSTS)
+
+
 def pkce_ok(verifier: str, challenge: str) -> bool:
     if not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", str(verifier or "")):
         return False
@@ -298,34 +317,68 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, addr, dispatcher, base: str):
-        self.dispatcher, self.base = dispatcher, base
+    def __init__(self, addr, base: str):
+        self.base = base
+        self.slots = threading.BoundedSemaphore(MAX_THREADS)
         super().__init__(addr, _Handler)
+
+    def process_request(self, request, client_address):
+        """At most MAX_THREADS connections at once (one thread each); the next ones get a quick 503."""
+        if not self.slots.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nRetry-After: 5\r\n"
+                                b"Connection: close\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 class _Relay:
-    """Tool calls for one request, through the app's in-process dispatcher (same routes as the Claude helper)."""
-
-    def __init__(self, dispatcher):
-        self.d = dispatcher
-
-    def _http(self, method, path, body, client):
-        r = self.d.request(method, path, {"Content-Type": "application/json", "X-Lockandland-Client": client},
-                           json.dumps(body).encode() if body is not None else b"", timeout=120)
-        try:
-            out = json.loads(r["body"] or b"{}")
-        except ValueError:
-            out = {}
-        if r["status"] != 200:
-            return {"error": str(out.get("detail") or f"Lock & Land refused it (HTTP {r['status']}).")}
-        return out
+    """Tool calls for one request: straight to assistant.call() on the link's own two worker threads (each keeps its
+    database connection). Not through the app's web routes, so an internet caller can reach the assistant tools and
+    nothing else, whatever a request names."""
 
     def tools(self):
-        r = self._http("GET", "/api/assistant/tools", None, "")
-        return r.get("tools")
+        from . import assistant as A
+        from . import assistant_spec as spec
+        return spec.mcp_tools(profile_facts=A.settings()["profile_facts"])
 
     def call(self, name, args, client):
-        return self._http("POST", f"/api/assistant/tools/{name}", {"args": args}, client)
+        from . import assistant as A
+
+        def run():
+            try:
+                return {"result": A.call(name, args, client)}
+            except A.ToolError as e:
+                return {"error": str(e)}
+        try:
+            return _pool().submit(run).result(timeout=120)
+        except Exception as e:   # the tool itself failed (logged), or took too long
+            log.warning("assistant link: tool %s failed (%s)", str(name)[:40], type(e).__name__)
+            return {"error": "Lock & Land could not answer that."}
+
+
+_workers = None
+
+
+def _pool():
+    global _workers
+    if _workers is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="assistantlink-tool")
+    return _workers
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -476,7 +529,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, _page("", g["client"], g), "text/html; charset=utf-8", _CSP)
         if g.get("decision") == "deny":
             return self._redirect(g["redirect_uri"], {"error": "access_denied", "state": g.get("state")})
-        if not store().check_pair(g.get("pair_code")):
+        if not known_host(g["redirect_uri"]) and g.get("unknown_ok") != "yes":
+            return self._send(200, _page("Tick the box to confirm you started this yourself from that address.",
+                                         g["client"], g), "text/html; charset=utf-8", _CSP)
+        if not store().check_pair(g.get("pair_code"), g["client"]["client_id"]):
             return self._send(200, _page("That code is wrong or expired. Press Show pairing code in Lock & Land "
                                          "for a new one.", g["client"], g), "text/html; charset=utf-8", _CSP)
         code = store().new_code(g["client"]["client_id"], g["redirect_uri"], g["code_challenge"], g["resource"])
@@ -524,7 +580,7 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
         from .mcp_stdio import Server
-        srv = Server(_Relay(self.server.dispatcher))
+        srv = Server(_Relay())
         srv.client = client["name"]
         if isinstance(msg, dict) and msg.get("method") == "initialize":
             out = srv.handle(msg)
@@ -549,11 +605,18 @@ def _page(error: str, client: dict | None, g: dict) -> str:
     form = ""
     if client:
         host = urlsplit(g.get("redirect_uri") or "").hostname or ""
+        warn, tick = "", ""
+        if not known_host(g.get("redirect_uri") or ""):
+            warn = (f'<p class="err"><b>Careful:</b> {e(host)} is not ChatGPT or Grok. The name above was chosen by '
+                    'whoever registered it. Only continue if you set this up yourself, for another assistant you '
+                    'trust. If someone sent you this link, press Deny.</p>')
+            tick = ('<p><label><input type="checkbox" name="unknown_ok" value="yes" required> I started this '
+                    f'myself and I trust {e(host)}</label></p>')
         form = (f'<p><b>{e(client["name"])}</b> wants to read your jobs in Lock &amp; Land and propose changes that '
-                f'wait for your Confirm. You return to <b>{e(host)}</b> afterwards.</p>'
+                f'wait for your Confirm. You return to <b>{e(host)}</b> afterwards.</p>{warn}'
                 '<p>Open Lock &amp; Land, go to Configuration &gt; AI assistants and press <b>Show pairing code</b>. '
                 'Type the 6 digits here.</p>'
-                f'<form method="post" action="/authorize">{hidden}'
+                f'<form method="post" action="/authorize">{hidden}{tick}'
                 '<input name="pair_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" '
                 'pattern="[0-9]{6}" required autofocus aria-label="Pairing code"> '
                 '<button name="decision" value="allow">Allow</button></form>'
@@ -571,23 +634,15 @@ def _page(error: str, client: dict | None, g: dict) -> str:
 # ---------------- on / off ----------------
 
 _lock = threading.Lock()
-_state: dict = {"server": None, "dispatcher": None, "error": None, "port": None, "base": None}
+_state: dict = {"server": None, "error": None, "port": None, "base": None}
 
 
-def attach(dispatcher) -> None:
-    _state["dispatcher"] = dispatcher
+def attach() -> None:
+    """At app start: start the link if you turned it on."""
     try:
         apply()
     except Exception as e:
         log.warning("assistant link did not start: %s", e)
-
-
-def _dispatcher():
-    if _state["dispatcher"] is None:
-        from .desktop.ipc import AsgiDispatcher
-        from .review.app import app
-        _state["dispatcher"] = AsgiDispatcher(app)
-    return _state["dispatcher"]
 
 
 def running() -> bool:
@@ -607,7 +662,7 @@ def apply() -> dict:
             return status()
         _stop()
         try:
-            srv = _Server(("127.0.0.1", s["port"]), _dispatcher(), s["public_url"])
+            srv = _Server(("127.0.0.1", s["port"]), s["public_url"])
         except OSError as e:
             _state["error"] = f"Port {s['port']} is in use ({e.strerror or e})."
             log.warning("assistant link: %s", _state["error"])

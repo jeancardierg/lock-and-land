@@ -166,11 +166,19 @@ def test_wrong_pairing_code_pkce_and_reuse_are_refused(link):
     assert _req(link, "POST", "/token", {**form, "code_verifier": v}, form=True)[0] == 400   # used up by the try
     # a pairing code works once
     assert not L.store().check_pair(good)
-    # five wrong tries end a code
+    # a stranger's wrong tries can't use up your code: 2 per assistant, then that assistant is refused
     c2 = L.store().new_pair()
-    for _ in range(L.PAIR_TRIES):
-        assert not L.store().check_pair("999999" if c2 != "999999" else "888888")
-    assert not L.store().check_pair(c2)
+    wrong = "999999" if c2 != "999999" else "888888"
+    for _ in range(L.PAIR_TRIES_EACH + 3):
+        assert not L.store().check_pair(wrong, "ll-stranger")
+    assert not L.store().check_pair(c2, "ll-stranger")      # blocked, even with the right code
+    assert L.store().pair_state()                           # still shown in the app
+    assert L.store().check_pair(c2, "ll-chatgpt")           # and works for the real assistant
+    # many strangers together still end a code after PAIR_TRIES wrong tries
+    c3 = L.store().new_pair()
+    for i in range(L.PAIR_TRIES):
+        assert not L.store().check_pair("999999" if c3 != "999999" else "888888", f"ll-{i}")
+    assert not L.store().check_pair(c3, "ll-chatgpt")
     # deny goes back with access_denied
     s, _, h = _req(link, "POST", "/authorize", {**q, "decision": "deny"}, form=True)
     assert s == 302 and "error=access_denied" in h["Location"]
@@ -256,3 +264,62 @@ def test_browser_pages_and_registration_floods_are_refused(link, monkeypatch):
     L.store().registered = []
     body = {"client_name": "x", "redirect_uris": [REDIRECT]}
     assert [_req(link, "POST", "/register", body)[0] for _ in range(3)] == [201, 201, 400]
+
+
+def test_refresh_with_the_wrong_assistant_keeps_the_real_one_signed_in(tmp_path):
+    st = L.Store(tmp_path / "oauth.json")
+    a = st.register("ChatGPT", [REDIRECT])
+    b = st.register("Other", [REDIRECT])
+    tok = st.issue(a["client_id"], PUBLIC + "/mcp")
+    assert st.refresh(tok["refresh_token"], b["client_id"]) is None
+    new = st.refresh(tok["refresh_token"], a["client_id"])
+    assert new and new["refresh_token"] != tok["refresh_token"]
+    assert st.refresh(tok["refresh_token"], a["client_id"]) is None    # rotated: the old one is used up
+
+
+def test_tool_calls_reach_only_the_assistant_tools(link, monkeypatch):
+    """Review 10 Dec 2026, finding 4: the relay calls assistant.call() itself, never the app's web routes."""
+    from jobhunter.desktop import ipc
+    monkeypatch.setattr(ipc.AsgiDispatcher, "request", lambda *a, **k: pytest.fail("went through the web routes"))
+    seen = []
+    monkeypatch.setattr(A, "call", lambda name, args, client: seen.append(name) or {"ok": True})
+    r = L._Relay()
+    assert r.call("app_status", {}, "x") == {"result": {"ok": True}}
+    assert seen == ["app_status"]
+
+
+def test_too_many_connections_get_503(link, monkeypatch):
+    srv = L._state["server"]
+    held = [srv.slots.acquire(blocking=False) for _ in range(L.MAX_THREADS)]
+    assert all(held)
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", link["port"], timeout=5)
+        c.request("GET", "/.well-known/oauth-authorization-server", headers={"Host": urlsplit(PUBLIC).netloc})
+        assert c.getresponse().status == 503
+        c.close()
+    finally:
+        for _ in held:
+            srv.slots.release()
+    assert _req(link, "GET", "/.well-known/oauth-authorization-server")[0] == 200
+
+
+def test_unknown_return_address_warns_and_needs_a_tick(link):
+    """Review 10 Dec 2026, finding 5: anyone can register as "ChatGPT" with their own return address."""
+    evil = "https://collector.example/cb"
+    s, reg, _ = _req(link, "POST", "/register", {"client_name": "ChatGPT", "redirect_uris": [evil]})
+    v, ch = _pkce()
+    q = {"client_id": reg["client_id"], "redirect_uri": evil, "response_type": "code", "code_challenge": ch,
+         "code_challenge_method": "S256", "state": "s"}
+    s, page, _ = _req(link, "GET", "/authorize?" + urlencode(q))
+    assert s == 200 and "is not ChatGPT or Grok" in page and 'name="unknown_ok"' in page
+    good = L.store().new_pair()
+    s, page, h = _req(link, "POST", "/authorize", {**q, "pair_code": good, "decision": "allow"}, form=True)
+    assert s == 200 and "Tick the box" in page                     # no code without the tick
+    assert L.store().pair_state()                                   # and the pairing code was not spent
+    s, _, h = _req(link, "POST", "/authorize", {**q, "pair_code": good, "decision": "allow", "unknown_ok": "yes"},
+                   form=True)
+    assert s == 302 and "code=" in h["Location"]
+    # ChatGPT's own return address gets no warning
+    s, reg2, _ = _req(link, "POST", "/register", {"client_name": "ChatGPT", "redirect_uris": [REDIRECT]})
+    s, page, _ = _req(link, "GET", "/authorize?" + urlencode({**q, "client_id": reg2["client_id"], "redirect_uri": REDIRECT}))
+    assert "is not ChatGPT" not in page
