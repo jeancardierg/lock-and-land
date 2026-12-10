@@ -33,7 +33,7 @@ pyobjc-framework-Quartz==13.1; sys_platform == "darwin"   # pystray on macOS
 # Linux: the window (GTK + WebKitGTK) and the tray (AppIndicator) through GObject Introspection. Source only on PyPI:
 # packaging/build_linux.sh compiles them. 3.50.x is the last PyGObject on girepository-1.0, which every desktop distro
 # still ships (3.52+ needs GLib 2.80+, so no Ubuntu 22.04 / Debian 12). The GTK and WebKit libraries come from the system.
-PyGObject==3.50.1; sys_platform == "linux"
+PyGObject==3.50.2; sys_platform == "linux"
 pycairo==1.29.2; sys_platform == "linux"
 pyinstaller==6.22.3
 pytest==9.2.0
