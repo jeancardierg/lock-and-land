@@ -17,19 +17,23 @@ LINUX = sys.platform.startswith("linux")
 _INHERITED = ("APPIMAGE", "APPDIR", "ARGV0", "OWD")
 
 
+def _appimage_path() -> str:
+    if not LINUX:
+        return ""
+    return os.environ.get("JOBHUNTER_APPIMAGE") or (os.environ.get("APPIMAGE") if getattr(sys, "frozen", False) else "")
+
+
 def appimage() -> Path | None:
     """The AppImage file this app runs from (JOBHUNTER_APPIMAGE overrides, for tests), or None."""
-    if not LINUX:
-        return None
-    p = os.environ.get("JOBHUNTER_APPIMAGE") or (os.environ.get("APPIMAGE") if getattr(sys, "frozen", False) else "")
+    p = _appimage_path()
     return Path(p) if p else None
 
 
 def launcher() -> list[str]:
     """The command that starts this app from outside this process."""
-    a = appimage()
+    a = _appimage_path()
     if a:
-        return [str(a)]
+        return [a]
     if getattr(sys, "frozen", False):
         return [sys.executable]
     return [sys.executable, "-m", "jobhunter.desktop"]
