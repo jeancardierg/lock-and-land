@@ -301,6 +301,14 @@ def set_notify_prefs(body: dict) -> dict:
     return {"ok": True, "notify": notify_prefs()}
 
 
+def _phone_link() -> dict:
+    from . import phonelink
+    try:
+        return phonelink.status()
+    except Exception as e:  # e.g. no keychain: show the card with the error instead of breaking the page
+        return {"enabled": False, "running": False, "error": f"{type(e).__name__}: {e}"[:200], "addresses": []}
+
+
 # ---------------- Employer review links (hover card on company names) ----------------
 
 def review_links_state(cfg: dict | None = None) -> dict:
@@ -1040,7 +1048,7 @@ def status(refresh: bool = False) -> dict:
         "home": str(HOME), "keychain": secrets.backend_name(), "gmail": gm, "sources": sources,
         "selection": selection_state(cfg),
         "telegram": telegram_state(tg), "notify": notify_prefs(cfg), "review_links": review_links_state(cfg),
-        "updates": _updates_view(cfg),
+        "updates": _updates_view(cfg), "phone_link": _phone_link(),
         "database": db, "disk": disk_encryption(refresh=refresh), "ollama": ollama_state(cfg),
         "legacy": legacy_candidates() if not (DATA / "jobhunter.db").exists() else [],
         "legacy_secret_files": [p for p in legacy_candidates_with_secrets()],

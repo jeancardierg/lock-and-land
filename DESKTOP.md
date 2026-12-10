@@ -1,7 +1,7 @@
 # Lock & Land desktop app internals
 
 One app per OS: a tray icon (Windows) or menu-bar icon (macOS), the app window, and the background schedule, all in
-one process. There is no web server and no network port.
+one process. There is no web server and no network port, unless you turn on the optional phone link (below).
 
 ## What runs where
 | Piece | How |
@@ -16,6 +16,15 @@ one process. There is no web server and no network port.
 The only network traffic is outgoing: job sources, Gmail and Telegram if you set them up, and Ollama on your own
 computer (`localhost:11434` by default). Gmail OAuth (the advanced option) opens a one-off sign-in page in your
 browser, which is gone as soon as Google sends you back.
+
+## Phone link (optional, off by default)
+Configuration > Phone app turns it on, after a Yes in a native dialog. The app then listens on TCP port 8503 (all
+interfaces, so a phone on your Wi-Fi or VPN can reach it) with TLS from a certificate made on your computer; the phone
+pins its SHA-256 fingerprint from the pairing QR code. Every request needs the 256-bit token from that code, 10 wrong
+tokens in 10 minutes lock the link for 10 minutes, and only the review list, one card, the tracker, skip, redraft,
+I applied, tracker stage and web hand-off approval are reachable (`jobhunter/phonelink.py`, `ROUTES`). Email
+applications are never approved from the phone. Unpair phones makes a new token. The private key of the certificate
+and the token are in the keychain (`PHONE_LINK_TLS_KEY`, `PHONE_LINK_TOKEN`). The phone app itself is in `mobile/`.
 
 ## Where things live
 | What | Where |

@@ -145,6 +145,27 @@ def update_skip(body: dict = Body(...)) -> dict:
         raise HTTPException(400, str(e))
 
 
+@router.post("/api/connections/phone-link")
+def phone_link(body: dict = Body(...)) -> dict:
+    """Turn the phone link on or off. On opens a network port, so it needs a native Yes (a page script can't)."""
+    from .. import phonelink
+    on = body.get("enabled")
+    if not isinstance(on, bool):
+        raise HTTPException(400, tr("{field} must be true or false", field="enabled"))
+    if on and not phonelink.settings()["enabled"]:
+        from ..desktop.confirm import require
+        require("Turn on the phone link?", "Lock & Land will listen on your network so your paired phone can reach "
+                "it. Only a phone with the pairing code can connect.")
+    return phonelink.set_enabled(on)
+
+
+@router.post("/api/connections/phone-link/unpair")
+def phone_unpair() -> dict:
+    """A new pairing code: every phone paired so far is disconnected."""
+    from .. import phonelink
+    return phonelink.unpair()
+
+
 @router.post("/api/connections/notify/test")
 def notify_test() -> dict:
     """One desktop notification and (if set up) one Telegram message, right now, ignoring the settings."""
