@@ -75,6 +75,19 @@ TOOLS: list[dict] = [
      "description": "The user's checked CV facts (experience and achievements) that letters are built from. Only "
                     "available if the user switched it on in Lock & Land.",
      "input": {"type": "object", "additionalProperties": False, "properties": {}}},
+    # search + fetch: the shape ChatGPT's deep research and read-only connectors look for (string ids, a results
+    # list, a document with text). Same data as search_jobs / get_job, so every ChatGPT plan can ask about jobs.
+    {"name": "search", "kind": "read",
+     "title": "Search (for ChatGPT)",
+     "description": "Search the user's jobs in Lock & Land by words in the title, company or ad. Returns ids to "
+                    "pass to fetch.",
+     "input": {"type": "object", "additionalProperties": False, "required": ["query"], "properties": {
+         "query": {"type": "string", "maxLength": 200, "description": "Words to look for."}}}},
+    {"name": "fetch", "kind": "read",
+     "title": "Fetch a job (for ChatGPT)",
+     "description": "One job by the id search gave: the ad, the fit notes and the drafted letter as one text.",
+     "input": {"type": "object", "additionalProperties": False, "required": ["id"], "properties": {
+         "id": {"type": "string", "maxLength": 20, "description": "The id from search."}}}},
     {"name": "propose_add_job", "kind": "propose",
      "title": "Propose adding a job",
      "description": "Ask to add a job from its ad text. The user confirms it in Lock & Land; then it is scored and "

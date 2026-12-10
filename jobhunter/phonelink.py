@@ -53,9 +53,16 @@ ROUTES: list[tuple[str, re.Pattern, str]] = [
     ("POST", re.compile(rf"/api/jobs/{_ID}/redraft"), "/api/jobs/{0}/redraft"),
     ("POST", re.compile(rf"/api/jobs/{_ID}/submitted"), "/api/jobs/{0}/submitted"),
     ("POST", re.compile(rf"/api/jobs/{_ID}/stage"), "/api/jobs/{0}/stage"),
+    # added for the phone app (docs/PHONE_API.md): find jobs, open one, its AI notes, add one from an ad
+    ("POST", re.compile(r"/api/phone/search"), "search"),
+    ("GET", re.compile(rf"/api/phone/jobs/{_ID}"), "job"),
+    ("GET", re.compile(rf"/api/jobs/{_ID}/notes"), "/api/jobs/{0}/notes"),
+    ("POST", re.compile(r"/api/jobs/add"), "/api/jobs/add"),
 ]
 # Body fields the phone may send, per route. Everything else is dropped before the route sees it.
-BODY_FIELDS = {"approve": {"override"}, "/api/jobs/{0}/reject": {"reason"}, "/api/jobs/{0}/stage": {"stage"}}
+BODY_FIELDS = {"approve": {"override"}, "/api/jobs/{0}/reject": {"reason"}, "/api/jobs/{0}/stage": {"stage"},
+               "search": {"text", "stage", "min_score", "source", "limit"},
+               "/api/jobs/add": {"title", "company", "location", "url", "text", "apply_email", "tailor_cv"}}
 DROP_KEYS = {"attachment_path"}  # full local paths (they include your user name)
 
 
@@ -352,6 +359,15 @@ def handle(dispatcher, method: str, target: str, ids: tuple, body: dict, query: 
             from .i18n import t as tr
             return 409, {"detail": tr("Email applications are sent from the computer. Approve this one there.")}
         return _call(dispatcher, "POST", f"/api/jobs/{jid}/approve", {"override": bool(body.get("override"))})
+    if target in ("search", "job"):   # the same readers AI assistants use, but for you: no on/off switch, no log
+        from . import assistant as A
+        from .config import load_config
+        try:
+            if target == "search":
+                return 200, A.search_jobs(A._db(), load_config(), A.check_args(A.spec.BY_NAME["search_jobs"], body))
+            return 200, A.get_job(A._db(), load_config(), {"job_id": int(ids[0])})
+        except A.ToolError as e:
+            return (404 if target == "job" else 400), {"detail": str(e)}
     path = target.format(*ids)
     if target == "/api/queue":
         q = dict(x.split("=", 1) for x in query.split("&") if x.startswith("open=") and "=" in x)
