@@ -46,6 +46,7 @@ def linux(monkeypatch, tmp_path):
     app.parent.mkdir()
     app.write_bytes(OLD)
     app.chmod(0o755)
+    monkeypatch.setattr(hostenv, "LINUX", True)  # the tests also run on the Windows CI runner
     monkeypatch.setattr(updater, "PUBLIC_KEYS", [PUB])
     monkeypatch.setattr(updater, "__version__", "0.5.4")
     monkeypatch.setenv("JOBHUNTER_INSTALL_KIND", "appimage")
@@ -235,10 +236,10 @@ def test_autostart_starts_the_appimage(monkeypatch, tmp_path):
     monkeypatch.setattr(autostart.sys, "platform", "linux")
     monkeypatch.setattr(hostenv, "LINUX", True)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setenv("JOBHUNTER_APPIMAGE", str(tmp_path / "My Apps" / "LL.AppImage"))
+    monkeypatch.setenv("JOBHUNTER_APPIMAGE", "/home/a/My Apps/LL.AppImage")   # a Linux path, also on Windows CI
     autostart.enable()
     text = (tmp_path / "autostart" / "jobhunter.desktop").read_text()
-    assert f'Exec="{tmp_path}/My Apps/LL.AppImage" --tray' in text and autostart.enabled()
+    assert 'Exec="/home/a/My Apps/LL.AppImage" --tray' in text and autostart.enabled()
     autostart.disable()
     assert not autostart.enabled()
 
