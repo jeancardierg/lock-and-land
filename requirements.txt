@@ -22,6 +22,7 @@ huey==3.5.4
 fastapi==0.165.1
 opentelemetry-api==1.45.3   # pulled in by fastapi; 1.46.0 changed get_logger() and every request fails (TypeError)
 httpx==0.29.0          # FastAPI TestClient in tests
+segno==1.6.6            # phone link pairing QR code (pure Python, BSD-3-Clause)
 win11toast==0.36.3; sys_platform == "win32"
 # v0.4 desktop app: keychain, encrypted database, tray (see requirements-app.txt for the packaged build)
 keyring==25.7.0

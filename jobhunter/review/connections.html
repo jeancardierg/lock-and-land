@@ -174,6 +174,7 @@ function render(soft){
   h+=`<h3>⟦Email⟧</h3><div class="card" id="gmail">${gmailHtml(g)}</div>`;
   h+=`<h3>⟦Notifications⟧</h3><div class="card" id="notify">${notifyHtml(S.notify,S.telegram)}</div><div class="card" id="telegram">${tgHtml(S.telegram)}</div>`;
   if(S.updates) h+=`<h3 id="updates">⟦Updates⟧</h3><div class="card" id="upd">${updHtml(S.updates)}</div>`;
+  if(S.phone_link) h+=`<h3 id="phone">⟦Phone app⟧</h3><div class="card" id="phonecard">${phoneHtml(S.phone_link)}</div>`;
   h+=`<h3>⟦Employer review links⟧</h3><div class="card" id="revlinks">${rlHtml(S.review_links)}</div>`;
 
   const sel=S.selection||{},anyMine=S.sources.some(s=>s.user_set);
@@ -431,6 +432,20 @@ const installUpd=()=>{if(confirm('⟦Close Lock & Land now, install the update a
 const onQuitUpd=on=>act(()=>api('/api/connections/updates/install-on-quit',{on}),on?'⟦The update will install when you quit⟧':'⟦OK, it will not install when you quit⟧');
 function onQuitChk(){onQuitUpd(this.checked)}
 const skipUpd=v=>act(()=>api('/api/connections/updates/skip',{version:v}),'⟦This version will not be offered again⟧');
+function phoneHtml(p){
+  let h=`<h2>⟦Phone link⟧ ${p.running?pill('ok','⟦On⟧'):p.enabled?pill('warn','⟦Not running⟧'):pill('mute','⟦Off⟧')}</h2>
+    <p class="muted"><small>⟦Lets the Lock &amp; Land phone app show your review list and tracker, and skip or hand off jobs, while this computer is on. Letters and scores are still made here. The link is encrypted and only a phone with the pairing code can use it. Email applications are always approved on this computer.⟧</small></p>`;
+  if(p.error) h+=`<p class="bad"><small>&#9888; ${esc(p.error)}</small></p>`;
+  if(!p.enabled) return h+`<div class="row"><button class="btn go" ${jhOn('click','phoneOn',true)}>⟦Turn on⟧</button></div>`;
+  h+=`<div class="row" style="align-items:flex-start"><div style="background:#fff;padding:6px;border-radius:6px;line-height:0">${p.qr||''}</div>
+    <div><p>⟦In the phone app, press <b>Pair</b> and scan this code. No camera (an emulator)? Copy the code instead and paste it in the app.⟧</p>
+    <div class="row"><button class="btn" data-click="phoneCopy">⟦Copy the pairing code⟧</button><button class="btn" data-click="phoneUnpair">⟦Unpair phones⟧</button><button class="btn" ${jhOn('click','phoneOn',false)}>⟦Turn off⟧</button></div>
+    <p class="muted"><small>⟦This computer:⟧ ${esc((p.addresses||[]).join(', ')||'?')} · ⟦port⟧ ${esc(p.port)}. ⟦The phone has to be on the same Wi-Fi, or on a VPN to this computer. If Windows asks about the firewall, allow Lock &amp; Land on private networks only.⟧</small></p>
+    <p class="muted"><small>⟦Keep the pairing code private: it works like a password. Unpair phones makes a new one and disconnects every phone.⟧</small></p></div></div>`;
+  return h}
+const phoneOn=on=>act(()=>api('/api/connections/phone-link',{enabled:on}),on?'⟦Phone link on⟧':'⟦Phone link off⟧');
+const phoneCopy=()=>copyText(S.phone_link.code).then(()=>toast('⟦Pairing code copied⟧'),e=>toast(e.message,6000));
+const phoneUnpair=()=>{if(confirm('⟦Disconnect every paired phone and make a new pairing code?⟧'))act(()=>api('/api/connections/phone-link/unpair',{}),'⟦New pairing code made. Pair your phone again.⟧')};
 let RL=null;
 function rlHtml(r){RL=RL||JSON.parse(JSON.stringify(r));r=RL;
   const opt=(id,v,list)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
@@ -561,7 +576,7 @@ function apSet(m,k,v){if(AP.draft.key!=='custom')AP.draft={key:'custom',...apCop
 function apFix(){const b=apBase(AP.draft);AP.draft={key:'custom',light:JP.fix(b.light,'light'),dark:JP.fix(b.dark,'dark')};apDraw();toast('⟦Colours adjusted. Check the preview, then press Apply.⟧')}
 function apCancel(){AP.draft=apSaved();apDraw()}
 function apApply(){const d=AP.draft;if(apIssues(apBase(d)).length)return;window.jhSetPalette(apStore(d));apUpdate();toast('⟦Colours applied to every page⟧')}
-jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,
+jhActions({jhGo:p=>window.jhGo(p),phoneOn,phoneCopy,phoneUnpair,doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,
   restoreKey,encryptAll,restoreBackup,backupNow,retire,moveHome,checkNow,forgetApp,saveApp,useOauth,loadClient,signin,signout,useApp,
   loadAI,startOllama,applyAI,copyCmd,saveNotify,testNotify,installUpd,onQuitChk,downloadUpd,skipUpd,saveUpd,checkUpd,rlMove,saveRL,
   saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel});
