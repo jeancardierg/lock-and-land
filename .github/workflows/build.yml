@@ -17,6 +17,7 @@ on:
       - "LICENSE"
       - ".gitignore"
       - ".env.example"
+      - "mobile/**"   # the phone app has its own workflow (mobile.yml)
   push:
     branches: [main]
     tags: ["v*"]   # path filters don't apply to tags, so every release tag builds
@@ -26,6 +27,7 @@ on:
       - "LICENSE"
       - ".gitignore"
       - ".env.example"
+      - "mobile/**"
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
