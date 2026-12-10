@@ -16,9 +16,6 @@
   access tokens last 1 hour, refresh tokens 30 days and change on every use; Disconnect all ends them). An access key
   is there for assistants that take a key instead. New read-only `search` and `fetch` tools work on every ChatGPT
   plan, including Free and Pro, which may only use read tools. Off until you turn it on.
-- **Phone app: more of the PC's work on the phone.** The phone link can now search your jobs, open one with its ad,
-  fit notes and letter, read the AI notes and add a job (the PC scores it and writes the letter). The contract is in
-  docs/PHONE_API.md.
 - **Assistants can't change anything by themselves.** Adding a job, skipping one, moving a tracker stage or adding a
   note becomes a proposal under **Waiting for you**, and runs only when you press Confirm. No assistant can apply,
   send an email, open a browser or read passwords and keys.
