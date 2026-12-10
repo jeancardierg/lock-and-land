@@ -199,6 +199,25 @@ def _short(s, n: int) -> str:
     return re.sub(r"\s+", " ", str(s or "")).strip()[:n]
 
 
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+def redact(text: str, cfg: dict) -> str:
+    """Your email addresses, phone and LinkedIn link out of a text (a letter's signature, an event reason), so they
+    never reach an assistant. Other email addresses (a recruiter's) are hidden too."""
+    p = cfg.get("profile") or {}
+    out = str(text or "")
+    for v, label in ((p.get("phone"), "[your phone]"), (p.get("linkedin_url"), "[your LinkedIn]")):
+        v = str(v or "").strip()
+        if len(v) >= 6:
+            out = out.replace(v, label)
+            if label == "[your phone]":   # the same number written with other spacing
+                digits = re.sub(r"\D", "", v)
+                if len(digits) >= 6:
+                    out = re.sub(r"\+?" + r"[\s.()-]*".join(digits), label, out)
+    return EMAIL.sub("[email address]", out)
+
+
 def _row(j) -> dict:
     from .review.app import safe_url
     j = dict(j)
@@ -255,17 +274,18 @@ def get_job(db: DB, cfg: dict, a: dict) -> dict:
     out["fit"] = {k: [_short(x, 300) for x in (d.get(k) or [])[:6]] for k in ("reasons", "red_flags", "gaps")}
     app_row = db.application(j["id"])
     letter = (app_row["letter_text"] if app_row else None) or j["cover_letter"] or ""
-    out["letter_draft"] = letter[:8000]
+    out["letter_draft"] = redact(letter[:8000], cfg)
     out["ad_text_untrusted"] = (j["description"] or "")[:8000]
     ev = db.conn.execute("SELECT at, from_state, to_state, actor, reason FROM job_events WHERE job_id=? "
                          "ORDER BY id DESC LIMIT 20", (j["id"],)).fetchall()
     out["history"] = [{"at": e["at"], "from": STATE_TO_STAGE.get(e["from_state"] or "", e["from_state"]),
                        "to": STATE_TO_STAGE.get(e["to_state"] or "", e["to_state"]), "by": e["actor"],
-                       "why": _short(e["reason"], 200)} for e in ev]
+                       "why": redact(_short(e["reason"], 200), cfg)} for e in ev]
     notes = db.conn.execute("SELECT decided_at, client, payload FROM assistant_proposals WHERE job_id=? AND "
                             "kind='note' AND status='confirmed' ORDER BY id DESC LIMIT ?",
                             (j["id"], NOTES_PER_JOB)).fetchall()
-    out["assistant_notes"] = [{"at": n["decided_at"], "from": n["client"], "note": (_j(n["payload"]) or {}).get("note", "")}
+    out["assistant_notes"] = [{"at": n["decided_at"], "from": n["client"],
+                               "note": redact((_j(n["payload"]) or {}).get("note", ""), cfg)}
                               for n in notes]
     return out
 

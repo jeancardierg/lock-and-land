@@ -91,8 +91,23 @@ def test_profile_facts_need_their_own_switch(on, monkeypatch):
     assert "get_profile_facts" not in [t["name"] for t in spec.mcp_tools(profile_facts=False)]
     on["assistant"]["profile_facts"] = True
     out = A.call("get_profile_facts", {})
-    assert out["facts"] and "identity" not in out and "qa_bank" not in out
-    assert "email" not in json.dumps(out).lower() or all("email" not in f["text"].lower() for f in out["facts"])
+    assert out["facts"] and set(out) == {"experience", "facts", "skills_verified", "rule"}   # no identity, no Q&A
+
+
+def test_letters_and_history_hide_contact_details(on, db, fake, tmp_path):  # noqa: F811
+    jid = ready(db, fake, tmp_path)
+    on["profile"].update(email="alex@example.com", phone="+34 600 111 222", linkedin_url="https://linkedin.com/in/alex")
+    db.update_job(jid, cover_letter="x")
+    app_row = db.application(jid)
+    db.update_application(app_row["id"], letter_text="Dear team,\nAlex\nalex@example.com · +34 600111222 · "
+                                                     "https://linkedin.com/in/alex")
+    db.conn.execute("INSERT INTO job_events(job_id, from_state, to_state, actor, reason) VALUES (?,?,?,?,?)",
+                    (jid, "needs_review", "needs_review", "jean", "emailed to hr@acme.example"))
+    db.conn.commit()
+    blob = json.dumps(A.call("get_job", {"job_id": jid}))
+    for leak in ("alex@example.com", "600111222", "600 111 222", "linkedin.com/in/alex", "hr@acme.example"):
+        assert leak not in blob, leak
+    assert "[your phone]" in blob and "[your LinkedIn]" in blob
 
 
 def test_criteria_leave_out_contact_details_and_cv(on):

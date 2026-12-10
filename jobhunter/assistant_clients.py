@@ -96,7 +96,7 @@ def status() -> dict:
             e = None
         if e:
             found.append(str(p))
-            current = current or e.get("command") == server_entry()["command"]
+            current = current or e == server_entry()   # moved data folder or reinstalled elsewhere: connect again
     helper = Path(server_entry()["command"])
     return {"installed": claude_installed(), "connected": bool(found), "files": found, "current": current,
             "helper_ok": helper.exists(), "entry": {ENTRY: server_entry()}}
