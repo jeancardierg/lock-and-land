@@ -1161,5 +1161,21 @@
  "That did not work: {error}": "No ha funcionado: {error}",
  "The assistant helper is missing from this install. Reinstall Lock &amp; Land.": "Falta el ayudante de asistentes en esta instalación. Reinstala Lock &amp; Land.",
  "This proposal was already handled.": "Esta propuesta ya se gestionó.",
- "enabled and profile_facts must be true or false": "enabled y profile_facts deben ser true o false"
+ "enabled and profile_facts must be true or false": "enabled y profile_facts deben ser true o false",
+ "Copy the pairing code": "Copiar el código de emparejamiento",
+ "Disconnect every paired phone and make a new pairing code?": "¿Desconectar todos los móviles emparejados y crear un código de emparejamiento nuevo?",
+ "In the phone app, press <b>Pair</b> and scan this code. No camera (an emulator)? Copy the code instead and paste it in the app.": "En la app del móvil, pulsa <b>Emparejar</b> y escanea este código. ¿Sin cámara (un emulador)? Copia el código y pégalo en la app.",
+ "Keep the pairing code private: it works like a password. Unpair phones makes a new one and disconnects every phone.": "No compartas el código de emparejamiento: funciona como una contraseña. Desemparejar móviles crea uno nuevo y desconecta todos los móviles.",
+ "Lets the Lock &amp; Land phone app show your review list and tracker, and skip or hand off jobs, while this computer is on. Letters and scores are still made here. The link is encrypted and only a phone with the pairing code can use it. Email applications are always approved on this computer.": "Permite que la app de Lock &amp; Land en el móvil muestre tu lista para revisar y el seguimiento, y descarte o prepare ofertas, mientras este ordenador está encendido. Las cartas y las puntuaciones se siguen haciendo aquí. La conexión va cifrada y solo un móvil con el código de emparejamiento puede usarla. Las candidaturas por email siempre se aprueban en este ordenador.",
+ "New pairing code made. Pair your phone again.": "Código de emparejamiento nuevo creado. Vuelve a emparejar tu móvil.",
+ "Pairing code copied": "Código de emparejamiento copiado",
+ "Phone app": "App del móvil",
+ "Phone link": "Conexión con el móvil",
+ "Phone link off": "Conexión con el móvil desactivada",
+ "Phone link on": "Conexión con el móvil activada",
+ "The phone has to be on the same Wi-Fi, or on a VPN to this computer. If Windows asks about the firewall, allow Lock &amp; Land on private networks only.": "El móvil tiene que estar en la misma wifi o en una VPN hacia este ordenador. Si Windows pregunta por el cortafuegos, permite Lock &amp; Land solo en redes privadas.",
+ "Unpair phones": "Desemparejar móviles",
+ "port": "puerto",
+ "Email applications are sent from the computer. Approve this one there.": "Las candidaturas por email se envían desde el ordenador. Apruébala allí.",
+ "{field} must be true or false": "{field} tiene que ser true o false"
 }

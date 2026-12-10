@@ -44,6 +44,14 @@ indica.
 
 A lo que reciben se aplican sus propias políticas de privacidad.
 
+## App del móvil (opcional)
+
+Si activas **Configuración > App del móvil**, la app del móvil se conecta directamente a Lock & Land en tu ordenador
+por tu propia red (o una VPN tuya). La conexión va cifrada y solo un móvil con tu código de emparejamiento puede
+usarla. Nada pasa por un servidor de Lock & Land ni de otra empresa. El móvil guarda el código de emparejamiento en su
+almacenamiento seguro (Llavero de iOS, Keystore de Android) y no guarda datos de ofertas al cerrarla. Está desactivada
+hasta que la actives.
+
 ## Informar de un problema
 
 Cuando envías un informe, el texto que ves en la vista previa llega al buzón de Lock & Land
