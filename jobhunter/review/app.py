@@ -40,6 +40,9 @@ app.include_router(_report)
 from .recruiters import router as _recruiters  # noqa: E402
 
 app.include_router(_recruiters)
+from .assistant import router as _assistant  # noqa: E402
+
+app.include_router(_assistant)
 
 
 @app.middleware("http")
