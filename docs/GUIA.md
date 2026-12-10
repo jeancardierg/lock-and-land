@@ -64,14 +64,15 @@ xattr -cr "/Applications/Lock & Land.app"
 
 La AppImage es la app entera en un solo archivo: no se instala nada en el sistema y no hace falta contraseña de
 administrador para usarla. Usa el motor de ventanas de tu escritorio (WebKitGTK), su soporte de iconos de bandeja
-(AppIndicator) y su llavero (GNOME Keyring o KWallet). Casi todos los escritorios ya los tienen; si la app dice que no
+(AppIndicator), su llavero (GNOME Keyring o KWallet) y zenity (o kdialog en KDE) para las preguntas que hace
+antes de un paso delicado. Casi todos los escritorios ya los tienen; si la app dice que no
 puede abrir su ventana, instálalos una vez:
 
 | Distribución | Orden |
 |---|---|
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring` |
-| Fedora | `sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring` |
-| Arch, Manjaro | `sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator gnome-keyring` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring zenity` |
+| Fedora | `sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring zenity` |
+| Arch, Manjaro | `sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator gnome-keyring zenity` |
 
 1. Crea una carpeta para ella en tu carpeta personal, por ejemplo `~/Applications`, y mueve allí la AppImage. Tenerla
    en una carpeta tuya es lo que permite que la app se actualice sola.

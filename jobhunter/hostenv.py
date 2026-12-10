@@ -75,12 +75,12 @@ def desktop_exec(argv: list[str]) -> str:
 
 # What a desktop needs for the AppImage's window, tray and keychain, per package manager (docs/GUIDE.md says the same)
 NEEDS = {
-    "apt": "sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring",
-    "dnf": "sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring",
+    "apt": "sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring zenity",
+    "dnf": "sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring zenity",
     "pacman": "sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator "
-              "gnome-keyring",
+              "gnome-keyring zenity",
     "zypper": "sudo zypper install libgirepository-1_0-1 typelib-1_0-WebKit2-4_1 typelib-1_0-AyatanaAppIndicator3-0_1 "
-              "gnome-keyring",
+              "gnome-keyring zenity",
 }
 
 
@@ -95,9 +95,10 @@ def install_hint() -> str:
 
 def alert(title: str, msg: str) -> bool:
     """A message box on a Linux desktop with no console: zenity (GNOME) or kdialog (KDE), else a notification."""
+    import html
     import shutil
     import subprocess
-    for argv in (["zenity", "--warning", "--no-wrap", f"--title={title}", f"--text={msg}"],
+    for argv in (["zenity", "--warning", "--no-wrap", f"--title={title}", f"--text={html.escape(msg, quote=False)}"],
                  ["kdialog", "--title", title, "--sorry", msg],
                  ["notify-send", "--urgency=critical", title, msg]):
         if shutil.which(argv[0]):

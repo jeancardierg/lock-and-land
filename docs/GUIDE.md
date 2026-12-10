@@ -60,13 +60,13 @@ xattr -cr "/Applications/Lock & Land.app"
 
 The AppImage is the whole app in one file: nothing is installed system-wide and no administrator password is needed
 to run it. It uses your desktop's own window engine (WebKitGTK), tray icon support (AppIndicator) and keychain
-(GNOME Keyring or KWallet). Most desktops already have them; if the app says its window can't open, install them once:
+(GNOME Keyring or KWallet), and zenity (or kdialog on KDE) for the questions it asks before a risky step. Most desktops already have them; if the app says its window can't open, install them once:
 
 | Distribution | Command |
 |---|---|
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring` |
-| Fedora | `sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring` |
-| Arch, Manjaro | `sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator gnome-keyring` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `sudo apt install gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 gnome-keyring zenity` |
+| Fedora | `sudo dnf install gobject-introspection webkit2gtk4.1 libayatana-appindicator-gtk3 gnome-keyring zenity` |
+| Arch, Manjaro | `sudo pacman -S --needed gobject-introspection-runtime webkit2gtk-4.1 libayatana-appindicator gnome-keyring zenity` |
 
 1. Make a folder for it in your home folder, for example `~/Applications`, and move the AppImage there. Keep it in a
    folder of your own: that is what lets the app update itself.
