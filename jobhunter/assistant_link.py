@@ -30,6 +30,7 @@ import logging
 import os
 import re
 import secrets as _rand
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +46,9 @@ ACCESS_TTL, REFRESH_TTL, CODE_TTL, PAIR_TTL = 3600, 30 * 86400, 120, 600
 PAIR_TRIES = 20           # wrong tries in all before a code ends
 PAIR_TRIES_EACH = 2       # wrong tries per registered assistant: a stranger can't burn your code
 MAX_THREADS = 16          # connections served at once; more get 503 (the tunnel can bring many)
+MAX_REJECTS = 16          # 503 replies being sent at once; past that, extra connections are dropped
+REJECT_TIMEOUT = 1.0      # seconds a 503 reply may wait for the caller's request (and its end)
+REJECT_READ_MAX = 64 * 1024
 REGISTER_PER_HOUR = 30   # anyone who finds the address can register; this keeps that from churning the list
 SCOPE = "lockandland"
 
@@ -320,23 +324,53 @@ class _Server(ThreadingHTTPServer):
     def __init__(self, addr, base: str):
         self.base = base
         self.slots = threading.BoundedSemaphore(MAX_THREADS)
+        self.reject_slots = threading.BoundedSemaphore(MAX_REJECTS)
         super().__init__(addr, _Handler)
 
     def process_request(self, request, client_address):
         """At most MAX_THREADS connections at once (one thread each); the next ones get a quick 503."""
         if not self.slots.acquire(blocking=False):
-            try:
-                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nRetry-After: 5\r\n"
-                                b"Connection: close\r\n\r\n")
-            except OSError:
-                pass
-            self.shutdown_request(request)
+            if self.reject_slots.acquire(blocking=False):
+                threading.Thread(target=self._reject, args=(request,), name="assistantlink-503", daemon=True).start()
+            else:                        # flooded even for 503s: just drop the connection
+                self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except Exception:
             self.slots.release()
             raise
+
+    def _reject(self, request):
+        """Send the 503 without losing it. Closing a socket that still has the caller's unread request in it makes
+        Windows (and sometimes Linux) send a reset, and the caller then sees "connection aborted" instead of the 503.
+        So read the request first, reply, then drain briefly before closing. Bounded in time and size."""
+        try:
+            request.settimeout(REJECT_TIMEOUT)
+            buf = b""
+            try:
+                while b"\r\n\r\n" not in buf and len(buf) < REJECT_READ_MAX:
+                    chunk = request.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+            except OSError:
+                pass
+            try:
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nRetry-After: 5\r\n"
+                                b"Connection: close\r\n\r\n")
+                request.shutdown(socket.SHUT_WR)
+                drained = 0
+                while drained < REJECT_READ_MAX:
+                    chunk = request.recv(4096)
+                    if not chunk:
+                        break
+                    drained += len(chunk)
+            except OSError:
+                pass
+        finally:
+            self.close_request(request)
+            self.reject_slots.release()
 
     def process_request_thread(self, request, client_address):
         try:

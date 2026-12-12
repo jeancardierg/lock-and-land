@@ -9,7 +9,8 @@
   company name is matched in capitals only, so Swedish firms named "Ett ..." are no longer taken for temp agencies.
 - **ChatGPT/Grok link hardened.** Tool calls reach only the assistant tools. The approval page warns, and asks for a
   tick, when the return address isn't ChatGPT's or Grok's. A stranger can no longer use up your pairing code, a
-  bad refresh request no longer signs the real assistant out, and at most 16 connections are served at once.
+  bad refresh request no longer signs the real assistant out, and at most 16 connections are served at once
+  (extra callers get a clean "busy, retry" reply, which Windows used to cut off).
 - **All jobs remembers your filters, and says so.** The filters were already kept between visits; now a note next
   to the job count says "Filters saved for next time" with a Reset button whenever they differ from the defaults. A
   saved source with no jobs left no longer hides everything while the menu says "All sources", and a filter chip
