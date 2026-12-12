@@ -93,11 +93,19 @@ def test_3_every_installer_bundles_the_notices():
 
 # ---------------- 4: the data folder is private to its owner ----------------
 
+def _mkdir_with_umask(path, mask):
+    old = os.umask(mask)
+    try:
+        path.mkdir()
+    finally:
+        os.umask(old)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
 def test_4_posix_data_folder_becomes_owner_only(tmp_path):
     home = tmp_path / "jh"
-    home.mkdir(mode=0o750)
-    os.chmod(home, 0o750)   # group-readable: someone else can read it
+    _mkdir_with_umask(home, 0o022)   # what a default umask makes: group- and world-readable
+    assert stat.S_IMODE(home.stat().st_mode) & 0o077
     assert folder_access.restrict(home) == "changed"
     assert stat.S_IMODE(home.stat().st_mode) == 0o700
     assert folder_access.restrict(home) == "ok"
@@ -106,8 +114,7 @@ def test_4_posix_data_folder_becomes_owner_only(tmp_path):
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
 def test_4_ensure_home_makes_the_real_data_folder_private(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    home.mkdir()
-    os.chmod(home, 0o770)
+    _mkdir_with_umask(home, 0o002)
     monkeypatch.setattr(connections, "HOME", home)
     connections.ensure_home()
     assert stat.S_IMODE(home.stat().st_mode) == 0o700
