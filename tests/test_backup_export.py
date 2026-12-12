@@ -107,15 +107,19 @@ def test_import_refuses_another_key_and_hostile_zips(home, tmp_path, monkeypatch
     assert not (tmp_path / "outside.txt").exists() and not (home / "startup").exists()
 
 
-def test_import_endpoint_needs_the_native_confirm(home, tmp_path, monkeypatch):
-    from jobhunter.desktop import confirm
+def test_import_happens_in_the_window_after_the_native_confirm(home, tmp_path, monkeypatch):
+    """No page request can name a file to import: only the window's own picker (Bridge.import_backup) can, and the
+    unpack waits for the native Yes."""
+    from jobhunter.desktop import confirm, window
     out = tmp_path / "usb"
     out.mkdir()
     r = backup.export(out)
-    c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
     monkeypatch.setattr(confirm, "ask", lambda q, d="": False)
-    assert c.post("/api/connections/backup/import", json={"path": r["path"]}, headers=h).status_code == 403
+    assert window.import_picked(r["path"])["ok"] is False
     monkeypatch.setattr(confirm, "ask", lambda q, d="": True)
-    got = c.post("/api/connections/backup/import", json={"path": r["path"]}, headers=h)
-    assert got.status_code == 200 and got.json()["database"] == r["database"]
+    got = window.import_picked(r["path"])
+    assert got["ok"] and got["database"] == r["database"]
+    assert window.import_picked(str(tmp_path / "nothing.llbackup"))["ok"] is False
+    c = TestClient(app, base_url="http://localhost")
+    assert c.post("/api/connections/backup/import", json={"path": r["path"]},
+                  headers={"X-Jobhunter": "1"}).status_code in (404, 405)

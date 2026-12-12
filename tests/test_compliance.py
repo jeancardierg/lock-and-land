@@ -96,8 +96,8 @@ def test_3_every_installer_bundles_the_notices():
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
 def test_4_posix_data_folder_becomes_owner_only(tmp_path):
     home = tmp_path / "jh"
-    home.mkdir(mode=0o755)
-    os.chmod(home, 0o755)
+    home.mkdir(mode=0o750)
+    os.chmod(home, 0o750)   # group-readable: someone else can read it
     assert folder_access.restrict(home) == "changed"
     assert stat.S_IMODE(home.stat().st_mode) == 0o700
     assert folder_access.restrict(home) == "ok"
@@ -107,7 +107,7 @@ def test_4_posix_data_folder_becomes_owner_only(tmp_path):
 def test_4_ensure_home_makes_the_real_data_folder_private(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
-    os.chmod(home, 0o775)
+    os.chmod(home, 0o770)
     monkeypatch.setattr(connections, "HOME", home)
     connections.ensure_home()
     assert stat.S_IMODE(home.stat().st_mode) == 0o700

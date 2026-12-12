@@ -1231,9 +1231,9 @@
  "Delete ALL your Lock & Land data on this computer, including every saved job, letter and backup? This cannot be undone.": "¿Borrar TODOS tus datos de Lock & Land en este ordenador, incluidas todas las ofertas, cartas y copias guardadas? No se puede deshacer.",
  "Delete everything": "Borrarlo todo",
  "Everything is being deleted. Lock & Land closes now.": "Se está borrando todo. Lock & Land se cierra ahora.",
- "Full path of the exported backup file (LockAndLand-backup-….llbackup):": "Ruta completa del archivo de copia exportada (LockAndLand-backup-….llbackup):",
  "Import exported backup": "Importar copia exportada",
  "Imported (no database in that backup).": "Importada (esa copia no tenía base de datos).",
  "Imported. Pick the backup under Daily check and backups and press Restore this backup.": "Importada. Elige la copia en Revisión diaria y copias y pulsa Restaurar esta copia.",
- "Removes all your Lock &amp; Land data from this computer: the data folder (CVs, facts, letters, jobs, backups, logs), every <b>jobhunter</b> entry in the keychain and start at login. Lock &amp; Land then closes. Export a backup first if you might want it back. This can't be undone.": "Elimina todos tus datos de Lock &amp; Land de este ordenador: la carpeta de datos (CV, datos, cartas, ofertas, copias, registros), todas las entradas <b>jobhunter</b> del llavero y el inicio automático. Después Lock &amp; Land se cierra. Exporta antes una copia si quizá la quieras recuperar. No se puede deshacer."
+ "Removes all your Lock &amp; Land data from this computer: the data folder (CVs, facts, letters, jobs, backups, logs), every <b>jobhunter</b> entry in the keychain and start at login. Lock &amp; Land then closes. Export a backup first if you might want it back. This can't be undone.": "Elimina todos tus datos de Lock &amp; Land de este ordenador: la carpeta de datos (CV, datos, cartas, ofertas, copias, registros), todas las entradas <b>jobhunter</b> del llavero y el inicio automático. Después Lock &amp; Land se cierra. Exporta antes una copia si quizá la quieras recuperar. No se puede deshacer.",
+ "Import works in the Lock & Land window.": "La importación funciona en la ventana de Lock & Land."
 }

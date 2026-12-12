@@ -405,6 +405,20 @@ def _win_copy(text: str, secret: bool = False) -> bool:
         u32.CloseClipboard()
 
 
+def import_picked(path: str) -> dict:
+    """Unpack the exported backup the person just picked, after the native Yes (Bridge.import_backup)."""
+    from jobhunter import backup
+    from jobhunter.desktop.confirm import ask
+    if not ask("Import this exported backup into Lock & Land?",
+               "Your settings, CVs and facts are replaced by the ones in the backup (the current files are kept next "
+               "to them). The database backup then appears under Daily check and backups, ready to restore."):
+        return {"ok": False, "error": "Not confirmed on this computer. Nothing was changed."}
+    try:
+        return {"ok": True, **backup.import_export(path)}
+    except Exception as e:   # a wrong key, a damaged or foreign file: say so on the page
+        return {"ok": False, "error": str(e)}
+
+
 class Bridge:
     """What the pages can call (window.pywebview.api.*). Everything else stays in the app."""
 
@@ -467,16 +481,19 @@ class Bridge:
             return None
         return str(got[0]) if got else None
 
-    def pick_file(self):
-        """A native file picker for Import exported backup. Returns the file, or None if the person cancelled."""
+    def import_backup(self):
+        """Import exported backup: a native file picker, a native Yes, then the unpack. Done here, never through a
+        page request, so no page script can name a file to read: only the person picking in the dialog can."""
         import webview
         try:
             got = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
                                                file_types=("Lock & Land backup (*.llbackup;*.zip)", "All files (*.*)"))
         except Exception as e:
             log.warning("file picker failed: %s", type(e).__name__)
-            return None
-        return str(got[0]) if got else None
+            return {"ok": False, "error": "The file picker didn't open"}
+        if not got:
+            return {"ok": False, "cancelled": True}
+        return import_picked(str(got[0]))
 
     def close_choice(self, action, remember=False):
         """The "Close Lock & Land?" prompt's answer: "tray" closes only the window, "quit" stops the app."""

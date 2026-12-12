@@ -580,8 +580,9 @@ async function exportBackup(){const w=window.pywebview&&window.pywebview.api;
   const p=w&&w.pick_folder?await w.pick_folder():prompt('⟦Folder to save the backup in (another drive or a USB stick is best):⟧');if(!p)return;
   act(()=>api('/api/connections/backup/export',{path:p}),r=>'⟦Backup saved:⟧ '+r.path)}
 async function importBackup(){const w=window.pywebview&&window.pywebview.api;
-  const p=w&&w.pick_file?await w.pick_file():prompt('⟦Full path of the exported backup file (LockAndLand-backup-….llbackup):⟧');if(!p)return;
-  act(()=>api('/api/connections/backup/import',{path:p}),r=>r.database?'⟦Imported. Pick the backup under Daily check and backups and press Restore this backup.⟧':'⟦Imported (no database in that backup).⟧')}
+  if(!w||!w.import_backup)return toast('⟦Import works in the Lock & Land window.⟧');
+  const r=await w.import_backup();if(!r||r.cancelled)return;if(!r.ok)return toast(r.error,6000);
+  toast(r.database?'⟦Imported. Pick the backup under Daily check and backups and press Restore this backup.⟧':'⟦Imported (no database in that backup).⟧');await load(true)}
 async function eraseAll(){if(!confirm('⟦Delete ALL your Lock & Land data on this computer, including every saved job, letter and backup? This cannot be undone.⟧'))return;
   act(()=>api('/api/connections/erase',{confirm:'erase'}),'⟦Everything is being deleted. Lock & Land closes now.⟧')}
 async function restoreBackup(){const n=$('#bkname').value;if(!confirm('⟦Restore the database from⟧ '+n+'⟦?\n\nJobs and letters since then are replaced. The current file is kept as jobhunter.db.replaced-… in the data folder. Lock & Land restarts.⟧'))return;

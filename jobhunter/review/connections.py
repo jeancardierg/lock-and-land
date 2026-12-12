@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
@@ -559,20 +558,6 @@ def erase(body: dict = Body(...)) -> dict:
     try:
         return C.erase_everything()
     except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
-@router.post("/api/connections/backup/import")
-def backup_import(body: dict = Body(...)) -> dict:
-    """Unpack an exported backup into this data folder (replaced files are kept aside). Needs the native Yes."""
-    from .. import backup
-    from ..desktop.confirm import require
-    require("Import this exported backup into Lock & Land?",
-            "Your settings, CVs and facts are replaced by the ones in the backup (the current files are kept next "
-            "to them). The database backup then appears under Daily check and backups, ready to restore.")
-    try:
-        return backup.import_export(str(body.get("path") or ""))
-    except (ValueError, OSError, zipfile.BadZipFile) as e:
         raise HTTPException(400, str(e))
 
 
