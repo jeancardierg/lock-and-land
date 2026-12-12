@@ -678,9 +678,30 @@ def disk_encryption_now(path: Path | None = None) -> dict:
             out = subprocess.run(["fdesetup", "status"], capture_output=True, text=True, timeout=20).stdout.strip()
             on = "FileVault is On" in out
             return {"tool": "FileVault", "on": on, "raw": out, "detail": "on" if on else "off"}
+        if sys.platform.startswith("linux"):
+            return linux_disk_encryption(path)
     except Exception as e:
         return {"tool": "?", "on": False, "detail": f"could not check: {e}"}
     return {"tool": "LUKS?", "on": None, "detail": "not checked on this OS"}
+
+
+def linux_disk_encryption(path: Path) -> dict:
+    """LUKS (dm-crypt) under the data folder? findmnt names the device holding it, lsblk -s walks down to the disk:
+    a "crypt" layer on the way means encrypted. No root needed. Missing tools or odd setups (ZFS, a container)
+    answer "not checked" rather than a false warning."""
+    try:
+        src = subprocess.run(["findmnt", "-n", "-o", "SOURCE", "--target", str(path)], capture_output=True,
+                             text=True, timeout=10).stdout.strip().split("[", 1)[0]
+        if not src.startswith("/dev/"):
+            return {"tool": "LUKS", "on": None, "detail": f"not checked ({src or 'no device'})"}
+        types = subprocess.run(["lsblk", "-s", "-n", "-o", "TYPE", src], capture_output=True, text=True,
+                               timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"tool": "LUKS", "on": None, "detail": f"not checked: {type(e).__name__}"}
+    if not types:
+        return {"tool": "LUKS", "on": None, "detail": "not checked"}
+    on = "crypt" in types
+    return {"tool": "LUKS", "on": on, "detail": "on" if on else "off"}
 
 
 def database_state() -> dict:
@@ -704,6 +725,8 @@ def restore_backup(name: str) -> dict:
 def recovery_key() -> str:
     """The DB key formatted in groups of 8 for a password manager."""
     k = sqldb.db_key(create=False)
+    from . import audit
+    audit.event("recovery key shown on screen")
     return "-".join(k[i:i + 8] for i in range(0, len(k), 8))
 
 
@@ -722,6 +745,8 @@ def restore_key(text: str) -> dict:
         finally:
             c.close()
     secrets.set("DB_KEY", k)
+    from . import audit
+    audit.event("database key replaced from a recovery key")
     return {"ok": True}
 
 
@@ -817,6 +842,9 @@ def set_home(path: str | Path) -> Path:
     """Point the app at another data folder (takes effect on restart)."""
     p = Path(path).expanduser()
     p.mkdir(parents=True, exist_ok=True)
+    from . import audit, folder_access
+    folder_access.restrict(p)
+    audit.event("data folder changed", str(p))
     app_config_dir().mkdir(parents=True, exist_ok=True)
     (app_config_dir() / "home.txt").write_text(str(p), encoding="utf-8")
     return p
@@ -899,6 +927,9 @@ def ensure_home() -> None:
     """First start of the app: create the folders and a config.yaml from the example."""
     for d in ("data", "cv", "facts"):
         (HOME / d).mkdir(parents=True, exist_ok=True)
+    if HOME.resolve() != ROOT.resolve():  # running from a source checkout: leave the checkout's permissions alone
+        from . import folder_access
+        folder_access.restrict(HOME)
     if not (HOME / "config.yaml").exists() and (ROOT / "config.example.yaml").exists():
         shutil.copy2(ROOT / "config.example.yaml", HOME / "config.yaml")
 
@@ -978,6 +1009,79 @@ def status(refresh: bool = False) -> dict:
         "last_move": _last_move(), "recovery_saved": recovery_saved(), "criteria_done": criteria.done(cfg),
         "facts": master.exists(),
     }
+
+
+# ---------------- delete everything ----------------
+
+def _erase_guard(home: Path) -> None:
+    """Refuse anything that isn't clearly a Lock & Land data folder: never a source checkout, a home folder or a
+    drive root."""
+    home = home.resolve()
+    if home == ROOT.resolve() or home == Path.home().resolve() or len(home.parts) < 3:
+        raise ValueError(f"Refusing to delete {home}: it is not a separate Lock & Land data folder")
+    if not ((home / "data").is_dir() or (home / "config.yaml").is_file()):
+        raise ValueError(f"Refusing to delete {home}: it does not look like a Lock & Land data folder")
+
+
+def keychain_names() -> list[str]:
+    from .regions import JOOBLE_SITE
+    return sorted(set(secrets.KNOWN) | {f"JOOBLE_API_KEY_{c}" for c in JOOBLE_SITE} | {"ATS_ACCOUNTS"})
+
+
+def erase_command(home: Path, pid: int) -> list[str]:
+    """A helper that waits for this app to exit, then deletes the data folder (open files can't go while it runs)."""
+    if sys.platform == "win32":
+        q = str(home).replace("'", "''")
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                f"Wait-Process -Id {pid} -Timeout 180 -ErrorAction SilentlyContinue; Start-Sleep 2; "
+                f"Remove-Item -LiteralPath '{q}' -Recurse -Force -ErrorAction SilentlyContinue"]
+    return ["sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 1; done; rm -rf -- "$2"', "sh", str(pid), str(home)]
+
+
+def _close_logs_under(home: Path) -> None:
+    for lg in [logging.getLogger()] + [v for v in logging.Logger.manager.loggerDict.values()
+                                        if isinstance(v, logging.Logger)]:
+        for h in list(lg.handlers):
+            f = getattr(h, "baseFilename", "")
+            if f and Path(f).resolve().is_relative_to(home.resolve()):
+                lg.removeHandler(h)
+                h.close()
+
+
+def erase_everything() -> dict:
+    """Delete every trace of Lock & Land on this computer: all keychain entries (service jobhunter), saved site
+    passwords, start at login, the data-folder pointer and the data folder itself. The desktop app quits first and a
+    small helper deletes the folder once it has exited; without the desktop app the folder goes straight away."""
+    import os
+    from . import accounts, audit
+    home = HOME
+    _erase_guard(home)
+    audit.event("delete everything confirmed", str(home))
+    try:
+        accounts.forget_all()
+    except Exception as e:
+        log.warning("erase: saved site passwords: %s", e)
+    names = keychain_names()
+    for n in names:
+        secrets.delete(n)
+    try:
+        from .desktop import autostart
+        autostart.disable()
+    except Exception as e:
+        log.warning("erase: start at login: %s", e)
+    (app_config_dir() / "home.txt").unlink(missing_ok=True)
+    hook = QUIT_HOOK
+    if hook:
+        subprocess.Popen(erase_command(home, os.getpid()), close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
+                             subprocess, "DETACHED_PROCESS", 0),
+                         start_new_session=sys.platform != "win32")
+        threading.Timer(1.0, lambda: hook(ask_ollama=False)).start()
+        return {"ok": True, "keychain_entries": len(names), "folder": str(home), "closing": True}
+    _close_logs_under(home)   # release jobhunter.log before its folder goes (Windows can't delete open files)
+    shutil.rmtree(home, ignore_errors=True)
+    return {"ok": True, "keychain_entries": len(names), "folder": str(home), "closing": False}
 
 
 def _last_move() -> dict | None:

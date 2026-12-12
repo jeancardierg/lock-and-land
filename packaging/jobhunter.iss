@@ -51,6 +51,8 @@ Name: "desktopicon"; Description: "{cm:TaskDesktop}"; Flags: unchecked
 
 [Files]
 Source: "..\dist\jobhunter\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; licence notices next to jobhunter.exe, where people look for them (also inside _internal)
+Source: "..\build\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; shortcuts from before the rename

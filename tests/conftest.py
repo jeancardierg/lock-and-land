@@ -39,3 +39,34 @@ class MemoryKeyring(KeyringBackend):
 
 
 keyring.set_keyring(MemoryKeyring())
+
+
+# Tests never reach the internet (compliance audit 12 Dec 2026, finding 14): a test that forgets to fake a job site,
+# map tiles or an update check fails here instead of quietly sending a request from CI or the developer's PC.
+# Only connections to this computer's own loopback addresses (and local sockets) pass.
+# JOBHUNTER_TEST_NETWORK=1 lifts it for a deliberate live check.
+if os.environ.get("JOBHUNTER_TEST_NETWORK") != "1":
+    import ipaddress  # noqa: E402
+    import socket  # noqa: E402
+
+    _real_connect, _real_connect_ex = socket.socket.connect, socket.socket.connect_ex
+
+    def _check(sock, address):
+        if sock.family in (socket.AF_INET, socket.AF_INET6) and isinstance(address, tuple):
+            try:
+                local = ipaddress.ip_address(str(address[0]).split("%", 1)[0]).is_loopback
+            except ValueError:
+                local = str(address[0]).lower() == "localhost"
+            if not local:
+                raise ConnectionRefusedError(f"tests never reach the internet (blocked {address[0]}); fake this "
+                                             f"request")
+
+    def _connect(self, address):
+        _check(self, address)
+        return _real_connect(self, address)
+
+    def _connect_ex(self, address):
+        _check(self, address)
+        return _real_connect_ex(self, address)
+
+    socket.socket.connect, socket.socket.connect_ex = _connect, _connect_ex

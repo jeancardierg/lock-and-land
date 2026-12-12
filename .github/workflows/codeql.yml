@@ -1,0 +1,34 @@
+# Static analysis of the Python code with GitHub CodeQL (free on public repositories): injection, path traversal,
+# unsafe deserialisation and similar bugs, on every pull request, every push to main and once a week. Results show
+# under Security > Code scanning. Compliance audit 12 Dec 2026, finding 6 (ISO 27001 8.28/8.29, CIS 16.12).
+name: codeql
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays 05:17 UTC, so new CodeQL queries also check unchanged code
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # upload the results to Code scanning, nothing else
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        with:
+          languages: python, javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6

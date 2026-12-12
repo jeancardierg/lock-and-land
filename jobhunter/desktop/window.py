@@ -467,6 +467,17 @@ class Bridge:
             return None
         return str(got[0]) if got else None
 
+    def pick_file(self):
+        """A native file picker for Import exported backup. Returns the file, or None if the person cancelled."""
+        import webview
+        try:
+            got = self._win.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                               file_types=("Lock & Land backup (*.llbackup;*.zip)", "All files (*.*)"))
+        except Exception as e:
+            log.warning("file picker failed: %s", type(e).__name__)
+            return None
+        return str(got[0]) if got else None
+
     def close_choice(self, action, remember=False):
         """The "Close Lock & Land?" prompt's answer: "tray" closes only the window, "quit" stops the app."""
         action = str(action)

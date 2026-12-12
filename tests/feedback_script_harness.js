@@ -1,6 +1,7 @@
 // Runs packaging/feedback/apps-script.gs in Node with stand-ins for the Google services it uses, so the tests can
 // throw hostile reports at it without a Google account or touching the real feedback inbox.
-// stdin: {"posts": [<request body string>, ...], "at": [<ISO time of each post>, ...] (optional)}  stdout: {"answers": [...], "mails": [...]}
+// stdin: {"posts": [...], "at": [<ISO time of each post>, ...] (optional), "inbox": [...], "purge": true (optional)}
+// stdout: {"answers": [...], "mails": [...], "purged": n, "trashed": [<inbox index>, ...]}
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -16,7 +17,20 @@ class FakeDate extends Date {
   constructor(...a) { if (a.length || fakeNow === null) super(...a); else super(fakeNow); }
 }
 
+// input.inbox: mails already in the mailbox, for purgeOldReports ({from, subject, body, date (ISO)}).
+const inbox = (input.inbox || []).map((m, i) => Object.assign({ i: i, trashed: false }, m));
+const searches = [];
+
 const sandbox = {
+  GmailApp: {
+    search: function (q, start, max) {
+      searches.push(q);
+      return [{ getMessages: () => inbox.map((m) => ({
+        getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body, getDate: () => new Date(m.date),
+        moveToTrash: () => { m.trashed = true; },
+      })) }];
+    },
+  },
   Date: FakeDate,
   console: { error: function () {}, log: function () {} },
   Session: { getEffectiveUser: () => ({ getEmail: () => ME }) },
@@ -62,4 +76,6 @@ const gs = path.join(__dirname, '..', 'packaging', 'feedback', 'apps-script.gs')
 vm.runInContext(fs.readFileSync(gs, 'utf8'), sandbox, { filename: gs });
 
 const answers = input.posts.map((body, i) => (fakeNow = input.at ? input.at[i] : null, 0) || JSON.parse(sandbox.doPost(body === null ? {} : { postData: { contents: body } })));
-process.stdout.write(JSON.stringify({ answers: answers, mails: mails }));
+const purged = input.purge ? sandbox.purgeOldReports() : null;
+process.stdout.write(JSON.stringify({ answers: answers, mails: mails, purged: purged, searches: searches,
+  trashed: inbox.filter((m) => m.trashed).map((m) => m.i) }));

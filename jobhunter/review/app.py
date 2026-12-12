@@ -422,6 +422,8 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
                     db.move(job_id, "approved", reason=f"send failed: {e}"[:300])
                     raise HTTPException(502, tr("Not sent: {error}", error=e))
                 db.move(job_id, "submitted", actor="jean", reason=f"emailed to {c['recipient']}")
+                from .. import audit
+                audit.event("email application sent", f"job {job_id}")
             return {"done": tr("Sent by email.")}
         db.move(job_id, "approved", actor="jean", reason="approved, apply by hand")
         text = handoff_text(c["letter"], c["answers"])

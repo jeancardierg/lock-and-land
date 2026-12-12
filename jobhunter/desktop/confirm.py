@@ -142,8 +142,11 @@ def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", ti
 
 def require(question: str, detail: str = "") -> None:
     """Raise HTTP 403 unless the person confirms in the native dialog."""
+    from .. import audit
     if not ask(question, detail):
+        audit.event("refused on this computer", question)
         from fastapi import HTTPException
         if _linux() and active() and linux_tool() is None:
             raise HTTPException(403, NO_DIALOG)
         raise HTTPException(403, "Not confirmed on this computer. Nothing was changed.")
+    audit.event("confirmed on this computer", question)

@@ -19,12 +19,17 @@ la app, cada servicio con el que habla y qué puede ver ese servicio. Se aplica 
 
 | Qué | Dónde |
 |---|---|
-| CV, perfil de datos, cartas, CV adaptados, ajustes, registros | La carpeta de datos de la app (`%LOCALAPPDATA%\jobhunter` en Windows, `~/Library/Application Support/jobhunter` en macOS) |
+| CV, perfil de datos, cartas, CV adaptados, ajustes, registros | La carpeta de datos de la app (`%LOCALAPPDATA%\jobhunter` en Windows, `~/Library/Application Support/jobhunter` en macOS, `~/.local/share/jobhunter` en Linux), que solo puede leer tu propia cuenta de usuario |
 | Ofertas, candidaturas y seguimiento | Una base de datos en la carpeta de datos, cifrada (SQLCipher, AES-256) |
-| Contraseñas, tokens y claves | El Administrador de credenciales de Windows o el Llavero de macOS |
+| Contraseñas, tokens y claves | El Administrador de credenciales de Windows, el Llavero de macOS o el Secret Service de Linux (GNOME Keyring o KWallet) |
 
-Desinstalar la app y borrar la carpeta de datos lo elimina todo. Si no quieres dejar rastro, borra también la clave de
-la base de datos del llavero (servicio `jobhunter`).
+La app solo cifra la base de datos. Tu CV, tus cartas, tu perfil de datos y los registros son archivos normales, así
+que activa el cifrado del disco (BitLocker en Windows, FileVault en macOS, LUKS en Linux) para protegerlos si te roban
+el ordenador. Configuración muestra si está activado. **Exportar copia** guarda un único archivo cifrado que solo se
+abre con tu clave de recuperación.
+
+Para borrarlo todo, usa **Configuración > Avanzado > Borrarlo todo**: elimina la carpeta de datos, todas las entradas
+`jobhunter` del llavero y el inicio automático. Desinstalar sin más conserva tus datos por si vuelves a instalarla.
 
 ## Servicios con los que se conecta la app
 
@@ -39,7 +44,7 @@ indica.
 | Telegram, solo si activas los avisos al móvil | Cuando toca un aviso | Un aviso breve y el título de la oferta, nunca el texto de la carta |
 | Servicios de OpenStreetMap (Photon, Overpass, teselas del mapa) | Al buscar un lugar o abrir el mapa en Criterios de búsqueda | El lugar que escribes o la zona del mapa que se ve |
 | GitHub | Comprobación y descarga de actualizaciones | La versión de la app y el sistema operativo (en el User-Agent) |
-| ChatGPT (OpenAI) o Grok (xAI), solo si activas su enlace y los apruebas | Cuando les preguntas por tus ofertas | Lo mismo que para Claude, más abajo, a través de un túnel que ejecutas tú (Cloudflare o ngrok transportan el tráfico cifrado). Cada uno debe aprobarse con un código de emparejamiento que solo muestra la app |
+| ChatGPT (OpenAI) o Grok (xAI), solo si activas su enlace y los apruebas | Cuando les preguntas por tus ofertas | Lo mismo que para un asistente de IA (fila siguiente), a través de un túnel que ejecutas tú (Cloudflare o ngrok transportan el tráfico cifrado). Cada uno debe aprobarse con un código de emparejamiento que solo muestra la app |
 | Un asistente de IA (Claude Desktop u otra app MCP), solo si lo conectas | Cuando le preguntas por tus ofertas | Lo que lee pasa a formar parte de tu chat con esa empresa (Anthropic en el caso de Claude): títulos, anuncios, puntuaciones, cartas, tus criterios de búsqueda, y los datos de tu CV solo si lo activas. Nunca contraseñas, claves, tus datos de contacto ni rutas de archivos. Los cambios que pida esperan a que pulses Confirmar |
 | Webs de opiniones de empresas (Glassdoor, Indeed, Comparably, Kununu) | Solo al pulsar un enlace de opiniones | Se abren en tu propio navegador; la app nunca se conecta a ellas |
 
@@ -53,13 +58,21 @@ ocultos) y hasta 3 capturas solo se incluyen si los marcas. Un número de instal
 ni a tu ordenador, agrupa los informes de una misma instalación. Tu correo solo se incluye si eliges compartirlo para
 recibir respuesta.
 
-Los informes solo se usan para corregir problemas y responderte, y se borran cuando ya no hacen falta. Para ver,
-corregir o borrar un informe que enviaste, escribe a lock.and.land@gmail.com con su número de informe.
+| | |
+|---|---|
+| Responsable del tratamiento | El responsable de mantener Lock & Land (GitHub: jeancardierg), lock.and.land@gmail.com |
+| Para qué | Para corregir el problema que nos cuentas y responderte. Lo pides tú al pulsar Enviar (art. 6.1.b del RGPD); conservar los informes para detectar problemas repetidos es nuestro interés legítimo en que la app funcione (art. 6.1.f) |
+| Quién lo trata por nosotros | Google (Apps Script y Gmail alojan el buzón). Un asistente de IA, Claude de Anthropic, lee los informes nuevos para ordenarlos y preparar un resumen para el responsable; no decide nada sobre ti |
+| Dónde | Google y Anthropic pueden tratarlos en Estados Unidos, con sus propias garantías de transferencia (como el Marco de Privacidad de Datos UE-EE. UU. o las cláusulas contractuales tipo) |
+| Cuánto tiempo | 180 días desde que llega; después se borra automáticamente. Un informe que forma parte de una corrección de seguridad abierta puede conservarse hasta que salga esa corrección |
+| Nada más | Los informes nunca se venden, no se usan para publicidad ni se combinan con otros datos |
+
+Para ver, corregir o borrar un informe que enviaste, escribe a lock.and.land@gmail.com con su número de informe.
 
 ## Tus derechos
 
 Si vives en la UE o el Reino Unido puedes pedir una copia de los datos que tenemos sobre ti (solo los informes que
-enviaste), que se corrijan o se borren, u oponerte a su uso, escribiendo a lock.and.land@gmail.com. También puedes
+enviaste), que se corrijan o se borren, limitar su uso u oponerte a él, escribiendo a lock.and.land@gmail.com. Respondemos en un mes como máximo. También puedes
 reclamar ante tu autoridad de protección de datos (en España, la [AEPD](https://www.aepd.es)).
 
 ## Cambios

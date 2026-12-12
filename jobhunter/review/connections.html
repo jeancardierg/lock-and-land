@@ -18,7 +18,7 @@ main{max-width:860px;margin:0 auto;padding:20px 16px 80px}
 input[type=text],input[type=password],textarea{font:inherit;padding:7px 9px;border-radius:8px;border:1px solid var(--field-line);background:var(--field);color:var(--ink);flex:1 1 220px;min-width:0}
 textarea{width:100%;min-height:90px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
 .btn{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer}
-.btn.go{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}.btn:disabled{opacity:.55;cursor:default}
+.btn.go{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}.btn:disabled{opacity:.55;cursor:default}.btn.bad{border-color:var(--bad)}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:top}
 td:first-child{width:34%}code{font-size:12.5px;background:var(--chip);padding:1px 5px;border-radius:5px;word-break:break-all}
 .banner{border-left:4px solid var(--warn);background:var(--card);border-radius:10px;padding:12px 16px;margin-bottom:14px}
@@ -223,8 +223,8 @@ function render(soft){
    h+=`<div class="card" id="backups"><h2>⟦Daily check and backups⟧ ${hl.ok===true?pill('ok','⟦Healthy⟧'):hl.ok===false?pill('bad','⟦Problem found⟧'):pill('mute','⟦Not checked yet⟧')}</h2>
     <p class="muted"><small>⟦Every day the database is checked and an encrypted copy is kept (the last 7).⟧ ${hl.at?'⟦Last check:⟧ '+esc(localTime(hl.at))+(hl.ok===false?' · '+esc(hl.detail):''):''}</small></p>
     ${bk.length?`<div class="row"><select id="bkname">${bk.map(b=>`<option value="${esc(b.name)}">${esc(b.date)} · ${Math.round(b.bytes/1024)} KB</option>`).join('')}</select><button class="btn" data-click="restoreBackup">⟦Restore this backup⟧</button></div>`:''}
-    <div class="row"><button class="btn" data-click="backupNow">⟦Check and back up now⟧</button><button class="btn" data-click="exportBackup">⟦Export backup⟧</button></div>
-    <p class="muted"><small>⟦<b>Export backup</b> saves one zip to a folder you pick, best on another drive or a USB stick: the encrypted database, your facts, CVs and settings (no passwords: those stay in the keychain). To use it on a new computer you also need your <b>recovery key</b>.⟧</small></p></div>`}
+    <div class="row"><button class="btn" data-click="backupNow">⟦Check and back up now⟧</button><button class="btn" data-click="exportBackup">⟦Export backup⟧</button><button class="btn" data-click="importBackup">⟦Import exported backup⟧</button></div>
+    <p class="muted"><small>⟦<b>Export backup</b> saves one encrypted file to a folder you pick, best on another drive or a USB stick: the database, your facts, CVs and settings (no passwords: those stay in the keychain). It opens only with your <b>recovery key</b>: on a new computer restore the key first, then use <b>Import exported backup</b>.⟧</small></p></div>`}
   h+=`<div class="card"><h2>⟦Disk encryption⟧ ${d.on?pill('ok',d.tool+' ⟦on⟧'):d.on===null?pill('mute','⟦not checked⟧'):pill('warn',d.tool+' ⟦off⟧')}</h2><p class="muted"><small>${d.on?'⟦Letters and logs are also protected by disk encryption.⟧':'⟦Optional extra protection. Your database is already encrypted; turning on⟧ '+esc(d.tool)+' ⟦also protects letters and logs if the computer is stolen.⟧'}</small></p></div>`;
   if(S.legacy_secret_files.length) h+=`<div class="card"><h2>⟦Old install still has plain-text secrets⟧ ${pill('warn','⟦Clean up⟧')}</h2><p>⟦After the app works for you, wipe the old <code>.env</code>, <code>token.json</code> and <code>credentials.json</code> (overwritten, then deleted). The old database is left alone.⟧</p>${S.legacy_secret_files.map(p=>`<div class="row"><code>${esc(p)}</code><button class="btn" ${jhOn('click','retire',p)}>⟦Wipe secrets⟧</button></div>`).join('')}</div>`;
   const lm=S.last_move;
@@ -234,6 +234,8 @@ function render(soft){
     <div class="row"><input type="text" id="newhome" placeholder="⟦New folder, e.g.⟧ ${IS_MAC?'/Users/you/Documents/Lock and Land':'C:\\\\Users\\\\you\\\\Documents\\\\Lock and Land'}"></div>
     <div class="row"><button class="btn go" data-click="moveHome" data-args='["move"]'>⟦Move my data there⟧</button><button class="btn" data-click="moveHome" data-args='["use"]'>⟦Use that folder (already has Lock &amp; Land data)⟧</button></div>
     <p class="muted"><small>⟦Lock &amp; Land restarts to do it⟧${S.can_restart?'':' ⟦(quit and reopen it yourself: it is not running as the desktop app)⟧'}. ⟦The old folder is renamed, not deleted.⟧</small></p></div>`;
+  h+=`<div class="card" id="erase"><h2>⟦Delete everything⟧</h2><p class="muted"><small>⟦Removes all your Lock &amp; Land data from this computer: the data folder (CVs, facts, letters, jobs, backups, logs), every <b>jobhunter</b> entry in the keychain and start at login. Lock &amp; Land then closes. Export a backup first if you might want it back. This can't be undone.⟧</small></p>
+    <div class="row"><button class="btn bad" data-click="eraseAll">⟦Delete everything⟧</button></div></div>`;
   h+=`</details>`;
   // a full redraw (after a button) keeps the sections you opened, like Advanced, open
   const opened=[...document.querySelectorAll('#main details[id][open]')].map(x=>x.id);
@@ -577,6 +579,11 @@ async function showKey(){if(!confirm('⟦Show the recovery key on screen? Make s
 async function exportBackup(){const w=window.pywebview&&window.pywebview.api;
   const p=w&&w.pick_folder?await w.pick_folder():prompt('⟦Folder to save the backup in (another drive or a USB stick is best):⟧');if(!p)return;
   act(()=>api('/api/connections/backup/export',{path:p}),r=>'⟦Backup saved:⟧ '+r.path)}
+async function importBackup(){const w=window.pywebview&&window.pywebview.api;
+  const p=w&&w.pick_file?await w.pick_file():prompt('⟦Full path of the exported backup file (LockAndLand-backup-….llbackup):⟧');if(!p)return;
+  act(()=>api('/api/connections/backup/import',{path:p}),r=>r.database?'⟦Imported. Pick the backup under Daily check and backups and press Restore this backup.⟧':'⟦Imported (no database in that backup).⟧')}
+async function eraseAll(){if(!confirm('⟦Delete ALL your Lock & Land data on this computer, including every saved job, letter and backup? This cannot be undone.⟧'))return;
+  act(()=>api('/api/connections/erase',{confirm:'erase'}),'⟦Everything is being deleted. Lock & Land closes now.⟧')}
 async function restoreBackup(){const n=$('#bkname').value;if(!confirm('⟦Restore the database from⟧ '+n+'⟦?\n\nJobs and letters since then are replaced. The current file is kept as jobhunter.db.replaced-… in the data folder. Lock & Land restarts.⟧'))return;
   act(()=>api('/api/connections/backup/restore',{name:n,confirm:'restore'}),'⟦Restoring: Lock & Land restarts in a moment⟧')}
 const restoreKey=()=>act(()=>api('/api/connections/recovery-key/restore',{key:$('#rkey').value}),'⟦Key restored. Quit Lock & Land from the tray icon and open it again.⟧');
@@ -633,7 +640,7 @@ function apSet(m,k,v){if(AP.draft.key!=='custom')AP.draft={key:'custom',...apCop
 function apFix(){const b=apBase(AP.draft);AP.draft={key:'custom',light:JP.fix(b.light,'light'),dark:JP.fix(b.dark,'dark')};apDraw();toast('⟦Colours adjusted. Check the preview, then press Apply.⟧')}
 function apCancel(){AP.draft=apSaved();apDraw()}
 function apApply(){const d=AP.draft;if(apIssues(apBase(d)).length)return;window.jhSetPalette(apStore(d));apUpdate();toast('⟦Colours applied to every page⟧')}
-jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,
+jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,importBackup,eraseAll,
   restoreKey,encryptAll,restoreBackup,backupNow,retire,moveHome,checkNow,forgetApp,saveApp,useOauth,loadClient,signin,signout,useApp,
   loadAI,startOllama,applyAI,copyCmd,saveNotify,testNotify,installUpd,onQuitChk,downloadUpd,skipUpd,saveUpd,checkUpd,rlMove,saveRL,
   saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel,asConnect,asDisconnect,asSave,asDecide,asCopy,rmSave,rmPair,rmKey,rmDisconnect,rmCopy});

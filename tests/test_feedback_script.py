@@ -208,4 +208,47 @@ def test_the_daily_cap_holds_across_hours():
 def test_script_never_mails_anyone_but_its_own_inbox():
     gs = (Path(F.__file__).parents[1] / "packaging" / "feedback" / "apps-script.gs").read_text(encoding="utf-8")
     assert gs.count("MailApp.sendEmail(") == 1 and "MailApp.sendEmail(me," in gs
-    assert "GmailApp" not in gs and "UrlFetchApp" not in gs  # no reading the inbox, no calls out
+    assert "UrlFetchApp" not in gs  # no calls out
+    # The inbox is touched only by the daily retention purge: a search and moving old reports to the Trash. It can't
+    # send, forward, reply, label or delete for good, and the public doPost never reaches it.
+    import re
+    assert set(re.findall(r"GmailApp\.(\w+)", gs)) == {"search"}
+    assert not re.search(r"\.(forward|reply|replyAll|createDraft|sendEmail|addLabel|moveToArchive)\(", gs.replace(
+        "MailApp.sendEmail(me,", ""))
+    post = gs[gs.index("function doPost"):gs.index("function purgeOldReports")]
+    assert "GmailApp" not in post and "purgeOldReports" not in post
+
+
+# ---------------- retention: reports are deleted after 180 days (PRIVACY.md, compliance audit 12 Dec 2026) ----------
+
+def test_purge_trashes_only_old_form_reports():
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    old, new = (now - timedelta(days=200)).isoformat(), (now - timedelta(days=10)).isoformat()
+    me = "feedback-inbox@example.com"
+    gs = (Path(__file__).resolve().parents[1] / "packaging/feedback/apps-script.gs").read_text(encoding="utf-8")
+    banner = __import__("re").search(r"const BANNER = '([^']*)' \+\s*'([^']*)';", gs).group(1, 2)
+    banner = "".join(banner)
+    subj = "[Bug] Lock & Land 0.7.0 - Tracker stays empty (R00001)"
+    inbox = [
+        {"from": f"Lock & Land reports <{me}>", "subject": subj, "body": banner + "x", "date": old},  # 0: purge
+        {"from": f"Lock & Land reports <{me}>", "subject": subj, "body": banner + "x", "date": new},  # 1: too new
+        {"from": "someone@example.org", "subject": subj, "body": banner + "x", "date": old},       # 2: not ours
+        {"from": me, "subject": "Re: Lock & Land release", "body": banner, "date": old},           # 3: not a report
+        {"from": me, "subject": subj, "body": "Hand-written note quoting a report", "date": old},  # 4: no banner
+    ]
+    r = subprocess.run([NODE, str(HARNESS)], input=json.dumps({"posts": [], "inbox": inbox, "purge": True}),
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["trashed"] == [0] and out["purged"] == 1
+    assert out["searches"] and all("older_than:180d" in q for q in out["searches"])
+
+
+def test_privacy_page_promises_the_same_retention_as_the_script():
+    gs = (Path(__file__).resolve().parents[1] / "packaging/feedback/apps-script.gs").read_text(encoding="utf-8")
+    days = int(__import__("re").search(r"const KEEP_DAYS = (\d+);", gs).group(1))
+    root = Path(__file__).resolve().parents[1]
+    assert f"{days} days" in (root / "PRIVACY.md").read_text(encoding="utf-8")
+    assert f"{days} días" in (root / "PRIVACIDAD.md").read_text(encoding="utf-8")
+    assert "installPurgeTrigger" in gs and "purgeOldReports" in gs
