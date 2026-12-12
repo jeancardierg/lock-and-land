@@ -10,6 +10,10 @@
 - **ChatGPT/Grok link hardened.** Tool calls reach only the assistant tools. The approval page warns, and asks for a
   tick, when the return address isn't ChatGPT's or Grok's. A stranger can no longer use up your pairing code, a
   bad refresh request no longer signs the real assistant out, and at most 16 connections are served at once.
+- **All jobs remembers your filters, and says so.** The filters were already kept between visits; now a note next
+  to the job count says "Filters saved for next time" with a Reset button whenever they differ from the defaults. A
+  saved source with no jobs left no longer hides everything while the menu says "All sources", and a filter chip
+  added by a newer version starts switched on instead of quietly hiding those jobs.
 - The paused phone app is no longer in the repository; about 70 lines of unused code are gone.
 - **Dependencies brought up to date, and kept there.** GitHub Actions moved to their Node 24 releases (checkout v7,
   setup-python v7, upload-artifact v7, download-artifact v8), which ends the Node.js 20 deprecation warning. Python:
