@@ -11,6 +11,11 @@ from bs4 import BeautifulSoup
 UA = "LockAndLand/0.4 (personal desktop job-search app; low volume)"  # no name or account in it
 
 
+class SourceUnavailable(RuntimeError):
+    """The site closed or walled off its free feed (gone for good or behind a browser check), as opposed to a fetch
+    that failed this time. It is shown as Paused, not Failing, and is checked again once a day."""
+
+
 class Job(TypedDict, total=False):
     source: str
     external_id: str

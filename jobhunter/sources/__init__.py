@@ -3,13 +3,14 @@ from __future__ import annotations
 import logging
 from typing import Callable, Iterator
 
-from .base import Job
+from .base import Job, SourceUnavailable
 from . import (adzuna, arbeitnow, ba_jobsuche, careerjet, findwork, getonbrd, himalayas, hnhiring, job_alerts, jobicy, jobtech, jooble,
                linkedin_alerts, nav, remoteok, remotive, themuse, tyomarkkinatori, usajobs, watchlist, weworkremotely, workingnomads)
 
 log = logging.getLogger(__name__)
-LAST_STATS: dict[str, str] = {}  # source -> "ok: N jobs" | "failed: reason" (filled by fetch_all)
+LAST_STATS: dict[str, str] = {}  # source -> "ok: N jobs" | "failed: reason" | "unavailable: reason" (fetch_all)
 FAILS_FILE = "source_fails.json"  # in data/: source -> fetches failed in a row (gone once it works again)
+PAUSED_FILE = "source_paused.json"  # in data/: source -> why the site's free feed is closed (gone once it works)
 SOURCE_ALERT_AFTER = 3
 
 REGISTRY: dict[str, Callable[[dict], Iterator[Job]]] = {
@@ -55,14 +56,29 @@ def fail_counts() -> dict[str, int]:
     return {k: v for k, v in d.items() if isinstance(v, int)} if isinstance(d, dict) else {}
 
 
+def paused_sources() -> dict[str, str]:
+    """Sites whose free feed is closed (SourceUnavailable): name -> reason. Shown as Paused, never as Failing."""
+    from .. import notify
+    d = notify._load(PAUSED_FILE, {})
+    return {k: v for k, v in d.items() if isinstance(v, str)} if isinstance(d, dict) else {}
+
+
 def record_source_results(stats: dict[str, str]) -> list[str]:
     """Count failed fetches in a row per site (a success resets it). Returns the sites that just reached
-    SOURCE_ALERT_AFTER, so they are announced once. A failing site is never turned off."""
+    SOURCE_ALERT_AFTER, so they are announced once. A failing site is never turned off. A site whose free feed
+    is closed ("unavailable: ...") is remembered as paused instead: it is not a failure and raises no alert."""
     from .. import notify
     hit = []
     with notify._lock:
         counts = fail_counts()
+        paused = paused_sources()
+        before = dict(paused)
         for name, s in stats.items():
+            if s.startswith("unavailable"):
+                counts.pop(name, None)
+                paused[name] = s.partition(": ")[2] or s
+                continue
+            paused.pop(name, None)
             if not s.startswith("failed"):
                 counts.pop(name, None)
                 continue
@@ -71,6 +87,8 @@ def record_source_results(stats: dict[str, str]) -> list[str]:
                 hit.append(name)
         if stats:
             notify._save(FAILS_FILE, counts)
+        if paused != before:
+            notify._save(PAUSED_FILE, paused)
     return hit
 
 
@@ -106,6 +124,11 @@ def fetch_all(cfg: dict) -> Iterator[Job]:
                 name = futs[fut]
                 try:
                     jobs = fut.result()
+                except SourceUnavailable as e:  # the site closed its free feed: paused, not failing
+                    from ..secrets import redact
+                    log.info("source %s paused: %s", name, redact(e))
+                    LAST_STATS[name] = f"unavailable: {redact(e)[:200]}"
+                    continue
                 except Exception as e:  # one broken source must not kill the run
                     from ..secrets import redact
                     log.warning("source %s failed: %s", name, redact(e))
