@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
@@ -234,13 +235,24 @@ def run_pending_restore() -> dict | None:
         raise
     p.unlink(missing_ok=True)
     log.warning("restored the database from %s (previous file kept as jobhunter.db.replaced-%s)", name, stamp)
+    from . import audit
+    audit.event("database restored from a backup", name)
     _write_health(True, f"restored from {name}", name)
     return {"restored": name, "kept": f"jobhunter.db.replaced-{stamp}"}
 
 
-# ---------------- export: one zip to keep somewhere else (another drive, a USB stick) ----------------
+# ---------------- export: one encrypted file to keep somewhere else (another drive, a USB stick) ----------------
+#
+# The export is a zip (an encrypted database backup, facts/, cv/ and config.yaml) sealed with AES-256-GCM under a key
+# derived from the database key, so a lost USB stick shows nothing: on a new computer restore the recovery key first,
+# then Import exported backup. File layout: MAGIC, 16-byte salt, 12-byte nonce, ciphertext + tag.
 
 _NOT_EXPORTED = {".env", "token.json", "credentials.json"}   # old plain-text secret files (secrets.import_legacy)
+EXPORT_SUFFIX = ".llbackup"
+MAGIC = b"LLBAK1\n"
+_INFO = b"lock-and-land backup export v1"
+MAX_IMPORT_BYTES = 2 * 1024 ** 3
+_IMPORTABLE = ("data/backups/", "facts/", "cv/")
 
 
 def _exportable(p: Path) -> bool:
@@ -248,17 +260,46 @@ def _exportable(p: Path) -> bool:
             and p.suffix not in (".part", ".tmp"))
 
 
+def _box_key(salt: bytes) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=_INFO).derive(bytes.fromhex(sqldb.db_key(
+        create=False)))
+
+
+def seal(data: bytes) -> bytes:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    salt, nonce = os.urandom(16), os.urandom(12)
+    return MAGIC + salt + nonce + AESGCM(_box_key(salt)).encrypt(nonce, data, MAGIC)
+
+
+def unseal(blob: bytes) -> bytes:
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 28 + 16:
+        raise ValueError("This is not a Lock & Land backup export")
+    salt, nonce = blob[len(MAGIC):len(MAGIC) + 16], blob[len(MAGIC) + 16:len(MAGIC) + 28]
+    try:
+        return AESGCM(_box_key(salt)).decrypt(nonce, blob[len(MAGIC) + 28:], MAGIC)
+    except InvalidTag:
+        raise ValueError("This backup was made with another database key: restore its recovery key first") from None
+
+
 def export(folder: str | Path) -> dict:
-    """Write LockAndLand-backup-YYYY-MM-DD.zip into `folder`: a fresh encrypted database backup (it stays locked
-    with this computer's key: you need the recovery key to open it elsewhere), facts/, cv/ and config.yaml.
-    No logs, caches, updates or secrets (those stay in the keychain). The layout matches the data folder, so on a new
-    computer you unzip it there, restore the recovery key and pick the backup under Daily check and backups."""
+    """Write LockAndLand-backup-YYYY-MM-DD.llbackup into `folder`: one encrypted file holding a fresh encrypted
+    database backup, facts/, cv/ and config.yaml. No logs, caches, updates or secrets (those stay in the keychain).
+    It opens only with this database key: on a new computer restore the recovery key, then import it."""
     home = DATA.parent
     folder = Path(folder).expanduser()
     if not folder.is_absolute() or not folder.is_dir():
         raise ValueError("Pick an existing folder")
     if folder.resolve().is_relative_to(home.resolve()):
         raise ValueError("Pick a folder outside the Lock & Land data folder (another drive or a USB stick is best)")
+    try:
+        sqldb.db_key(create=False)
+    except RuntimeError:
+        raise ValueError("Nothing to export yet: the database key is made the first time Lock & Land saves a job") \
+            from None
     fresh = daily(force=True)
     db = fresh.get("backup") or next((b["name"] for b in backups()), None)  # a failed check: the newest good copy
     files: list[tuple[Path, str]] = []
@@ -270,14 +311,58 @@ def export(folder: str | Path) -> dict:
         for p in sorted((home / sub).rglob("*")):
             if _exportable(p):
                 files.append((p, p.relative_to(home).as_posix()))
-    dst = folder / f"LockAndLand-backup-{datetime.now().strftime('%Y-%m-%d')}.zip"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for src, arc in files:
+            z.write(src, arc)
+    dst = folder / f"LockAndLand-backup-{datetime.now().strftime('%Y-%m-%d')}{EXPORT_SUFFIX}"
     part = dst.with_name(dst.name + ".part")
     try:
-        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
-            for src, arc in files:
-                z.write(src, arc)
+        part.write_bytes(seal(buf.getvalue()))
         os.replace(part, dst)
     finally:
         part.unlink(missing_ok=True)
     log.info("exported %d files to %s", len(files), dst.name)
+    from . import audit
+    audit.event("backup exported", dst.name)
     return {"path": str(dst), "files": len(files), "database": db}
+
+
+def import_export(path: str | Path) -> dict:
+    """Unpack an exported backup into this data folder: the database backup joins Daily check and backups (pick it
+    there to restore), facts/, cv/ and config.yaml are put in place; a file that would be replaced is kept next to it
+    as <name>.before-import-<time>. Takes .llbackup files (needs the same database key) and older plain .zip ones."""
+    home = DATA.parent
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise ValueError("Pick an exported backup file")
+    if path.stat().st_size > MAX_IMPORT_BYTES:
+        raise ValueError("That file is too big to be a Lock & Land backup")
+    raw = path.read_bytes()
+    data = raw if raw[:4] == b"PK\x03\x04" else unseal(raw)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    put, kept, db = [], [], None
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            name = info.filename.replace("\\", "/")
+            parts = name.split("/")
+            if info.is_dir() or name.startswith("/") or ".." in parts or ":" in name:
+                continue
+            if name != "config.yaml" and not name.startswith(_IMPORTABLE):
+                continue
+            if name.startswith("data/backups/") and (len(parts) != 3 or not parts[2].endswith(".db")):
+                continue
+            dst = home / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.exists():
+                aside = dst.with_name(f"{dst.name}.before-import-{stamp}")
+                os.replace(dst, aside)
+                kept.append(aside.relative_to(home).as_posix())
+            with z.open(info) as src, open(dst, "wb") as out:
+                shutil.copyfileobj(src, out)
+            put.append(name)
+            if name.startswith("data/backups/"):
+                db = parts[2]
+    from . import audit
+    audit.event("backup imported", path.name)
+    return {"files": len(put), "database": db, "kept_aside": kept}

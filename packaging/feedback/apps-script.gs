@@ -35,7 +35,14 @@
  *   - attaches screenshots only when they are a complete PNG or JPEG (the app re-saves every screenshot as one of
  *     these): right first bytes AND right last bytes, so nothing can be hidden after the image; at most 5 MB.
  * Reply-To is set only to one plain, valid address that isn't this mailbox. Nothing is ever sent anywhere else.
+ *
+ * Retention (PRIVACY.md promises 180 days): purgeOldReports() moves report mails older than KEEP_DAYS to the Trash
+ * (Gmail empties it after 30 days). It only touches mails this script sent to itself whose subject looks like a
+ * report and whose text starts with the BANNER, so the maintainer's own mail is never touched. Set up once, in
+ * the script editor: select installPurgeTrigger in the function menu > Run, and allow the Gmail permission it asks
+ * for. It then runs every day by itself (Triggers, the clock icon, shows it).
  */
+const KEEP_DAYS = 180;
 const MAX_BODY_CHARS = 9 * 1024 * 1024;   // the whole request: 3 screenshots (5 MB) in base64 + logs + text
 const MAX_TEXT_CHARS = 50000;             // the report text (the app's form allows about 25,000 + device info)
 const MAX_LOG_CHARS = 1000000;
@@ -91,6 +98,32 @@ function doPost(e) {
     console.error(err);
     return reply_({ ok: false, error: 'server error' });
   }
+}
+
+// Moves report mails older than KEEP_DAYS to the Trash. Returns how many it moved. Runs daily (installPurgeTrigger).
+function purgeOldReports() {
+  const me = String(Session.getEffectiveUser().getEmail()).toLowerCase();
+  const cutoff = new Date(Date.now() - KEEP_DAYS * 24 * 3600 * 1000);
+  let moved = 0;
+  GmailApp.search('from:me older_than:' + KEEP_DAYS + 'd subject:"Lock & Land"', 0, 200).forEach(function (thread) {
+    thread.getMessages().forEach(function (m) {
+      const from = String(m.getFrom()).toLowerCase();
+      const mine = from === me || from.indexOf('<' + me + '>') >= 0;
+      if (!mine || m.getDate() >= cutoff || !KIND.test(String(m.getSubject()))) return;
+      if (String(m.getPlainBody()).indexOf(BANNER) !== 0) return;     // not a form report: never touched
+      m.moveToTrash();
+      moved++;
+    });
+  });
+  return moved;
+}
+
+// Run once by hand from the script editor: a daily trigger for purgeOldReports (replaces an older one).
+function installPurgeTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'purgeOldReports') ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger('purgeOldReports').timeBased().everyDays(1).atHour(3).create();
 }
 
 function doGet() {

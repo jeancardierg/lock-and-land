@@ -20,6 +20,12 @@ datas += collect_data_files("googleapiclient")
 datas += collect_data_files("certifi")
 datas += collect_data_files("docx")                # python-docx templates (reading Word CVs, writing tailored CVs)
 datas += collect_data_files("fpdf")                # fpdf2 colour profile (tailored CV PDFs)
+# Licence notices of everything bundled (MIT/BSD/MPL/LGPL ask for them in every copy), made from this build's packages
+import importlib.util as _ilu
+_tpn_spec = _ilu.spec_from_file_location("third_party_notices", ROOT / "packaging" / "third_party_notices.py")
+_tpn = _ilu.module_from_spec(_tpn_spec)
+_tpn_spec.loader.exec_module(_tpn)
+datas += [(str(_tpn.write(ROOT / "build" / "THIRD-PARTY-NOTICES.txt")), "."), (str(ROOT / "LICENSE"), ".")]
 
 LINUX = sys.platform.startswith("linux")
 # pywebview ships backends for every OS (GTK, Qt, CEF, Android): keep only this platform's (EdgeChromium/WinForms on

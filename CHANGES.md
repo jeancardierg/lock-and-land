@@ -1,5 +1,22 @@
 # v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 
+- **Privacy and security in line with ISO 27001, GDPR and CIS Controls.** A gap audit against all three found
+  nothing unsafe, and everything it found is now fixed (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md)):
+  - **Export backup now writes one encrypted file** (`.llbackup`) that opens only with your recovery key, so a lost
+    USB stick shows nothing. **Import exported backup** puts it back on a new computer. Older `.zip` exports still
+    import.
+  - **New: Delete everything** (Configuration > Advanced) removes the data folder, every keychain entry and start
+    at login, after a native confirmation.
+  - **Your data folder is private to your account**: mode 700 on Linux and macOS, and an owner-only permission list
+    on Windows when you keep it outside your user folder (for example on D:).
+  - **Disk encryption is now checked on Linux too** (LUKS), next to BitLocker and FileVault.
+  - Sensitive actions leave a `security:` line in the log (no secrets, no addresses).
+  - **PRIVACY.md** now names who is responsible for Report a problem, why reports are kept, who handles them
+    (Google, and Claude to sort them), where, and for how long: 180 days, then they are deleted automatically.
+  - **SECURITY.md** has a severity scale with fix times, and what happens if a key leaks or the mailbox is breached.
+  - Every installer includes the licence notices of everything it bundles (THIRD-PARTY-NOTICES.txt). Each release
+    carries a software bill of materials and GitHub build provenance; CodeQL checks the code on every change; the
+    tests can no longer reach the internet.
 - **Safer on Linux.** The questions the app asks before a risky step (sending an application email, showing the
   recovery key, restoring a backup, turning on AI assistants or the ChatGPT/Grok link) now really appear on Linux,
   through zenity or kdialog. With neither installed the step is refused with a message saying what to install,

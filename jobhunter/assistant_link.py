@@ -571,6 +571,8 @@ class _Handler(BaseHTTPRequestHandler):
                                          "for a new one.", g["client"], g), "text/html; charset=utf-8", _CSP)
         code = store().new_code(g["client"]["client_id"], g["redirect_uri"], g["code_challenge"], g["resource"])
         log.info("assistant link: approved %s", g["client"]["name"])
+        from . import audit
+        audit.event("assistant link approved", str(g["client"]["name"])[:80])
         return self._redirect(g["redirect_uri"], {"code": code, "state": g.get("state"), "iss": self.base})
 
     def _redirect(self, uri: str, params: dict):

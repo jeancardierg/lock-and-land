@@ -546,9 +546,24 @@ def backup_now() -> dict:
     return backup.daily(force=True)
 
 
+@router.post("/api/connections/erase")
+def erase(body: dict = Body(...)) -> dict:
+    """Configuration > Advanced > Delete everything. The page's own confirm, then the native Yes."""
+    if body.get("confirm") != "erase":
+        raise HTTPException(400, "Not confirmed")
+    from ..desktop.confirm import require
+    require("Delete ALL your Lock & Land data on this computer?",
+            "The data folder (CVs, facts, letters, jobs, backups, logs), every jobhunter keychain entry and start at "
+            "login are removed, then Lock & Land closes. This can't be undone.")
+    try:
+        return C.erase_everything()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.post("/api/connections/backup/export")
 def backup_export(body: dict = Body(...)) -> dict:
-    """One zip (encrypted database backup, facts/, cv/, config.yaml) in a folder you pick, e.g. on a USB stick."""
+    """One encrypted file (database backup, facts/, cv/, config.yaml) in a folder you pick, e.g. on a USB stick."""
     from .. import backup
     try:
         return backup.export(str(body.get("path") or ""))
