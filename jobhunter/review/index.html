@@ -204,9 +204,21 @@ const MODES={remote:'⟦Remote⟧',hybrid:'⟦Hybrid BCN⟧',onsite:'⟦On-site�
 // who hires you / how (employer_kind.py): badges, and the All jobs chips (a job shows when all its tags are on)
 const KB={ett:'⟦ETT⟧',consultancy:'⟦Consultancy⟧',recruiter:'⟦Recruiter⟧',freelance:'⟦Freelance⟧',fixed_term:'⟦Fixed-term⟧',none:'⟦No tag⟧'};
 const kb=j=>(j.kinds||[]).map(k=>`<span class="kb k-${esc(k.tag)}" title="${esc(k.why)}">${KB[k.tag]||esc(k.tag)}</span>`).join('');
-let F={q:'',group:'active',modes:['remote','hybrid','onsite','unknown'],kinds:Object.keys(KB),min:0,pay:0,src:'',sort:'best'};
-try{Object.assign(F,JSON.parse(localStorage.getItem('jh_filters')||'{}'))}catch(e){}
-if(!Array.isArray(F.kinds))F.kinds=Object.keys(KB);
+// The All jobs filters are saved between visits (localStorage = data folder\window\prefs.json in the app).
+const SORTS=['best','mode','new','pay'];
+const FD=()=>({q:'',group:'active',modes:Object.keys(MODES),kinds:Object.keys(KB),min:0,pay:0,src:'',sort:'best'});
+let F=FD();
+try{const s=JSON.parse(localStorage.getItem('jh_filters')||'{}');if(s&&typeof s==='object'&&!Array.isArray(s))Object.assign(F,s)}catch(e){}
+if(typeof F.q!=='string')F.q='';if(!(F.group in GROUPS))F.group='active';if(!SORTS.includes(F.sort))F.sort='best';
+F.min=+F.min||0;F.pay=+F.pay||0;if(typeof F.src!=='string')F.src='';
+// F.seen: the chips there were when the filters were saved. A chip a newer version adds starts on; one the user
+// switched off stays off. Saves from before F.seen existed can't tell the two apart, so they are kept as they are.
+for(const [key,all] of [['kinds',KB],['modes',MODES]]){const seen=F.seen&&Array.isArray(F.seen[key])?F.seen[key]:null;
+  if(!Array.isArray(F[key])){F[key]=Object.keys(all);continue}
+  F[key]=F[key].filter(k=>k in all);if(seen)for(const k of Object.keys(all))if(!seen.includes(k)&&!F[key].includes(k))F[key].push(k)}
+F.seen={kinds:Object.keys(KB),modes:Object.keys(MODES)};
+const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+const fCustom=()=>{const d=FD();return F.q.trim()!==''||F.group!==d.group||F.sort!==d.sort||F.min!==0||F.pay!==0||F.src!==''||!sameSet(F.kinds,d.kinds)||!sameSet(F.modes,d.modes)};
 const kindOk=j=>{const t=(j.kinds||[]).map(k=>k.tag);return t.length?t.every(x=>F.kinds.includes(x)):F.kinds.includes('none')};
 let kform=null;
 const saveF=()=>{try{localStorage.setItem('jh_filters',JSON.stringify(F))}catch(e){}};
@@ -221,7 +233,8 @@ function filtered(){const q=F.q.trim().toLowerCase(),g=GROUPS[F.group];
   else if(F.sort==='mode')r.sort((a,b)=>rank[a.mode]-rank[b.mode]||(b.score??-1)-(a.score??-1));
   else r.sort((a,b)=>(b.score??-1)-(a.score??-1));return r}
 function renderAll(){const m=$('#main');$('#bar').innerHTML='';if(!J){m.innerHTML='<div class="empty">⟦Loading…⟧</div>';return}
-  const srcs=[...new Set(J.map(j=>j.source))].sort(),cnt={};for(const j of J)for(const [g,st] of Object.entries(GROUPS))if(!st||st.includes(j.state))cnt[g]=(cnt[g]||0)+1;
+  const srcs=[...new Set(J.map(j=>j.source))].sort(),cnt={};
+  if(F.src&&!srcs.includes(F.src)){F.src='';saveF()}  // a saved source with no jobs left: the dropdown can't show it, so stop filtering by itfor(const j of J)for(const [g,st] of Object.entries(GROUPS))if(!st||st.includes(j.state))cnt[g]=(cnt[g]||0)+1;
   m.innerHTML=`<div class="filters"><input type="search" id="fq" placeholder="⟦Search title, company, place, text…⟧" value="${esc(F.q)}">
    <select id="fg">${Object.keys(GROUPS).map(g=>`<option value="${g}"${F.group===g?' selected':''}>${GL[g]} (${cnt[g]||0})</option>`).join('')}</select>
    <select id="fs"><option value="best"${F.sort==='best'?' selected':''}>⟦Best fit first⟧</option><option value="mode"${F.sort==='mode'?' selected':''}>⟦Remote first⟧</option><option value="new"${F.sort==='new'?' selected':''}>⟦Newest first⟧</option><option value="pay"${F.sort==='pay'?' selected':''}>⟦Highest pay first⟧</option></select></div>
@@ -239,7 +252,7 @@ function renderAll(){const m=$('#main');$('#bar').innerHTML='';if(!J){m.innerHTM
   document.querySelectorAll('.chipf[data-m]').forEach(c=>c.onclick=()=>{const k=c.dataset.m;F.modes=F.modes.includes(k)?F.modes.filter(x=>x!==k):[...F.modes,k];c.classList.toggle('on');saveF();list()});
   document.querySelectorAll('.chipf[data-k]').forEach(c=>{c.onclick=()=>{const k=c.dataset.k;F.kinds=F.kinds.includes(k)?F.kinds.filter(x=>x!==k):[...F.kinds,k];c.classList.toggle('on');saveF();list()};c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();c.click()}}});
   list()}
-function list(){const r=filtered(),box=$('#jl');$('#fcount small').textContent=`⟦${r.length} of ${J.length} jobs⟧`;
+function list(){const r=filtered(),box=$('#jl');$('#fcount small').innerHTML=`⟦${r.length} of ${J.length} jobs⟧`+(fCustom()?` · ⟦Filters saved for next time⟧ <button class="btn sm" data-click="resetFilters">⟦Reset⟧</button>`:'');
   if(!r.length){box.innerHTML='⟦<div class="empty">No jobs match these filters.</div>⟧';return}
   box.innerHTML=r.slice(0,400).map(j=>{const sc=j.score,cl=sc==null?'lo':sc>=P.draft_score?'hi':sc>=60?'mid':'lo';
    return `<div class="jr" ${jhOn('click','toggleJ',j.id)}><div class="sc ${cl}">${sc??'–'}</div><div><div class="t">${esc(j.title)}${kb(j)}</div><div class="sub">${coName(j,'all_jobs')} · ${esc(j.location)}${j.posted?' · '+esc(j.posted):''}</div></div>
@@ -254,7 +267,7 @@ function detail(j){const st=j.state,canDraft=['scored','failed','relocation','qu
   ${['filtered','rejected'].includes(st)?`<button class="btn" ${jhOn('click','jact',j.id,'restore')}>⟦Bring back⟧</button>`:''}
   ${canSkip?`<button class="btn" ${jhOn('click','jact',j.id,'reject',{reason:'skipped from list'})}>⟦Skip⟧</button>`:''}
   ${canApplied?`<button class="btn" ${jhOn('click','markApplied',j.id)}>⟦I applied⟧</button>`:''}</div></div>`}
-function resetFilters(){F={q:'',group:'active',modes:['remote','hybrid','onsite','unknown'],kinds:Object.keys(KB),min:0,pay:0,src:'',sort:'best'};saveF();renderAll()}
+function resetFilters(){F={...FD(),seen:{kinds:Object.keys(KB),modes:Object.keys(MODES)}};saveF();renderAll()}
 function kindBox(j){const ks=j.kinds||[],emp=(ks.find(k=>['ett','consultancy','recruiter'].includes(k.tag))||{}).tag||'none',free=ks.some(k=>k.tag==='freelance');
   return `<div class="kbox"><small>${ks.length?ks.map(k=>`<span class="kb k-${esc(k.tag)}">${KB[k.tag]||esc(k.tag)}</span> ${esc(k.why.replace(/^[^:]+:\s*/,''))}`).join('<br>'):'<span class="muted">⟦No employer or contract tag.⟧</span>'}</small>
   <button class="btn sm" ${jhOn('click','kindForm',j.id)} aria-expanded="${kform===j.id}">⟦Not right?⟧</button>
