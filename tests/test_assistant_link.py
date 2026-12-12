@@ -303,6 +303,49 @@ def test_too_many_connections_get_503(link, monkeypatch):
     assert _req(link, "GET", "/.well-known/oauth-authorization-server")[0] == 200
 
 
+def test_503_survives_an_unread_request_with_a_body(link, monkeypatch):
+    """Windows CI 12 Dec 2026: the 503 was sent and the socket closed before the caller's request was read, so
+    Windows reset the connection (WinError 10053) and the caller never saw the 503. A request with a body that the
+    server never reads makes the old code reset on every platform."""
+    import time
+    srv = L._state["server"]
+    held = [srv.slots.acquire(blocking=False) for _ in range(L.MAX_THREADS)]
+    assert all(held)
+    real_get_request = srv.get_request
+
+    def slow_accept():                           # make sure our whole request is waiting before the server answers
+        time.sleep(0.3)
+        return real_get_request()
+
+    monkeypatch.setattr(srv, "get_request", slow_accept)
+    try:
+        s = socket.create_connection(("127.0.0.1", link["port"]), timeout=5)
+        body = b"x" * 20000
+        s.sendall(b"POST /register HTTP/1.1\r\nHost: " + urlsplit(PUBLIC).netloc.encode() +
+                  b"\r\nContent-Type: application/json\r\nContent-Length: " + str(len(body)).encode() +
+                  b"\r\n\r\n" + body)
+        data = b""
+        while True:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        s.close()
+        assert data.startswith(b"HTTP/1.1 503")
+        for _ in range(50):                      # the 503 helper thread gives its slot back
+            got = [srv.reject_slots.acquire(blocking=False) for _ in range(L.MAX_REJECTS)]
+            for ok in got:
+                if ok:
+                    srv.reject_slots.release()
+            if all(got):
+                break
+            time.sleep(0.05)
+        assert all(got)
+    finally:
+        for _ in held:
+            srv.slots.release()
+
+
 def test_unknown_return_address_warns_and_needs_a_tick(link):
     """Review 10 Dec 2026, finding 5: anyone can register as "ChatGPT" with their own return address."""
     evil = "https://collector.example/cb"
