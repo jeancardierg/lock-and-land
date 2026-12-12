@@ -15,6 +15,11 @@
   to the job count says "Filters saved for next time" with a Reset button whenever they differ from the defaults. A
   saved source with no jobs left no longer hides everything while the menu says "All sources", and a filter chip
   added by a newer version starts switched on instead of quietly hiding those jobs.
+- **The Muse shows as Paused, not Failing.** The Muse closed its free jobs API in November 2026 (every request
+  now answers "not found", and its search pages sit behind a browser check Lock & Land doesn't get around). The
+  source stays in the list, marked Paused with a plain explanation, is looked at once a day instead of every fetch,
+  and starts working again by itself if The Muse brings the API back. A site whose free feed is closed no longer
+  counts as a failure or sends a "failing" alert.
 - The paused phone app is no longer in the repository; about 70 lines of unused code are gone.
 - **Dependencies brought up to date, and kept there.** GitHub Actions moved to their Node 24 releases (checkout v7,
   setup-python v7, upload-artifact v7, download-artifact v8), which ends the Node.js 20 deprecation warning. Python:

@@ -143,7 +143,7 @@ const KEYHOW={
   nav:{what:'⟦Norway: every job on arbeidsplassen.no. Free, no account needed.⟧',steps:['⟦Nothing to do: Lock &amp; Land uses the free public token NAV publishes.⟧','⟦Only if you already have your own token from NAV (they send one when you email them and accept their terms): paste it below and press <b>Save</b>.⟧']},
   tyomarkkinatori:{what:'⟦Finland: every job on Työmarkkinatori. Free after you apply for access.⟧',steps:[`⟦Read the terms and send the activation notice (käyttöönottoilmoitus) at⟧ ${ext('https://tyomarkkinatori.fi/ohjeet-ja-tuki/rajapinnat/tyopaikkailmoitusten-rajapinnat/hakurajapinnan-kuvaus-ja-ohjeistus','tyomarkkinatori.fi')}.`,'⟦KEHA-keskus sends your credentials securely (they may ask for your IP address).⟧','⟦Paste the key or token below and press <b>Save</b>, then turn the source on.⟧']},
   findwork:{what:'⟦Mostly tech jobs. Free.⟧',steps:[`⟦Create a free account at⟧ ${ext('https://findwork.dev/','findwork.dev')}.`,'⟦Your <b>API key</b> is on your account page.⟧','⟦Paste it below and press <b>Save</b>.⟧']},
-  themuse:{what:'⟦Works without a key. A free key only helps if The Muse starts refusing searches.⟧',steps:[`⟦Optional: get a free key at⟧ ${ext('https://www.themuse.com/developers','themuse.com/developers')}.`]},
+  themuse:{what:'⟦Every kind of job, mostly US and some Europe. No key needed.⟧',steps:['⟦Only if you already have a key from The Muse: paste it below. New keys are no longer handed out.⟧']},
 };
 function stepsHtml(list){return `<ol class="steps">${list.map(s=>`<li>${s}</li>`).join('')}</ol>`}
 function render(soft){
@@ -183,10 +183,12 @@ function render(soft){
     if(s.paid) st=pill('mute','⟦Paid, optional⟧')+' '+(s.state==='ok'?pill('ok','⟦Keys saved⟧'):'');
     if(!s.enabled) st=pill('mute','⟦Off⟧')+' '+st;
     if(s.user_set) st+=' '+pill('warn','⟦Your choice⟧');else if(s.managed&&s.suggested) st+=' '+pill('ok','⟦Suggested⟧');
+    if(s.paused&&s.enabled) st+=' '+pill('warn','⟦Paused⟧');
     if(s.fails>=3) st+=' '+pill('bad','⟦Failing⟧');
     const how=KEYHOW[s.key], t=TESTS[s.key];
     let extra=`<div class="row"><button class="btn" ${jhOn('click','toggleSource',s.key,!s.enabled)}>${s.enabled?'⟦Turn off⟧':'⟦Turn on⟧'}</button></div>`;
     if(s.fails>=3) extra+=`<p class="bad"><small>&#9888; ⟦The last ${s.fails} fetches failed. It stays on and is tried again on the next fetch.⟧</small></p>`;
+    if(s.paused&&s.enabled) extra+=`<p class="warn"><small>⟦This site has closed its free job feed. Nothing is wrong on your side. Lock &amp; Land checks once a day and uses it again as soon as it is back.⟧</small></p>`;
     if(s.key==='adzuna'&&s.usage) extra+=`<p><small>⟦Calls: ${s.usage.today}/${s.usage.per_day} today · ${s.usage.month}/${s.usage.per_month} this month⟧${s.usage.blocked?` · <b class="warn">${esc(s.usage.blocked)}</b>`:''}</small></p>`;
     if(s.secret){
       const body=`${how?stepsHtml(how.steps):''}<div class="row"><input type="password" id="key_${s.key}" placeholder="⟦Paste the ${esc(s.name.replace(/ \(.*\)/,''))} key here${s.optional_key?' (optional)':''}⟧" autocomplete="off"><button class="btn go" ${jhOn('click','saveKey',s.key,s.secret)}>⟦Save⟧</button>${s.state==='ok'&&s.key!=='themuse'?`<button class="btn" ${jhOn('click','testKey',s.key)}>⟦Test⟧</button>`:''}</div>`;

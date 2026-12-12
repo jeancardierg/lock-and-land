@@ -48,8 +48,8 @@ SOURCES = {
     "hnhiring": {"name": "HN Who's Hiring", "auth": "public",
                  "note": "The monthly Hacker News hiring thread. Free, no key. Mostly tech and startups."},
     "themuse": {"name": "The Muse", "auth": "public", "secret": "MUSE_API_KEY", "optional_key": True,
-                "note": "Every kind of job, mostly US and some Europe. No key needed; a free key from "
-                        "themuse.com/developers raises the rate limit. (Its API was down in Nov 2026.)"},
+                "note": "Every kind of job, mostly US and some Europe. No key needed. The Muse closed its free "
+                        "jobs API in November 2026, so it is paused and checked once a day in case it comes back."},
     "careerjet": {"name": "Careerjet", "auth": "api_key", "secret": "CAREERJET_API_KEY",
                   "note": "Every sector, about 70 countries: searches the country you live in and the ones you'd "
                           "move to. Free publisher key: sign up at careerjet.com/partners (Publisher)."},
@@ -908,16 +908,18 @@ def ensure_home() -> None:
 def status(refresh: bool = False) -> dict:
     cfg = load_config()
     from .i18n import t
-    from .sources import fail_counts, select
+    from .sources import fail_counts, paused_sources, select
     eff = select.effective(cfg)
     fails = fail_counts()
+    paused = paused_sources()
     sources = []
     for key, meta in SOURCES.items():
         e = eff.get(key) or {}
         s = {"key": key, **meta, "name": t(meta["name"]), "note": t(meta["note"]),  # in the app's language
              "enabled": bool(e.get("enabled")), "suggested": e.get("suggested"),
              "why": e.get("why", ""), "user_set": bool(e.get("user_set")), "relevant": e.get("relevant", True),
-             "managed": e.get("managed", False), "fails": fails.get(key, 0)}
+             "managed": e.get("managed", False), "fails": fails.get(key, 0),
+             "paused": key in paused}
         src_cfg = cfg.get("sources") or {}
         s["extra_secrets"] = extra_secrets(key, cfg)
         if key == "job_alerts":

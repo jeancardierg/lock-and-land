@@ -449,7 +449,6 @@
  "Optional. Free keys for Jooble and others find many more jobs where you live.": "Opcional. Las claves gratuitas de Jooble y otras encuentran muchas más ofertas donde vives.",
  "Optional. Reads job alerts and recruiter emails, and sends the applications you approve.": "Opcional. Lee alertas de empleo y correos de reclutadores, y envía las candidaturas que apruebes.",
  "Optional. With Gmail connected, Lock &amp; Land reads LinkedIn job alerts and recruiter emails, and sends the applications you approve. Without it you still get jobs and letters.": "Opcional. Con Gmail conectado, Lock &amp; Land lee las alertas de empleo de LinkedIn y los correos de reclutadores, y envía las candidaturas que apruebes. Sin él sigues recibiendo ofertas y cartas.",
- "Optional: get a free key at": "Opcional: consigue una clave gratuita en",
  "Paid, optional": "De pago, opcional",
  "Partly on CPU": "En parte en la CPU",
  "Password copied.": "Contraseña copiada.",
@@ -688,7 +687,6 @@
  "Withdrawn": "Retirada",
  "Words a job title must contain": "Palabras que debe tener el título del puesto",
  "Work mode": "Modalidad de trabajo",
- "Works without a key. A free key only helps if The Muse starts refusing searches.": "Funciona sin clave. Una clave gratuita solo ayuda si The Muse empieza a rechazar búsquedas.",
  "Works, slow": "Funciona, lento",
  "Write letter": "Escribir carta",
  "Yes": "Sí",
@@ -1059,7 +1057,6 @@
  "Free remote-jobs site, no key.": "Web gratuita de empleo en remoto, sin clave.",
  "Free remote-jobs site, no key. Checked twice a day.": "Web gratuita de empleo en remoto, sin clave. Se consulta dos veces al día.",
  "The monthly Hacker News hiring thread. Free, no key. Mostly tech and startups.": "El hilo mensual de ofertas de Hacker News. Gratis, sin clave. Sobre todo tecnología y startups.",
- "Every kind of job, mostly US and some Europe. No key needed; a free key from themuse.com/developers raises the rate limit. (Its API was down in Nov 2026.)": "Todo tipo de empleos, sobre todo en EE. UU. y algo en Europa. No hace falta clave; una clave gratuita de themuse.com/developers sube el límite de consultas. (Su API estaba caída en noviembre de 2026.)",
  "Every sector, about 70 countries: searches the country you live in and the ones you'd move to. Free publisher key: sign up at careerjet.com/partners (Publisher).": "Todos los sectores, unos 70 países: busca en el país donde vives y en los que te mudarías. Clave de editor gratuita: regístrate en careerjet.com/partners (Publisher).",
  "Mostly tech jobs from several boards. Free key: create an account at findwork.dev, the key is on your account page.": "Sobre todo empleos tecnológicos de varias webs. Clave gratuita: crea una cuenta en findwork.dev; la clave está en la página de tu cuenta.",
  "Get on Board (Latin America)": "Get on Board (Latinoamérica)",
@@ -1226,5 +1223,9 @@
  "enabled must be true or false and public_url text": "enabled debe ser true o false y public_url un texto",
  "The address must look like https://name.trycloudflare.com (https, no path).": "La dirección debe tener la forma https://nombre.trycloudflare.com (https, sin ruta).",
  "Turn on the link for ChatGPT and Grok first.": "Activa primero el enlace para ChatGPT y Grok.",
- "Every assistant is disconnected. Add them again to reconnect.": "Todos los asistentes están desconectados. Vuelve a añadirlos para reconectar."
+ "Every assistant is disconnected. Add them again to reconnect.": "Todos los asistentes están desconectados. Vuelve a añadirlos para reconectar.",
+ "Every kind of job, mostly US and some Europe. No key needed.": "Todo tipo de empleos, sobre todo en EE. UU. y algo en Europa. No necesita clave.",
+ "Only if you already have a key from The Muse: paste it below. New keys are no longer handed out.": "Solo si ya tienes una clave de The Muse: pégala abajo. Ya no se dan claves nuevas.",
+ "This site has closed its free job feed. Nothing is wrong on your side. Lock &amp; Land checks once a day and uses it again as soon as it is back.": "Este sitio ha cerrado su canal gratuito de empleos. No es un problema tuyo. Lock &amp; Land lo comprueba una vez al día y lo vuelve a usar en cuanto vuelva.",
+ "Every kind of job, mostly US and some Europe. No key needed. The Muse closed its free jobs API in November 2026, so it is paused and checked once a day in case it comes back.": "Todo tipo de empleos, sobre todo en EE. UU. y algo en Europa. No necesita clave. The Muse cerró su API gratuita de empleos en noviembre de 2026, así que está en pausa y se comprueba una vez al día por si vuelve."
 }
