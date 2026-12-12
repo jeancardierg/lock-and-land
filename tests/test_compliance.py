@@ -132,7 +132,8 @@ def test_4_windows_folder_outside_the_profile_gets_an_owner_only_acl(tmp_path, m
     assert folder_access.restrict(outside) == "changed"
     assert calls[0][:4] == ["icacls", str(outside), "/inheritance:r", "/grant:r"]
     assert "*S-1-5-21-1-2-3-1001:(OI)(CI)F" in calls[0] and "*S-1-5-18:(OI)(CI)F" in calls[0]
-    assert not any("S-1-5-11" in c or "Users" in c for c in calls[0])  # never Authenticated Users or Users
+    grants = [c for c in calls[0] if ":(" in c]
+    assert grants == ["*S-1-5-21-1-2-3-1001:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"]  # nobody else (no Users group)
     assert folder_access.restrict(outside) == "ok" and len(calls) == 1  # remembered: once per folder
     inside = tmp_path / "profile" / "AppData" / "Local" / "jobhunter"
     inside.mkdir(parents=True)
