@@ -14,6 +14,7 @@ from .. import connections as C
 from .. import telegram_setup
 from . import fields
 from .. import secrets
+from ..errors import describe
 from ..config import load_config
 from ..i18n import t as tr
 
@@ -217,7 +218,8 @@ def adzuna(body: dict = Body(...)) -> dict:
     try:
         return C.adzuna_test(load_config())
     except Exception as e:
-        return {"ok": False, "detail": f"saved, but the test call failed: {e}"}
+        log.warning("adzuna test failed: %s", e)   # the log filter hides the key; the page gets plain words
+        return {"ok": False, "detail": f"saved, but the test call failed: {describe(e)}"}
 
 
 @router.post("/api/connections/adzuna/test")
@@ -225,7 +227,8 @@ def adzuna_test() -> dict:
     try:
         return C.adzuna_test(load_config())
     except Exception as e:
-        return {"ok": False, "detail": str(e)}
+        log.warning("adzuna test failed: %s", e)
+        return {"ok": False, "detail": describe(e)}
 
 
 @router.post("/api/connections/gmail/client")

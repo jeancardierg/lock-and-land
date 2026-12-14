@@ -18,6 +18,8 @@ import os
 import re
 from pathlib import Path
 
+from .errors import one_line
+
 log = logging.getLogger(__name__)
 SERVICE = "jobhunter"
 CHUNK = 900  # characters per entry; Windows stores UTF-16, 900 chars stays well under 2560 bytes
@@ -46,7 +48,7 @@ def backend_name() -> str:
         k = _kr().get_keyring()
         return f"{type(k).__module__}.{type(k).__name__}"
     except Exception as e:
-        return f"unavailable: {e}"
+        return f"unavailable ({type(e).__name__})"
 
 
 def get(name: str) -> str | None:
@@ -125,14 +127,15 @@ def redact(text) -> str:
 
 
 class RedactFilter:
-    """logging filter: run every record's final message through redact()."""
+    """logging filter: run every record's final message through redact(), and keep it on one line (one_line) so text
+    from outside can't forge extra log lines. Tracebacks (exc_text) keep their own line breaks."""
 
     def filter(self, record) -> bool:
         try:
             msg = record.getMessage()
         except Exception:
             return True
-        clean = redact(msg)
+        clean = one_line(redact(msg))
         if record.exc_info and not record.exc_text:
             import logging
             record.exc_text = logging.Formatter().formatException(record.exc_info)
@@ -231,7 +234,7 @@ def wipe(path: Path) -> None:
     except FileNotFoundError:
         pass
     except PermissionError:
-        log.warning("could not wipe %s (no delete permission); remove it by hand", path)
+        log.warning("could not wipe %s (no delete permission); remove it by hand", one_line(path))
 
 
 def import_legacy(env_file: Path | None = None, token_file: Path | None = None, creds_file: Path | None = None,

@@ -17,6 +17,12 @@
   - Every installer includes the licence notices of everything it bundles (THIRD-PARTY-NOTICES.txt). Each release
     carries a software bill of materials and GitHub build provenance; CodeQL checks the code on every change; the
     tests can no longer reach the internet.
+- **Code scanning clean-up.** All 62 CodeQL alerts were checked (see [docs/code-scanning.md](docs/code-scanning.md)):
+  - If the Adzuna key test failed, the error on the Configuration page could include your Adzuna key. Error messages
+    on the pages are now short plain words ("the service answered HTTP 500", "could not connect"); the details go to
+    the log, which hides keys.
+  - Text from outside (an AI assistant's tool name, a file or backup name) can no longer add fake lines to the log.
+  - Pasting a CV with odd spacing can no longer freeze the setup step; email checks are faster on long input.
 - **Safer on Linux.** The questions the app asks before a risky step (sending an application email, showing the
   recovery key, restoring a backup, turning on AI assistants or the ChatGPT/Grok link) now really appear on Linux,
   through zenity or kdialog. With neither installed the step is refused with a message saying what to install,

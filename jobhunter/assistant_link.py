@@ -37,6 +37,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from .errors import one_line
+
 log = logging.getLogger("jobhunter.assistant_link")
 
 DEFAULT_PORT = 8504
@@ -400,7 +402,7 @@ class _Relay:
         try:
             return _pool().submit(run).result(timeout=120)
         except Exception as e:   # the tool itself failed (logged), or took too long
-            log.warning("assistant link: tool %s failed (%s)", str(name)[:40], type(e).__name__)
+            log.warning("assistant link: tool %s failed (%s)", one_line(str(name)[:40]), type(e).__name__)
             return {"error": "Lock & Land could not answer that."}
 
 
@@ -505,7 +507,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._mcp()
             return self._send(404, {"error": "not_found"})
         except Exception as e:
-            log.exception("assistant link %s %s failed", method, path)
+            log.exception("assistant link %s %s failed", one_line(method), one_line(path[:200]))
             return self._send(500, {"error": "server_error", "error_description": type(e).__name__})
 
     # ---- OAuth

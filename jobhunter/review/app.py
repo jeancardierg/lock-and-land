@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from .. import accounts, company_links, employer_kind, fit, gmail, grounding, master, sqldb
 from ..config import attachment_problem, cv_attachment, load_config
 from ..db import DB
+from ..textcheck import is_email
 from ..routing import route
 from ..i18n import lang as tr_lang
 from ..i18n import t as tr
@@ -169,7 +170,7 @@ def card(db: DB, job, cfg: dict) -> dict:
         try:
             out["recipient"] = gmail.single_recipient(job["apply_email"])
         except gmail.SendBlocked as e:
-            out["recipient_problem"] = str(e)
+            out["recipient_problem"] = e.text
     return out
 
 
@@ -682,7 +683,7 @@ def add_job(body: dict = Body(...)) -> dict:
     if body.get("url") and not url:
         raise HTTPException(400, tr("The link must start with http:// or https://"))
     email = str(body.get("apply_email") or "").strip()
-    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", email, re.I):
+    if email and not is_email(email):
         raise HTTPException(400, tr("That email address doesn't look right."))
     loc = re.sub(r"\s+", " ", str(body.get("location") or "")).strip()[:120]
     remote = bool(re.search(r"(?i)\b(remote|fully remote|teletrabajo|remoto|100% remot)", f"{title} {loc} {text}"))

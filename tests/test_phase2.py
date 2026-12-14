@@ -4,6 +4,7 @@ import json
 import shutil
 import sqlite3
 from pathlib import Path
+from urllib.parse import urlsplit
 from unittest import mock
 
 import pytest
@@ -229,7 +230,8 @@ def test_linkedin_is_a_handoff_too(client, db, fake, tmp_path, monkeypatch):
     c, rv = client
     jid = ready(db, fake, tmp_path, source="linkedin", url="https://www.linkedin.com/jobs/view/1")
     r = c.post(f"/api/jobs/{jid}/approve", json={}).json()
-    assert r["open"].startswith("https://www.linkedin.com") and "own browser" in r["done"]
+    u = urlsplit(r["open"])
+    assert (u.scheme, u.hostname) == ("https", "www.linkedin.com") and "own browser" in r["done"]
 
 
 def test_hand_edit_is_revalidated(client, db, fake, tmp_path):

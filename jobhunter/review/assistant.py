@@ -34,7 +34,7 @@ def tool_call(name: str, request: Request, body: dict = Body(default={})) -> dic
     try:
         return {"result": A.call(name, body.get("args") if isinstance(body, dict) else None, client)}
     except A.ToolError as e:
-        return {"error": str(e)}
+        return {"error": e.text}
 
 
 @router.get("/api/assistant")

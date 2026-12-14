@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import sqldb
 from .config import DATA
+from .errors import one_line
 
 log = logging.getLogger(__name__)
 KEEP = 7         # days of history
@@ -88,7 +89,8 @@ def daily(force: bool = False, path: Path | None = None) -> dict:
         conn = sqldb.connect(path, timeout=30)
         res = [r[0] for r in conn.execute("PRAGMA quick_check").fetchall()]
     except Exception as e:
-        return {"health": _write_health(False, f"could not open the database: {e}")}
+        log.warning("backup: could not open the database: %s", e)
+        return {"health": _write_health(False, f"could not open the database ({type(e).__name__})")}
     if res != ["ok"]:
         conn.close()
         log.error("database check failed: %s", res[:5])
@@ -186,7 +188,7 @@ def request_restore(name: str) -> dict:
         conn = sqldb.connect(src)
         ok = conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
     except Exception as e:  # not a database, damaged, or locked with another key
-        log.warning("restore: %s can't be read: %s", name, e)
+        log.warning("restore: %s can't be read: %s", one_line(name), one_line(e))
         ok = False
     finally:
         if conn is not None:

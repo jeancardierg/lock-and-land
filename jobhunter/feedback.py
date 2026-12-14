@@ -35,6 +35,8 @@ from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import quote
 
+from .textcheck import is_email
+
 log = logging.getLogger(__name__)
 
 # The feedback inbox and its Apps Script web app. Set both once the feedback Gmail account exists; config.yaml
@@ -323,7 +325,7 @@ def build(form: dict, cfg: dict | None = None) -> dict:
     if not text["what"]:
         raise ReportError("Describe what happened or what you'd like.")
     reply = str(form.get("reply_to") or "").strip()
-    if reply and not re.fullmatch(r"[^@\s<>\"',;]+@[^@\s<>\"',;]+\.[A-Za-z]{2,}", reply):
+    if reply and not is_email(reply, forbid="<>\"',;"):
         raise ReportError("The reply email doesn't look right. Leave it empty if you don't want a reply.")
     images = form.get("images") or []
     if not isinstance(images, list) or len(images) > MAX_IMAGES:

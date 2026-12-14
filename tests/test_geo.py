@@ -2,6 +2,7 @@
 map pick keeps the home point and radius."""
 import shutil
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import requests
@@ -44,7 +45,7 @@ def test_search_is_cached_and_works_offline_from_cache(home, monkeypatch):
     r = geo.search("Barcel")
     assert r == [{"name": "Barcelona", "label": "Barcelona, Catalonia, Spain", "country": "Spain", "kind": "city",
                   "lat": 41.3874, "lon": 2.1686}]
-    assert "photon.komoot.io" in calls[0][0] and "LockAndLand" in calls[0][2]["User-Agent"]
+    assert urlsplit(calls[0][0]).hostname == "photon.komoot.io" and "LockAndLand" in calls[0][2]["User-Agent"]
     monkeypatch.setattr(geo, "_mem", None)  # a fresh start reads the cache file
 
     def offline(*a, **k):

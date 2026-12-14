@@ -24,6 +24,7 @@ from . import assistant_spec as spec
 from .assistant_spec import clean_client
 from .config import load_config
 from .db import DB, now
+from .errors import UserError, one_line
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ _ready: set[str] = set()
 _lock = threading.Lock()
 
 
-class ToolError(Exception):
+class ToolError(UserError):
     """A refusal the assistant should show the user as it is (plain words, no stack trace)."""
 
 
@@ -485,7 +486,7 @@ def decide(pid: int, confirm: bool) -> dict:
         _finish(db, pid, "failed", why)
         raise ToolError(why)
     except Exception as e:
-        log.exception("assistant proposal %s failed", pid)
+        log.exception("assistant proposal %s failed", one_line(pid))
         _finish(db, pid, "failed", f"{type(e).__name__}")
         raise ToolError(tr("That did not work: {error}", error=type(e).__name__))
     _finish(db, pid, "confirmed", msg or "")

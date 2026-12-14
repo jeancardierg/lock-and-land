@@ -21,6 +21,7 @@ from typing import Any, Iterator
 
 from . import secrets
 from .config import attachment_problem
+from .errors import UserError
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"]
 # The signed-in credentials (None = load them again). Each thread builds its own Gmail client from them: the client
@@ -34,7 +35,7 @@ NOT_SIGNED_IN = "Gmail not signed in. Open Configuration and press Sign in (or r
 EXPIRED = "Gmail sign-in expired or revoked. Open Configuration and press Sign in again (or run: jobhunter gmail-auth)"
 
 
-class SendBlocked(ValueError):
+class SendBlocked(UserError, ValueError):
     """Raised when a send would be unsafe (bad recipient, missing CV, ...)."""
 
 

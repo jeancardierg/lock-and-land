@@ -15,6 +15,7 @@ from pathlib import Path
 import requests
 
 from . import secrets, sqldb, telegram_setup
+from .errors import describe
 from .config import DATA, HOME, ROOT, app_config_dir, env, load_config
 
 log = logging.getLogger(__name__)
@@ -531,7 +532,7 @@ def _ollama_check(cfg: dict) -> dict:
         missing = llm.missing_models(cfg, names=llm.installed(cfg))
         return {"state": "ok" if not missing else "missing_models", "missing": missing, "host": llm.host(cfg)}
     except Exception as e:
-        return {"state": "down", "missing": [], "host": llm.host(cfg), "detail": str(e)}
+        return {"state": "down", "missing": [], "host": llm.host(cfg), "detail": describe(e)}
 
 
 def forget_ollama_state() -> None:
@@ -681,7 +682,7 @@ def disk_encryption_now(path: Path | None = None) -> dict:
         if sys.platform.startswith("linux"):
             return linux_disk_encryption(path)
     except Exception as e:
-        return {"tool": "?", "on": False, "detail": f"could not check: {e}"}
+        return {"tool": "?", "on": False, "detail": f"could not check: {describe(e)}"}
     return {"tool": "LUKS?", "on": None, "detail": "not checked on this OS"}
 
 

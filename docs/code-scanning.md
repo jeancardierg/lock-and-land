@@ -1,0 +1,51 @@
+# Code scanning review (14 Dec 2026)
+
+CodeQL (`security-extended`, Python and JavaScript, see `.github/workflows/codeql.yml`) reported 62 open alerts on
+main 55c4608. Each was checked by hand against the code. 30 were fixed in code, each with a regression test in
+`tests/test_code_scanning.py`. The other 32 are false positives and were dismissed with a link to this page. Reasons
+for each are given below, so that a later review can check them again.
+
+## Background: where "user-provided" values come from
+
+CodeQL counts any value that arrives through the app's own page routes (`jobhunter/review/*.py`) as coming from a
+user. Those routes:
+
+- are served to the app's own window in-process, and are never listened on a network port;
+- refuse any request whose Host is not local and any cross-site write (`_same_origin_only` in `review/app.py`), and
+  the Configuration routes also require a local peer and the `X-Jobhunter` header (`review/connections.py`);
+- ask a native Yes/No (`desktop/confirm.py`, which fails closed) before every risky step: moving the data folder,
+  restoring a backup, restoring the recovery key, Delete everything.
+
+So the "user" in those alerts is the person at the keyboard, choosing their own folders and files. The only route
+that faces the network is the opt-in assistant link (`assistant_link.py`, OAuth-protected). The log-injection fixes
+cover that route.
+
+## Fixed (30)
+
+| Rule | Alerts | Fix | Regression test |
+|---|---|---|---|
+| py/stack-trace-exposure | 9 | Pages show `errors.describe(e)` (based on the error type and HTTP status) or a message written for the user (`errors.UserError.text`). They never show `str(e)`, which for requests errors quotes the URL, including Adzuna's `app_key`. | `test_adzuna_test_error_never_shows_key`, `test_status_page_errors_never_show_exception_text`, `test_pdf_and_backup_problems_never_show_exception_text`, `test_telegram_proxy_and_tls_errors_never_show_exception_text`, `test_own_refusals_keep_their_words` |
+| py/log-injection | 8 | `errors.one_line()` at each spot. The log filter (`secrets.RedactFilter`) also keeps every message on one line, so this is covered everywhere. | `test_log_line_cannot_be_split`, `test_assistant_link_tool_name_cannot_split_log_line` |
+| py/polynomial-redos | 10 | Patterns rewritten so that no two parts can match the same characters: `profile_setup` headings and bullets, `cv_criteria.first_email`, `_looks_like_name`, `PLACE`. Email checks moved to `textcheck.is_email`, which uses no regex. | `test_cv_parsing_regex_is_linear`, `test_cv_parsing_results_unchanged`, `test_email_checks_are_linear`, `test_job_add_and_report_still_check_emails` |
+| py/bad-tag-filter, py/incomplete-url-substring-sanitization | 3 | Tests only. The script finder is now case-insensitive, and the URL checks compare `urlsplit(...).hostname`. | `test_script_finder_in_i18n_test_catches_upper_case_tags` |
+
+## False positives (32, dismissed)
+
+| Rule | Alerts | Where | Why it is safe |
+|---|---|---|---|
+| py/path-injection | 25 | `connections.py` (import of an older install, retire), `secrets.py` (wiping old plain secret files), `sqldb.py` (encrypting the imported database), `desktop/move.py` (moving the data folder), `backup.py` (export), `criteria.py` (CV file), `review/connections.py` (static files, CV upload) | The person chooses these folders, behind the protections listed above. A data folder or backup on any drive or network share is a supported use, so the paths cannot be limited to a single root. Backup restore only accepts a name from the real backup list (`backup.request_restore`). The static-files route resolves the path and checks that it stays inside its folder. The CV file name is reduced to `[A-Za-z0-9_-]`. |
+| py/command-line-injection | 1 | `desktop/confirm.py` | zenity or kdialog is started with an argument list and never through a shell. The text is HTML-escaped for zenity, and angle brackets are replaced for kdialog. The text always starts with a fixed question, never with a `-`. |
+| py/sql-injection | 1 | `connections.restore_key` | The recovery key is filtered to hex digits, and it must be exactly 64 of them before it goes into `PRAGMA key` (SQLCipher can't bind parameters in a PRAGMA). |
+| py/clear-text-logging-sensitive-data | 4 | `__main__.py` (`connections`, `profile`, `doctor` commands), `notify.telegram` | The CLI prints only whether each key is saved (true or false), plus counts. The Telegram warning is already redacted (`notify._redact`), and every log line goes through `secrets.RedactFilter`. |
+| py/clear-text-storage-sensitive-data | 1 | `notify._record` | The Telegram status file stores "Sent", or a reason with the bot token already removed. |
+
+## Re-checking
+
+Run the same scan locally with the CodeQL bundle (from github.com/github/codeql-action/releases):
+
+```
+codeql database create db --language=python --build-mode=none --source-root=.
+codeql database analyze db codeql/python-queries:codeql-suites/python-security-extended.qls --format=sarif-latest --output=py.sarif
+```
+
+After this change, only the 32 alerts listed above should remain. If an alert shows up that this page doesn't list, it is new and needs a review.
