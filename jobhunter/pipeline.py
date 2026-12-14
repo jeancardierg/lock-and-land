@@ -12,6 +12,7 @@ from typing import Any
 from . import employer_kind, enrich, fit, grounding, llm, master, rules, scoring
 from .config import DATA, cv_variant
 from .db import DB
+from .errors import one_line
 from .schemas import JobFacts, Question
 from .screening import Screener
 from .sources import LAST_STATS, SOURCE_ALERT_AFTER, fetch_all, record_source_results
@@ -274,7 +275,7 @@ def generate(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = No
         answers = Screener(cfg, prof, store).answer_all(questions, out.get("lang", "en"), job) if questions else []
     except Exception as e:
         if not isinstance(e, llm.Paused):
-            log.warning("generate failed job %s: %s", job_id, e)
+            log.warning("generate failed job %s: %s", one_line(job_id), one_line(e))
         interrupted = isinstance(e, llm.Paused) or _ollama_down(e)
         if interrupted and _keep_old_letter(db, job_id, was):
             return "needs_review"

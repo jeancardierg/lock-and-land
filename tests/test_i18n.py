@@ -88,7 +88,7 @@ def test_spanish_page_scripts_still_parse(page, tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node not installed: syntax check skipped")
-    for i, js in enumerate(re.findall(r"<script>(.*?)</script>", html, re.S)):
+    for i, js in enumerate(re.findall(r"<script>(.*?)</script\s*>", html, re.S | re.I)):
         f = tmp_path / f"{i}.js"
         f.write_text(js, encoding="utf-8")
         r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)

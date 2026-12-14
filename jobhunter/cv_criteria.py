@@ -48,9 +48,9 @@ YEAR_RANGE = re.compile(r"((?:19|20)\d{2})\s*(?:[-–—]|to|a|hasta)\s*((?:19|2
 
 SECTIONS = {"experience", "work experience", "summary", "profile", "about me", "contact", "skills", "education",
             "experiencia", "perfil", "resumen", "contacto", "formacion", "curriculum vitae", "cv", "resume"}
-PLACE = re.compile(r"(?:based in|located in|living in|location|ubicaci[oó]n|residencia|resido en|vivo en)\s*[:-]?\s*"
+PLACE = re.compile(r"(?:based in|located in|living in|location|ubicaci[oó]n|residencia|resido en|vivo en)(?:\s*[:-])?\s*"
                    r"([A-ZÀ-Ý][\wÀ-ÿ'’ -]{1,30}?)(?:,\s*([A-ZÀ-Ý][\wÀ-ÿ'’ -]{1,30}?))?\s*(?:[.|;()\n]|$)", re.I | re.M)
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_EMAIL_CHARS = "_.+-"
 PHONE = re.compile(r"(?<![\w])(\+?\d[\d ()./-]{7,}\d)(?![\w])")
 LINKEDIN = re.compile(r"(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/in/[\w%-]+/?", re.I)
 
@@ -75,6 +75,36 @@ SYSTEM = ("You read a CV and copy facts out of it into JSON. Copy words exactly 
 
 def _f(s: str) -> str:
     return re.sub(r"\s+", " ", lexicon.fold(s or "")).strip()
+
+
+def first_email(text: str) -> str:
+    """The first name@domain.tld in the text. Found from each @ outwards, because a regex searched over the whole text
+    ([\\w.+-]+@...) took time growing with the square of the length on a long run of + or . (code scanning)."""
+    for at in (i for i, c in enumerate(text) if c == "@"):
+        start = at
+        while start > 0 and (text[start - 1].isalnum() or text[start - 1] in _EMAIL_CHARS):
+            start -= 1
+        end = at + 1
+        while end < len(text) and (text[end].isalnum() or text[end] in "_.-"):
+            end += 1
+        labels = []
+        for part in text[at + 1:end].split("."):   # domain = 2+ labels, stopping at an empty one (".." or a final ".")
+            if not part:
+                break
+            labels.append(part)
+        if start < at and len(labels) >= 2:
+            return text[start:at + 1] + ".".join(labels)
+    return ""
+
+
+_NAME_PART = re.compile(r"[A-Za-zÀ-ÿ'’.-]+")
+
+
+def _looks_like_name(line: str) -> bool:
+    """2 to 5 words of letters, apostrophes, dots or hyphens, one space apart: how a CV usually starts. Checked word
+    by word, because one regex over the line took time growing with the square of its length (code scanning)."""
+    parts = line.split(" ")
+    return 2 <= len(parts) <= 5 and all(_NAME_PART.fullmatch(p) for p in parts)
 
 
 def _in(value: str, cv_folded: str) -> bool:
@@ -170,8 +200,7 @@ def extract(text: str, cfg: dict | None = None, use_ai: bool = True) -> dict:
     ai = _ai(cfg, text) if use_ai else {}
     v: dict = {}
 
-    m = EMAIL.search(text)
-    v["a_email"] = m.group(0) if m else ""
+    v["a_email"] = first_email(text)
     m = LINKEDIN.search(text)
     v["a_linkedin"] = ("https://" + re.sub(r"^https?://", "", m.group(0))) if m else ""
     phone = next((p.strip() for p in PHONE.findall(text) if 9 <= len(re.sub(r"\D", "", p)) <= 15
@@ -181,7 +210,7 @@ def extract(text: str, cfg: dict | None = None, use_ai: bool = True) -> dict:
     name = str(ai.get("full_name") or "").strip()
     if not (name and _in(name, cvf)):  # no model: a CV usually starts with the name
         first = lines[0] if lines else ""
-        name = first if re.fullmatch(r"[A-Za-zÀ-ÿ'’.-]+(?: [A-Za-zÀ-ÿ'’.-]+){1,4}", first) else ""
+        name = first if _looks_like_name(first) else ""
     v["a_name"] = name
 
     title = str(ai.get("current_title") or "").strip()

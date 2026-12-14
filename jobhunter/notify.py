@@ -117,10 +117,11 @@ def _call(token: str, method: str, **params) -> tuple[bool, object]:
     try:
         r = requests.post(f"{TG_API}/bot{token}/{method}", json=params or None, timeout=15)
     except requests.exceptions.ProxyError as e:
-        return False, "The proxy refused the connection to api.telegram.org: " + _redact(e, token)[:200]
+        log.warning("telegram: proxy refused: %s", _redact(e, token))
+        return False, "The proxy refused the connection to api.telegram.org. Check the proxy settings."
     except requests.exceptions.SSLError as e:
-        return False, ("Secure connection to Telegram failed (antivirus or company network inspecting HTTPS?): "
-                       + _redact(e, token)[:200])
+        log.warning("telegram: TLS failed: %s", _redact(e, token))
+        return False, "Secure connection to Telegram failed (antivirus or company network inspecting HTTPS?)."
     except requests.exceptions.RequestException as e:
         return False, ("Could not reach api.telegram.org. Check the internet connection, or whether a firewall, "
                        "VPN or company network blocks Telegram. (" + type(e).__name__ + ")")

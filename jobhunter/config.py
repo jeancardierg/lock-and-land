@@ -185,7 +185,7 @@ def _pdf_problem(p: str, mtime_ns: int, size: int) -> str | None:
         from pypdf import PdfReader
         text = "\n".join((pg.extract_text() or "") for pg in PdfReader(str(path)).pages)
     except Exception as e:  # unreadable PDF: block rather than send blind
-        return f"Could not read {path.name}: {e}"
+        return f"Could not read {path.name} ({type(e).__name__}). Export it again as a PDF."
     m = PLACEHOLDER_RE.search(text)
     if m:
         return f"{path.name} still contains the placeholder {m.group(0)}. Fill in your contact details and re-export."

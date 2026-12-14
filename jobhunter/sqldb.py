@@ -13,6 +13,8 @@ import logging
 import os
 from pathlib import Path
 
+from .errors import one_line
+
 log = logging.getLogger(__name__)
 
 try:
@@ -97,7 +99,7 @@ def encrypt_file(path: Path, key: str | None = None) -> dict:
     for side in (path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
         side.unlink(missing_ok=True)
     os.replace(tmp, path)
-    log.info("encrypted %s (%d tables)", path.name, len(after))
+    log.info("encrypted %s (%d tables)", one_line(path.name), len(after))
     return {"path": str(path), "tables": len(after), "rows": sum(after.values())}
 
 

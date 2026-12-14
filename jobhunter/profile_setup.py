@@ -12,10 +12,12 @@ from pathlib import Path
 
 from . import lexicon
 
-BULLET = re.compile(r"^\s*(?:[-*•▪◦·‣–]|\d+[.)])\s+(.*)$")
-SKILLS_HEAD = re.compile(r"^\s*#*\s*\**\s*(skills|key skills|technical skills|competencies|tools|software|"
+# Written so no two parts can match the same spaces (code scanning py/polynomial-redos, 14 Dec 2026): the old
+# ^\s*#*\s*\**\s* took 1.3 s on "#" + 5,000 spaces, growing with the square of the length.
+BULLET = re.compile(r"^\s*(?:[-*•▪◦·‣–]|\d+[.)])\s+(\S.*|)$")
+SKILLS_HEAD = re.compile(r"^\s*(?:#+\s*)?(?:\*+\s*)?(skills|key skills|technical skills|competencies|tools|software|"
                          r"habilidades|competencias|herramientas|conocimientos)\b", re.I)
-CERT_HEAD = re.compile(r"^\s*#*\s*\**\s*(certifications?|licen[cs]es|certificaciones|acreditaciones)\b", re.I)
+CERT_HEAD = re.compile(r"^\s*(?:#+\s*)?(?:\*+\s*)?(certifications?|licen[cs]es|certificaciones|acreditaciones)\b", re.I)
 HEAD = re.compile(r"^\s*(#{1,6}\s+|\*\*[^*]+\*\*\s*$|[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ &/]{3,}$)")
 
 
@@ -85,7 +87,7 @@ def _level(text: str) -> str:
 
 
 def _items(line: str) -> list[str]:
-    line = re.sub(r"^\s*#*\s*\**[^:]*:\s*", "", line) if ":" in line else line
+    line = line.split(":", 1)[1].lstrip() if ":" in line else line  # "Skills: a, b" -> "a, b"
     return [x.strip(" .*") for x in re.split(r"[,;|·•]", line) if 1 < len(x.strip(" .*")) < 50]
 
 

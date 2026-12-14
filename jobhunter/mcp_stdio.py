@@ -18,6 +18,7 @@ from typing import Any
 
 from . import __version__
 from . import assistant_spec as spec
+from .errors import one_line
 
 log = logging.getLogger("jobhunter.mcp")
 
@@ -93,7 +94,7 @@ class Server:
             if method == "resources/templates/list":
                 return _ok(mid, {"resourceTemplates": []})
         except Exception as e:   # never crash the helper: Claude would show the server as failed
-            log.exception("mcp %s failed", method)
+            log.exception("mcp %s failed", one_line(str(method)[:60]))
             return _err(mid, -32603, f"Internal error ({type(e).__name__})")
         return _err(mid, -32601, f"Method not found: {method[:60]}")
 
