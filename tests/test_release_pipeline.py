@@ -45,6 +45,21 @@ def test_lock_files_match_the_pins_and_carry_hashes():
         assert all("--hash=sha256:" in b for b in blocks if not b.startswith("#")), f"{lock}: a package has no hash"
 
 
+def _ver(s):
+    return tuple(int(p) for p in re.findall(r"\d+", s)[:3])
+
+
+def test_opentelemetry_146_is_only_pinned_with_a_fastapi_that_supports_it():
+    """Dependabot PR 40 (14 Dec 2026): opentelemetry-api 1.46.0 broke every request and fastapi < 0.165.2 imports
+    the deprecated opentelemetry._logs on 1.46.x. The two must move together, in every pin and lock file."""
+    for name in ("requirements.txt", "requirements-app.txt", "requirements.lock", "requirements-app.lock"):
+        pins = _pins((ROOT / name).read_text(encoding="utf-8"))
+        otel, fastapi = pins.get("opentelemetry-api"), pins.get("fastapi")
+        if otel and fastapi and _ver(otel) >= (1, 46, 0):
+            assert _ver(otel) != (1, 46, 0), f"{name}: opentelemetry-api 1.46.0 breaks every request"
+            assert _ver(fastapi) >= (0, 165, 2), f"{name}: opentelemetry-api {otel} needs fastapi 0.165.2+, has {fastapi}"
+
+
 def test_build_jobs_cannot_write_and_the_signing_job_has_no_write_token():
     wf = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8"))
     jobs = wf["jobs"]
