@@ -239,7 +239,7 @@ def test_migrations_upgrade_a_v02_database(tmp_path):
     row = db.conn.execute("SELECT state FROM jobs").fetchone()
     assert row[0] == "scored"  # v0.2 drafts are redrafted
     from jobhunter import migrate
-    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == migrate.TARGET == 4
+    assert db.conn.execute("PRAGMA user_version").fetchone()[0] == migrate.TARGET == 5
     assert "kind_json" in {r[1] for r in db.conn.execute("PRAGMA table_info(jobs)")}  # v4: employer/contract type
 
 

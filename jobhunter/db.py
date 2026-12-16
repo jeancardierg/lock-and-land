@@ -88,6 +88,7 @@ def _legacy_dedup_key(title: str, company: str | None) -> str | None:
 
 import threading
 
+LISTED_SQL = " AND listing IS NOT 'gone'"  # jobs whose ad is still up (or not known to be gone)
 _ready: set[str] = set()      # database files already created/migrated by this process
 _local = threading.local()    # DB.shared(): one connection per thread and file
 
@@ -139,6 +140,10 @@ class DB:
         key = dedup_key(job["title"], job.get("company"))
         keys = [key] + [k for k in [_legacy_dedup_key(job["title"], job.get("company"))] if k and k != key]
         if self.conn.execute(f"SELECT 1 FROM jobs WHERE dedup_key IN ({','.join('?' * len(keys))})", keys).fetchone():
+            # back in a feed: remember when it was last seen (a search board's result proves nothing more, so the
+            # "No longer listed" mark is left to listing.py's checks and full-board sweeps)
+            self._write("UPDATE jobs SET last_seen_at=? WHERE source=? AND external_id=?",
+                        (now(), job["source"], str(job["external_id"])))
             return False
         try:
             self._write(
@@ -172,12 +177,14 @@ class DB:
         self._write(f"UPDATE jobs SET {cols} WHERE id=?", (*fields.values(), job_id))
 
     # ---------- v0.3: states, applications, form runs ----------
-    def count_in_state(self, *states: str) -> int:
-        q = f"SELECT count(*) FROM jobs WHERE state IN ({','.join('?' * len(states))})"
+    def count_in_state(self, *states: str, listed: bool = False) -> int:
+        """listed=True leaves out jobs whose ad was taken down (listing.py)."""
+        q = f"SELECT count(*) FROM jobs WHERE state IN ({','.join('?' * len(states))})" + (LISTED_SQL if listed else "")
         return self.conn.execute(q, states).fetchone()[0]
 
-    def in_state(self, *states: str, order: str = "COALESCE(score, 0) DESC, id") -> list[sqlite3.Row]:
-        q = f"SELECT * FROM jobs WHERE state IN ({','.join('?' * len(states))}) ORDER BY {order}"
+    def in_state(self, *states: str, order: str = "COALESCE(score, 0) DESC, id", listed: bool = False) -> list[sqlite3.Row]:
+        q = (f"SELECT * FROM jobs WHERE state IN ({','.join('?' * len(states))})" + (LISTED_SQL if listed else "")
+             + f" ORDER BY {order}")
         return self.conn.execute(q, states).fetchall()
 
     def move(self, job_id: int, to: str, actor: str = "system", reason: str = "",

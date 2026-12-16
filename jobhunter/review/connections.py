@@ -108,6 +108,14 @@ def review_links(body: dict = Body(...)) -> dict:
         raise HTTPException(400, str(e))
 
 
+@router.post("/api/connections/listing")
+def listing_check(body: dict = Body(...)) -> dict:
+    try:
+        return C.set_listing_check(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.post("/api/connections/updates")
 def update_prefs(body: dict = Body(...)) -> dict:
     try:

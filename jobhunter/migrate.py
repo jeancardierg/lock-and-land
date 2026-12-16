@@ -2,6 +2,7 @@
 
 v1 = v0.2 schema. v2 = state machine, job_events, applications, form_runs, enrichment columns,
 LinkedIn title/company repair, WAL mode. v3 = jobs.enrich_json. v4 = jobs.kind_json (employer/contract type).
+v5 = jobs.listing, listing_json, listing_checked_at, last_seen_at (ads taken down: "No longer listed").
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pathlib import Path
 from .states import FROM_LEGACY
 
 log = logging.getLogger(__name__)
-TARGET = 4
+TARGET = 5
 
 
 def backup(path: Path) -> Path:
@@ -89,7 +90,17 @@ def _v4(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE jobs ADD COLUMN kind_json TEXT")
 
 
-STEPS = {2: _v2, 3: _v3, 4: _v4}
+def _v5(conn: sqlite3.Connection) -> None:
+    """No longer listed (listing.py): a mark beside the job's state, so state, Tracker stage and letters stay.
+    listing NULL = listed, 'gone' = the ad was taken down; listing_json = how, when and by whom."""
+    cols = _cols(conn, "jobs")
+    for name in ("listing", "listing_json", "listing_checked_at", "last_seen_at"):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_listing ON jobs(listing)")
+
+
+STEPS = {2: _v2, 3: _v3, 4: _v4, 5: _v5}
 
 
 def migrate(path: Path, make_backup: bool = True) -> dict:

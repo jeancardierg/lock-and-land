@@ -95,9 +95,19 @@ def _failed(db: DB, stage: str, job_id: int, e: BaseException) -> None:
 # ---------------- ingest ----------------
 
 def ingest(db: DB, cfg: dict) -> dict:
+    from .sources import watchlist
+    watchlist.BOARDS_SEEN.clear()
     n = sum(1 for job in fetch_all(cfg) if job.get("title") and db.upsert_job(job))
     _alert_failing_sources(cfg, record_source_results(LAST_STATS))
-    return {"new_jobs": n, "sources": dict(LAST_STATS)}
+    out = {"new_jobs": n, "sources": dict(LAST_STATS)}
+    if watchlist.BOARDS_SEEN:  # whole company boards were read: jobs gone from them were taken down
+        from . import listing
+        try:
+            if listing.enabled(cfg):
+                out.update(listing.sweep_boards(db, dict(watchlist.BOARDS_SEEN), watchlist.ID_PATTERN))
+        except Exception as e:  # never break fetching
+            log.warning("board sweep skipped: %s", e)
+    return out
 
 
 def _alert_failing_sources(cfg: dict, names: list[str]) -> None:
@@ -334,7 +344,7 @@ def letters_due(db: DB, threshold, limit: int) -> list[int]:
     """Ids of the scored jobs that get a letter now, best score first, at most limit: at or above the draft score,
     or (whatever the score) asked_by_you. One query instead of reading every scored job each tick."""
     return [r[0] for r in db.conn.execute(
-        "SELECT id FROM jobs j WHERE state='scored' AND (COALESCE(score, 0) >= ? OR EXISTS ("
+        "SELECT id FROM jobs j WHERE state='scored' AND listing IS NOT 'gone' AND (COALESCE(score, 0) >= ? OR EXISTS ("
         "SELECT 1 FROM job_events e WHERE e.id=(SELECT MAX(id) FROM job_events WHERE job_id=j.id) "
         "AND e.actor='jean' AND e.to_state='scored' AND substr(COALESCE(e.reason, ''), 1, ?)=?)) "
         "ORDER BY COALESCE(score, 0) DESC, id LIMIT ?", (threshold, len(REQUEUED), REQUEUED, limit))]
@@ -397,7 +407,7 @@ def prepare_batch(db: DB, cfg: dict, limit: int = 40) -> dict:
     out = {"prepared": 0, "filtered": 0, "relocation": 0, "errors": 0}
     wait_enrich = cfg.get("enrich", {}).get("enabled", True)
     picked = 0
-    for j in db.in_state("queued", order="id"):
+    for j in db.in_state("queued", order="id", listed=True):  # no GPU time for ads already taken down
         if picked >= limit:
             break
         if wait_enrich and not j["enrich_json"] and _fresh(j["fetched_at"]) and \
@@ -425,7 +435,7 @@ def prepare_batch(db: DB, cfg: dict, limit: int = 40) -> dict:
 def score_batch(db: DB, cfg: dict, limit: int = 40) -> dict:
     out = {"scored": 0, "errors": 0}
     prof, store = master.get(), Store(cfg)
-    for j in db.in_state("extracted", order="id")[:limit]:
+    for j in db.in_state("extracted", order="id", listed=True)[:limit]:
         if _paused():
             out["paused"] = True
             break

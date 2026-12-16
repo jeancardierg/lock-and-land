@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from .. import accounts, company_links, employer_kind, fit, gmail, grounding, master, sqldb
+from .. import accounts, company_links, employer_kind, fit, gmail, grounding, listing, master, sqldb
 from ..config import attachment_problem, cv_attachment, load_config
 from ..db import DB
 from ..textcheck import is_email
@@ -165,6 +165,7 @@ def card(db: DB, job, cfg: dict) -> dict:
         "tailored_cv": _cv_card(tcv), "tailored_cv_error": notes.get("tailored_cv_error"),
         "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
         "kinds": _kinds(job),
+        "listing": listing.shown(job, tr),
     }
     if r == "email":
         try:
@@ -215,12 +216,12 @@ def queue(open: int | None = None) -> dict:
     you have open, else the first); the others are a short entry and the page fetches /api/jobs/{id}/card when you
     move to them. Full cards are several KB each and this list reloads after every button press."""
     cfg, db = load_config(), _db()
-    rows = db.in_state("needs_review")
+    rows = db.in_state("needs_review", listed=True)  # an ad taken down leaves To review; its letter is kept
     show = open if any(j["id"] == open for j in rows) else (rows[0]["id"] if rows else None)
     review = [card(db, j, cfg) if j["id"] == show else
               {"id": j["id"], "title": j["title"], "company": j["company"], "location": j["location"]} for j in rows]
     waiting = [card(db, j, cfg) for j in db.in_state("awaiting_click", "needs_human", "approved", "submitting",
-                                                       order="updated_at")]
+                                                       order="updated_at", listed=True)]
     counts = dict(db.conn.execute("SELECT state, count(*) FROM jobs GROUP BY state").fetchall())
     prof = master.get() if master.exists() else None
     return {"review": review, "waiting": waiting, "counts": counts, "submitted_today": db.submitted_today(),
@@ -272,6 +273,7 @@ def list_row(j, cfg: dict, shown: dict | None = None, failed_why: dict | None = 
         "snippet": re.sub(r"\s+", " ", job.get("description") or "")[:600],
         "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
         "kinds": _kinds(job),
+        "listing": listing.shown(job, tr),
     }
 
 
@@ -326,6 +328,20 @@ def job_notes(job_id: int) -> dict:
     parts = {k: d.get(k, [])[:n] for k, n in (("reasons", 4), ("red_flags", 4), ("gaps", 6))}
     shown, _ = ai_text.localize(db, [x for v in parts.values() for x in v], wait=True)
     return {k: [shown.get(x, x) for x in v] for k, v in parts.items()}
+
+
+@app.post("/api/jobs/{job_id}/listing")
+def set_listing(job_id: int, body: dict = Body(...)) -> dict:
+    """Your "Mark as no longer listed" / "Still listed" buttons. Your choice wins over the automatic checks."""
+    db = _db()
+    _job(db, job_id)
+    gone = body.get("gone")
+    if not isinstance(gone, bool):
+        raise HTTPException(400, tr("Say gone: true or false."))
+    listing.mark(db, job_id, gone)
+    return {"done": tr("Moved to No longer listed. Everything about it is kept.") if gone
+            else tr("Back in All jobs. The automatic checks leave it alone from now on."),
+            "listing": listing.shown(db.job(job_id), tr)}
 
 
 @app.post("/api/jobs/{job_id}/restore")
