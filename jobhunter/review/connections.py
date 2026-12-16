@@ -562,6 +562,10 @@ def erase(body: dict = Body(...)) -> dict:
     """Configuration > Advanced > Delete everything. The page's own confirm, then the native Yes."""
     if body.get("confirm") != "erase":
         raise HTTPException(400, "Not confirmed")
+    try:  # a folder it would refuse is said before the Yes/No box, not after it (RC2: refused only after Yes)
+        C._erase_targets(C.HOME)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     from ..desktop.confirm import require
     require("Delete ALL your Lock & Land data on this computer?",
             "The data folder (CVs, facts, letters, jobs, backups, logs), every jobhunter keychain entry and start at "

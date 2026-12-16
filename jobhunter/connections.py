@@ -1029,14 +1029,23 @@ def status(refresh: bool = False) -> dict:
 
 # ---------------- delete everything ----------------
 
-def _erase_guard(home: Path) -> None:
-    """Refuse anything that isn't clearly a Lock & Land data folder: never a source checkout, a home folder or a
-    drive root."""
+def _erase_targets(home: Path) -> list[Path]:
+    """What Delete everything removes: the whole data folder when it is a folder of its own; when the data sits in
+    a shared folder (a drive root such as F:\\, your home folder, a folder with other files: RC2 Q1) only the
+    app's own entries in it (config.yaml and its backups, cv, facts, data, cache), never the rest. Refuses a source
+    checkout and anything without Lock & Land data."""
+    from .home_folder import has_app_data, is_app_entry, is_dedicated
     home = home.resolve()
-    if home == ROOT.resolve() or home == Path.home().resolve() or len(home.parts) < 3:
+    if home == ROOT.resolve():
         raise ValueError(f"Refusing to delete {home}: it is not a separate Lock & Land data folder")
     if not ((home / "data").is_dir() or (home / "config.yaml").is_file()):
         raise ValueError(f"Refusing to delete {home}: it does not look like a Lock & Land data folder")
+    if is_dedicated(home) and len(home.parts) >= 3 and home != Path.home().resolve():
+        return [home]
+    if not has_app_data(home):
+        raise ValueError(f"Refusing to delete {home}: it is not a separate Lock & Land data folder")
+    return sorted(e for e in home.iterdir() if is_app_entry(e.name))
+
 
 
 def keychain_names() -> list[str]:
@@ -1044,14 +1053,17 @@ def keychain_names() -> list[str]:
     return sorted(set(secrets.KNOWN) | {f"JOOBLE_API_KEY_{c}" for c in JOOBLE_SITE} | {"ATS_ACCOUNTS"})
 
 
-def erase_command(home: Path, pid: int) -> list[str]:
-    """A helper that waits for this app to exit, then deletes the data folder (open files can't go while it runs)."""
+def erase_command(home: Path | list[Path], pid: int) -> list[str]:
+    """A helper that waits for this app to exit, then deletes the data folder, or only the app's entries in a shared
+    folder (open files can't go while it runs)."""
+    targets = [Path(t) for t in (home if isinstance(home, list) else [home])]
     if sys.platform == "win32":
-        q = str(home).replace("'", "''")
+        qs = ",".join("'" + str(t).replace("'", "''") + "'" for t in targets)
         return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
                 f"Wait-Process -Id {pid} -Timeout 180 -ErrorAction SilentlyContinue; Start-Sleep 2; "
-                f"Remove-Item -LiteralPath '{q}' -Recurse -Force -ErrorAction SilentlyContinue"]
-    return ["sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 1; done; rm -rf -- "$2"', "sh", str(pid), str(home)]
+                f"Remove-Item -LiteralPath {qs} -Recurse -Force -ErrorAction SilentlyContinue"]
+    return ["sh", "-c", 'p="$1"; shift; while kill -0 "$p" 2>/dev/null; do sleep 1; done; rm -rf -- "$@"', "sh",
+            str(pid), *map(str, targets)]
 
 
 def _close_logs_under(home: Path) -> None:
@@ -1071,7 +1083,7 @@ def erase_everything() -> dict:
     import os
     from . import accounts, audit
     home = HOME
-    _erase_guard(home)
+    targets = _erase_targets(home)
     audit.event("delete everything confirmed", str(home))
     try:
         accounts.forget_all()
@@ -1088,7 +1100,7 @@ def erase_everything() -> dict:
     (app_config_dir() / "home.txt").unlink(missing_ok=True)
     hook = QUIT_HOOK
     if hook:
-        subprocess.Popen(erase_command(home, os.getpid()), close_fds=True, stdin=subprocess.DEVNULL,
+        subprocess.Popen(erase_command(targets, os.getpid()), close_fds=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
                              subprocess, "DETACHED_PROCESS", 0),
@@ -1096,7 +1108,11 @@ def erase_everything() -> dict:
         threading.Timer(1.0, lambda: hook(ask_ollama=False)).start()
         return {"ok": True, "keychain_entries": len(names), "folder": str(home), "closing": True}
     _close_logs_under(home)   # release jobhunter.log before its folder goes (Windows can't delete open files)
-    shutil.rmtree(home, ignore_errors=True)
+    for t in targets:
+        if t.is_dir():
+            shutil.rmtree(t, ignore_errors=True)
+        else:
+            t.unlink(missing_ok=True)
     return {"ok": True, "keychain_entries": len(names), "folder": str(home), "closing": False}
 
 

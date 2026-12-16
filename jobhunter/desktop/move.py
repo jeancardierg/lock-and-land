@@ -155,9 +155,17 @@ def run_pending() -> dict | None:
             if missing:
                 raise RuntimeError(f"{len(missing)} file(s) didn't copy correctly, e.g. {missing[0]}; nothing changed")
         (cfg_dir() / "home.txt").write_text(str(dst), encoding="utf-8")
-        if job["mode"] == "move" and shared:
-            res["old_folder_kept_as"] = str(src)
-            res["note"] = "the old copy was left where it was, next to your other files; delete it yourself"
+        if job["mode"] == "move" and shared:  # tidy the old copy into one backup folder next to the new one
+            backup = src / f"Lock and Land.moved-{datetime.now():%Y%m%d-%H%M%S}"
+            try:
+                backup.mkdir()
+                for e in list(src.iterdir()):
+                    if is_app_entry(e.name):
+                        e.rename(backup / e.name)
+                res["old_folder_kept_as"] = str(backup)
+            except OSError as e:
+                res["old_folder_kept_as"] = str(src)
+                res["note"] = f"old copy left in place ({e})"
         elif job["mode"] == "move":
             backup = src.with_name(f"{src.name}.moved-{datetime.now():%Y%m%d-%H%M%S}")
             try:

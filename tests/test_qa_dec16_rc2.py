@@ -115,6 +115,9 @@ def test_q1_move_from_a_drive_root_lifts_only_the_apps_files(tmp_path, monkeypat
     assert (own / "cv" / "cv.pdf").is_file() and not (own / "data" / "workers.heartbeat").exists()
     assert not (own / "SteamLibrary").exists()  # the rest of the drive is never copied
     assert (drive / "SteamLibrary" / "game.bin").is_file() and drive.is_dir()  # nor moved or renamed
+    kept = Path(res["old_folder_kept_as"])  # the old copy is tidied into one backup folder, not left at the root
+    assert kept.parent == drive and (kept / "data" / "jobhunter.db").is_file() and not (drive / "config.yaml").exists()
+    assert sorted(e.name for e in drive.iterdir()) == sorted(["Lock and Land", kept.name, "SteamLibrary"])
     assert (tmp_path / "cfg" / "home.txt").read_text(encoding="utf-8") == str(own.resolve())
 
 
@@ -210,3 +213,46 @@ def test_q2_check_pending_stores_the_shorter_letter(monkeypatch, tmp_path):
     app = db.application(jid)
     assert "Okta" not in app["letter_text"] and "Okta" not in app["letter_json"]
     assert "pending" not in app["validation_json"]
+
+
+# ---------------------------------------------------------------- Q1b: Delete everything at a drive root
+
+def test_q1_delete_everything_in_a_shared_folder_removes_only_the_apps_files(tmp_path, monkeypatch):
+    """Jean, 16 Dec: with the data at F:\\ Delete everything only said it refused. It now removes the app's own
+    entries there (config.yaml and backups, cv, facts, data, cache) and leaves the games alone."""
+    drive = _drive(tmp_path)
+    (drive / "cache").mkdir()
+    monkeypatch.setattr(connections, "HOME", drive)
+    monkeypatch.setattr(connections, "QUIT_HOOK", None)
+    monkeypatch.setattr(connections, "app_config_dir", lambda: tmp_path / "cfg")
+    monkeypatch.setattr(connections, "keychain_names", lambda: [])
+    from jobhunter import accounts
+    from jobhunter.desktop import autostart
+    monkeypatch.setattr(accounts, "forget_all", lambda: None)
+    monkeypatch.setattr(autostart, "disable", lambda: None)
+    assert connections._erase_targets(drive) == sorted(drive / n for n in
+                                                        ("cache", "config.yaml", "config.yaml.bak-20261216-145146", "cv", "data"))
+    out = connections.erase_everything()
+    assert out["ok"]
+    assert sorted(e.name for e in drive.iterdir()) == ["SteamLibrary"]
+    assert (drive / "SteamLibrary" / "game.bin").read_bytes() == b"g" * 100
+
+
+def test_q1_delete_everything_helper_gets_only_the_apps_entries(tmp_path):
+    drive = _drive(tmp_path)
+    targets = connections._erase_targets(drive)
+    cmd = " ".join(connections.erase_command(targets, 4242))
+    assert "SteamLibrary" not in cmd and str(drive / "data") in cmd and "4242" in cmd
+
+
+def test_q1_delete_everything_refusal_comes_before_the_yes_no_box(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from jobhunter.desktop import confirm
+    from jobhunter.review.app import app
+    asked = []
+    monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append(q) or True)
+    monkeypatch.setattr(connections, "HOME", tmp_path / "not-lock-and-land")
+    (tmp_path / "not-lock-and-land").mkdir()
+    c = TestClient(app, base_url="http://localhost")
+    r = c.post("/api/connections/erase", json={"confirm": "erase"}, headers={"X-Jobhunter": "1"})
+    assert r.status_code == 400 and "Refusing" in r.text and asked == []
