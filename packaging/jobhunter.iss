@@ -67,9 +67,9 @@ Name: "{userdesktop}\Lock & Land"; Filename: "{app}\jobhunter.exe"; Tasks: deskt
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "jobhunter"; ValueData: """{app}\jobhunter.exe"" --tray"; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\jobhunter.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\jobhunter.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; the in-app updater installs silently with /RELAUNCH=1: start the new version when it is done
-Filename: "{app}\jobhunter.exe"; Flags: nowait; Check: WantRelaunch
+Filename: "{app}\jobhunter.exe"; Flags: nowait runasoriginaluser; Check: WantRelaunch
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM jobhunter.exe /F"; Flags: runhidden; RunOnceId: "StopApp"

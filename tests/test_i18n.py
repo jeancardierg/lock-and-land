@@ -75,8 +75,9 @@ def test_spanish_keeps_placeholders_and_quotes(en, es):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_english_page_is_the_unmarked_source(page):
-    from jobhunter.review.pages import render
+    from jobhunter.review.pages import NAV_MARK, nav, render
     src = (REVIEW / page).read_text(encoding="utf-8")
+    src = NAV_MARK.sub(lambda m: nav(m.group(1), "en"), src)  # the shared header (QA T6)
     html = render(page, "en")
     assert "⟦" not in html and "⟧" not in html
     assert html.split("</head>", 1)[1] == src.replace("⟦", "").replace("⟧", "").split("</head>", 1)[1]

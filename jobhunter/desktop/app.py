@@ -45,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] not in ("--tray", "--restart"):
         return _cli(argv)
     restarting = bool(argv and argv[0] == "--restart")
+    if not argv and getattr(sys, "frozen", False):  # a plain start of the installed app: never as administrator
+        from jobhunter.desktop import elevation
+        if elevation.relaunch_unelevated(sys.executable):
+            return 0
     from jobhunter.desktop import move
     if not os.environ.get("JOBHUNTER_HOME"):
         # A data-folder change requested on the Configuration page (before HOME is fixed). On a restart the old
@@ -208,6 +212,8 @@ class Tray:
         connections.WINDOW_HOOK = self.win.open
         connections.QUIT_HOOK = self.quit
         connections.INSTALL_HOOK = self.install_update
+        from jobhunter.desktop import confirm
+        confirm.WINDOW_PID = self.win.pid  # native boxes are owned by the window, so they open in front of it
         try:
             self._start_server()
         except OSError as e:
@@ -220,6 +226,7 @@ class Tray:
         threading.Thread(target=self._updates, name="updates", daemon=True).start()
         threading.Thread(target=self._update_health, name="update-health", daemon=True).start()
         threading.Thread(target=self._warm_hardware, name="hardware", daemon=True).start()
+        threading.Thread(target=self._start_ollama, name="ollama-start", daemon=True).start()
         threading.Thread(target=self._watch_prefs, name="watch-prefs", daemon=True).start()
         from jobhunter import criteria
         if not criteria.done():
@@ -257,6 +264,20 @@ class Tray:
             hardware.detect()
         except Exception as e:
             log.info("hardware check: %s", type(e).__name__)
+
+    def _start_ollama(self) -> None:
+        """At launch: a local Ollama that isn't running (closed by the last Quit, or never started) is started now,
+        so letters and scores don't wait until you press Start Ollama (QA S7). Off with llm.ollama.autostart: false."""
+        if self.stop_evt.wait(3):
+            return
+        try:
+            from jobhunter import llm, tasks
+            from jobhunter.config import load_config
+            cfg = load_config()
+            if not llm.reachable(cfg):
+                tasks._autostart_ollama(cfg)
+        except Exception as e:
+            log.info("starting Ollama: %s", type(e).__name__)
 
     def _heartbeat(self) -> None:
         from jobhunter.__main__ import beat
@@ -539,6 +560,7 @@ class Tray:
             threading.Thread(target=self._shutdown, args=(ask_ollama,), name="quit", daemon=True).start()
 
     GRACE = QUIT_GRACE
+    OLLAMA_ASK_S = 45  # unanswered "Close Ollama too?" = No; the box now opens in front, so this is rarely reached (QA S8)
     SHOW_AFTER = 1.5  # most quits are done by then: only show the Stopping window when they aren't
 
     def _busy(self) -> bool:
@@ -666,7 +688,7 @@ class Tray:
             return False
         return confirm.choose(t("Close Ollama too?"),
                               t("Ollama runs the local AI. Closing it frees your graphics card's memory, but other apps that use Ollama stop working until it starts again. Choose No to keep it running: Lock & Land still frees the memory its models use."),  # noqa: E501
-                              yes=t("Yes"), no=t("No"))
+                              yes=t("Yes"), no=t("No"), timeout_s=self.OLLAMA_ASK_S)
 
     def _release_ai(self, close_ollama: bool) -> None:
         """Close Ollama, or ask it to free the models' memory (quick: a local call to an idle Ollama)."""

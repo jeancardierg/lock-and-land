@@ -60,7 +60,11 @@ SCHEMA = {
         "full_name": {"type": "string"},
         "current_title": {"type": "string", "description": "the most recent job title, copied exactly"},
         "job_titles": {"type": "array", "items": {"type": "string"},
-                       "description": "job titles this person has held or names as their goal, copied from the CV"},
+                       "description": "job titles this person has held, copied from the CV: the title only, "
+                                      "without the employer, city or dates"},
+        "target_titles": {"type": "array", "items": {"type": "string"},
+                          "description": "job titles the CV says this person is looking for next (objective or "
+                                         "summary), copied exactly; empty if the CV doesn't say"},
         "skills": {"type": "array", "items": {"type": "string"}},
         "city": {"type": "string"}, "country": {"type": "string"},
         "languages": {"type": "array", "items": {"type": "string"}},
@@ -69,6 +73,27 @@ SCHEMA = {
     "required": ["full_name", "current_title", "job_titles", "skills", "city", "country", "languages",
                  "years_experience"],
 }
+# A job title names a kind of job: "IT Helpdesk Technician", "Administrador de sistemas". QA S17: the model's
+# "IT Support Professional, ERNI (Swiss software engineering), Barcelona" became a role and its words title words.
+TITLE_NOUN = re.compile(
+    r"\b(technician|engineer|administrator|admin|specialist|manager|lead|head|analyst|support|consultant|developer|"
+    r"architect|officer|director|coordinator|professional|operator|agent|expert|owner|sysadmin|devops|sre|"
+    r"t[ée]cnic[oa]|ingenier[oa]|administrador[a]?|especialista|responsable|jef[ea]|analista|consultor[a]?|"
+    r"desarrollador[a]?|arquitect[oa]|coordinador[a]?|soporte|director[a]?|t[ée]cnico/a)\b", re.I)
+ROLE_CUT = re.compile(r",|\||@|\(|\[|;| [-–—] | at | bei | chez |\d{4}", re.I)
+
+
+def clean_role(r: str, places: list[str] | None = None) -> str:
+    """Only the job title: the part before an employer, city or date, and only if it reads like a job title."""
+    r = ROLE_CUT.split(str(r or "")[:200].strip(" .,;"), maxsplit=1)[0].strip(" \t.,;-–—")
+    for p in places or []:
+        if p and _f(r) == _f(p):
+            return ""
+    if not r or len(r) > 60 or not TITLE_NOUN.search(r):
+        return ""
+    return r
+
+
 SYSTEM = ("You read a CV and copy facts out of it into JSON. Copy words exactly as the CV writes them. "
           "If the CV doesn't say something, use an empty string, an empty list or 0. Never guess or add anything.")
 
@@ -220,16 +245,28 @@ def extract(text: str, cfg: dict | None = None, use_ai: bool = True) -> dict:
             and _f(nxt) not in SECTIONS else ""
     v["a_title"] = title
 
-    roles = []
-    for r in [v["a_title"], *(ai.get("job_titles") or [])]:
-        r = str(r).strip(" .,;")
-        if r and len(r) < 70 and _words_in(r, cvf) and _f(r) not in {_f(x) for x in roles} \
+    places = [str(ai.get("city") or ""), str(ai.get("country") or "")]
+    v["a_title"] = clean_role(v["a_title"], places) or v["a_title"] if TITLE_NOUN.search(v["a_title"] or "") else ""
+
+    def good(r: str, have: list[str]) -> str:
+        r = clean_role(r, places)
+        if r and _words_in(r, cvf) and _f(r) not in {_f(x) for x in have} \
                 and not re.search(r"\b(intern|becari[oa]|trainee|pr[aá]cticas)\b", r, re.I):
+            return r
+        return ""
+    targets: list[str] = []
+    for r in ai.get("target_titles") or []:
+        if (r := good(str(r), targets)):
+            targets.append(r)
+    roles = list(targets)
+    for r in [v["a_title"], *(ai.get("job_titles") or [])]:
+        if (r := good(str(r), roles)):
             roles.append(r)
     roles = roles[:8]
     v["roles"] = roles
-    v["primary"] = roles[0] if roles else ""
-    v["secondary"] = roles[1] if len(roles) > 1 else ""
+    # The main target is the job you're looking for: one the CV names as the goal, never just your current job
+    v["primary"] = targets[0] if targets else ""
+    v["secondary"] = targets[1] if len(targets) > 1 else ""
     v["title_words"] = _title_words(roles) if roles else []
 
     skills = profile_setup.parse_cv(text)["skills"] + lexicon.find_tools(text)

@@ -9,8 +9,9 @@ from jobhunter.i18n import ai_text
 
 from .test_phase2 import cfg_for_tests, client, db, fake, job, ready  # noqa: F401
 
-EN = "Candidate has extensive experience with Okta and Entra ID, which matches the role."
-ES = "El candidato tiene amplia experiencia con Okta y Entra ID, que encaja con el puesto."
+# notes address you (QA T9, 16 Dec 2026: stored "Candidate has..." is shown as "You have...")
+EN = "You have extensive experience with Okta and Entra ID, which matches the role."
+ES = "Tienes amplia experiencia con Okta y Entra ID, que encaja con el puesto."
 
 
 def test_detect():

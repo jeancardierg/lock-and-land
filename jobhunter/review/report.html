@@ -20,7 +20,7 @@ textarea{min-height:90px}
 .bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
 .btn{font:inherit;padding:9px 18px;border-radius:9px;border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer}.btn.go{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 .btn.small{padding:5px 12px;font-size:14px}.btn:disabled{opacity:.5;cursor:default}
-#msg{font-size:14px}.bad{color:var(--bad)}.ok{color:var(--ok)}
+#msg{font-size:14px}.bar #msg{order:-1;flex:1 1 0;min-width:0;text-align:right}.bar #msg:empty{visibility:hidden}.ferr{font-size:13px;margin:2px 0 8px}[aria-invalid=true]{border-color:var(--bad)!important}.bad{color:var(--bad)}.ok{color:var(--ok)}
 .drop{border:1px dashed var(--field-line);border-radius:10px;padding:12px;margin-top:6px}
 .shots{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 .shot{position:relative;width:150px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field)}
@@ -36,7 +36,7 @@ main{animation:jh-in .22s var(--ease) both}@keyframes jh-in{from{opacity:0;trans
 </style>
 </head>
 <body>
-<header><h1>Lock &amp; Land</h1><a href="/">&larr; ⟦Review⟧</a><a href="/configuration">⟦Configuration⟧</a><button id="jh-theme" class="jh-theme" style="margin-left:auto" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<header><h1>Lock &amp; Land</h1><!--jh:nav:report--><button id="jh-theme" class="jh-theme" style="margin-left:auto" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
 <main id="main"><p class="muted">⟦Loading…⟧</p></main>
 <div class="bar" id="bar"><span id="msg" class="muted"></span><button class="btn go" id="go" data-click="preview">⟦Preview the report⟧</button></div>
 <script>
@@ -111,7 +111,18 @@ function body(){return {kind:kind(),title:$('#title').value,what:$('#what').valu
   images:SHOTS.map(s=>({type:s.type,data:s.data})),
   page:{screen:`${screen.width}x${screen.height}`,window:`${innerWidth}x${innerHeight}`,scale:devicePixelRatio,theme:document.documentElement.dataset.theme||''}}}
 let SAVED=null;
+// QA T8: the required fields are checked here first, at once, before the device details are collected
+function problems(){const out=[],v=id=>$(id).value.trim();
+  if(!v('#title'))out.push(['#title','⟦Give the report a short title.⟧']);
+  if(!v('#what'))out.push(['#what','⟦Describe what happened or what you\'d like.⟧']);
+  if(v('#reply')&&!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(v('#reply')))out.push(['#reply','⟦The reply email doesn\'t look right. Leave it empty if you don\'t want a reply.⟧']);
+  document.querySelectorAll('.ferr').forEach(e=>e.remove());document.querySelectorAll('[aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'));
+  for(const [id,m] of out){const el=$(id),p=document.createElement('div');p.className='ferr bad';p.id=id.slice(1)+'-err';p.setAttribute('role','alert');p.textContent=m;
+    el.setAttribute('aria-invalid','true');el.setAttribute('aria-describedby',p.id);(el.closest('.row')||el).insertAdjacentElement('afterend',p)}
+  if(out.length){msg(out[0][1],'bad');const el=$(out[0][0]);el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}
+  return out.length}
 async function preview(){
+  if(problems())return;
   SAVED={b:body(),html:null};msg('⟦Collecting device details…⟧');$('#go').disabled=true;
   try{PREV=await api('/api/report/preview',SAVED.b)}catch(e){msg(e.message,'bad');$('#go').disabled=false;return}
   msg('');SAVED.html=$('#main').innerHTML;

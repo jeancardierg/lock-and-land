@@ -10,6 +10,35 @@
   wins. Switch the checks off in Configuration > Job sites. Ads taken down get no new scoring or letters, and a
   letter waiting for review leaves To review (one notice tells you).
 - **Fixed:** the All jobs group menu showed (0) next to every group.
+- **Fixes from the 0.7.0 hands-on test on Windows** (every one has its own regression test in `tests/test_qa_dec16.py`):
+  - **Every confirmation box opens in front.** The recovery-key confirm and "Close Ollama too?" opened behind the
+    window; they now belong to the app window and open on top of every app (Windows, and macOS brings them forward
+    too). If you don't answer the recovery-key box in time, the page now says so instead of showing nothing.
+  - **The app's own question box** replaces the plain "This page says" boxes, with the question first and buttons
+    that say what they do (for example Replace / Keep mine in Fill from your CV).
+  - **Never runs as administrator**: started from an admin PowerShell or an elevated installer, it restarts itself
+    as you.
+  - **Quit no longer leaves Ollama off**: if the local AI isn't running when the app starts, it is started. The
+    "Close Ollama too?" question waits at most 45 seconds.
+  - **Reopening right after Minimise to tray** always shows the window, and it comes back on the job you were on.
+  - **Fit scores mean something again**: missing must-haves and a level above what you ticked lower the score, so
+    100 is rare. Scores already in the list are worked out again once after the update (no AI needed).
+  - **"Why it fits" talks to you** ("You have…", "Tienes…"), drops reasons that name tools you've never used, and no
+    longer lists a language you speak as something you don't have.
+  - **Letters**: broad claims your facts don't back ("advanced knowledge of security frameworks", "incident
+    response") are blocked, sentences the checker doubts are taken out before review, Approve asks first if any are
+    left, every letter opens with a line on why this job, and a too-short letter is written again.
+  - **Fill from your CV** keeps only job titles (no employers or cities), leaves the main target for the job you
+    want next, and never unticks the seniority you chose.
+  - **One header on every page**, the same tabs in the same place, on one row in English and Spanish.
+  - **Job criteria asks before you leave with unsaved changes** (Save / Discard changes / Stay here).
+  - **Forms say what's wrong at the field**: Add a job and Report a problem mark and focus the first bad field at
+    once (title, link, email, ad text) instead of a toast or a 5-second wait.
+  - Switching to All jobs never shows the old review card with a live Approve button; the letter editor stays above
+    the action bar; dates sent as Unix time show as dates; a Tracker stage change keeps the applied date; All jobs
+    left open no longer rebuilds the whole list every 30 seconds (and stops refreshing when you're away); the
+    recruiter check stops after 90 seconds so other background work doesn't wait; file pickers and dropdowns use
+    the app's style.
 
 # v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 

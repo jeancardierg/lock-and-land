@@ -105,11 +105,22 @@ def _cv(cfg: dict) -> str:
         return scoring.candidate_text(master.get())
 
 
-def classify_and_draft(db, cfg: dict, cv: str | None) -> int:
+BUDGET_S = 90  # one background run of the recruiter check: the rest waits for the next run (every 30 min)
+
+
+def classify_and_draft(db, cfg: dict, cv: str | None, budget_s: float | None = None, clock=None) -> int:
+    """budget_s: stop starting new emails after this many seconds, so the check never holds the shared background
+    worker for minutes (QA S21: 401 s, and a notification check waited 6.7 minutes behind it)."""
+    import time
+    clock = clock or time.monotonic
+    t0 = clock()
     if cv is None:
         cv = _cv(cfg)
     drafted = 0
     for m in db.msgs(["new"]):
+        if budget_s is not None and clock() - t0 >= budget_s:
+            log.info("recruiters: time's up for this run; the other emails are read next time")
+            break
         try:
             drafted += _classify_and_draft_one(db, cfg, cv, m)
             _fails.pop(m["id"], None)

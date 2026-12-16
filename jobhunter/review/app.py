@@ -22,6 +22,7 @@ from .. import accounts, company_links, employer_kind, fit, gmail, grounding, li
 from ..config import attachment_problem, cv_attachment, load_config
 from ..db import DB
 from ..textcheck import is_email
+from ..sources.base import iso_date
 from ..routing import route
 from ..i18n import lang as tr_lang
 from ..i18n import t as tr
@@ -128,6 +129,7 @@ def card(db: DB, job, cfg: dict) -> dict:
     app_row = db.application(job["id"])
     notes = _j(job["notes"]) or {}
     detail = _j(job["score_reasons"]) or {}
+    detail = _voiced(detail)
     facts = master.get().by_id if master.exists() else {}
     letter_json = _j(app_row["letter_json"]) if app_row else {}
     sentences = []
@@ -244,9 +246,27 @@ STAGE = {"queued": "new", "extracted": "new", "scored": "scored", "generated": "
          "filtered": "filtered out", "relocation": "relocation", "rejected": "skipped", "failed": "error"}
 
 
+def doubted_sentences(validation: dict) -> int:
+    """How many sentences the second-opinion checker doubts (still in the letter)."""
+    import re as _re
+    return sum(1 for x in (validation or {}).get("soft") or []
+               if isinstance(x, str) and _re.search(r"checker doubts it|el verificador lo duda", x))
+
+
+def _voiced(d: dict) -> dict:
+    """Stored AI notes say "you", never "the candidate" (QA T9; also for jobs scored before the fix)."""
+    from ..scoring import you_voice
+    if isinstance(d, dict):
+        for k in ("reasons", "red_flags"):
+            if isinstance(d.get(k), list):
+                d[k] = [you_voice(x) for x in d[k]]
+    return d
+
+
 def list_row(j, cfg: dict, shown: dict | None = None, failed_why: dict | None = None) -> dict:
     job = dict(j)
     detail = _j(job.get("score_reasons")) or {}
+    detail = _voiced(detail)
     facts = (_j(job.get("facts_json")) or {}).get("job_facts")
     jf = None
     if facts:
@@ -265,7 +285,7 @@ def list_row(j, cfg: dict, shown: dict | None = None, failed_why: dict | None = 
         "id": job["id"], "title": job["title"], "company": job["company"] or "", "location": job["location"] or "",
         "mode": a["mode"], "salary": a["salary"], "fit": tx(a["label"]), "score": job["score"],
         "coverage": job.get("embed_score"), "state": job["state"], "stage": tr(STAGE.get(job["state"], job["state"])),
-        "source": job["source"], "url": safe_url(job.get("apply_url") or job["url"]), "posted": (job["posted_at"] or "")[:10],
+        "source": job["source"], "url": safe_url(job.get("apply_url") or job["url"]), "posted": iso_date(job["posted_at"])[:10],
         "fetched": (job["fetched_at"] or "")[:10], "why": tx(why),
         "reasons": [(shown or {}).get(x, x) for x in detail.get("reasons", [])[:4]],
         "red_flags": [(shown or {}).get(x, x) for x in detail.get("red_flags", [])[:4]],
@@ -296,11 +316,45 @@ def all_jobs(request: Request) -> Response:
     """Every job, compact, for the All jobs list. Filtering and sorting happen in the page.
     The page asks again every 30 s: with an ETag, an unchanged list is answered "304 Not Modified" with no body
     instead of sending every job again."""
-    body = JSONResponse(jsonable_encoder(_all_jobs())).body
-    tag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+    fp = _jobs_fingerprint()
+    c = _JOBS_CACHE
+    if fp is not None and c.get("fp") == fp:  # nothing changed: no rebuilding 2,000 rows (1.5 s) every 30 s (QA S20)
+        body, tag = c["body"], c["tag"]
+    else:
+        body = JSONResponse(jsonable_encoder(_all_jobs())).body
+        tag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+        _JOBS_CACHE.clear()
+        _JOBS_CACHE.update(fp=fp, body=body, tag=tag)
     if tag in [x.strip() for x in (request.headers.get("if-none-match") or "").split(",")]:
         return Response(status_code=304, headers={"ETag": tag, "Cache-Control": "no-cache"})
     return Response(body, media_type="application/json", headers={"ETag": tag, "Cache-Control": "no-cache"})
+
+
+_JOBS_CACHE: dict = {}
+
+
+def _jobs_fingerprint():
+    """A cheap summary of everything the All jobs list is built from (one pass in SQLite, a few ms): when it is the
+    same, the list is the same. None (no cache) if it can't be worked out."""
+    try:
+        import json as _json
+        db, cfg = _db(), load_config()
+        cols = {r[1] for r in db.conn.execute("PRAGMA table_info(jobs)")}
+        parts = ["count(*)", "max(id)", "max(updated_at)", "total(COALESCE(score, -1))"]
+        parts += [f"total(length({c}))" for c in ("score_reasons", "kind_json", "listing_json", "state", "status",
+                                                    "facts_json", "notes", "company", "title") if c in cols]
+        parts += [f"max({c})" for c in ("last_seen_at",) if c in cols]
+        row = tuple(db.conn.execute(f"SELECT {', '.join(parts)} FROM jobs").fetchone())
+        ev = db.conn.execute("SELECT max(id) FROM job_events").fetchone()[0]
+        try:
+            trn = db.conn.execute("SELECT count(*) FROM ai_text_lang").fetchone()[0]
+        except Exception:
+            trn = None
+        return hashlib.sha256(_json.dumps([row, ev, trn, tr_lang(), cfg], sort_keys=True, default=str)
+                              .encode()).hexdigest()
+    except Exception as e:
+        log.debug("jobs fingerprint: %s", e)
+        return None
 
 
 def _all_jobs() -> dict:
@@ -310,6 +364,7 @@ def _all_jobs() -> dict:
     notes = []
     for j in rows:
         d = _j(j["score_reasons"]) or {}
+        d = _voiced(d)
         notes += [*d.get("reasons", [])[:4], *d.get("red_flags", [])[:4], *d.get("gaps", [])[:6]]
     shown = ai_text.cached(db, notes, tr_lang())  # only what is already translated; the rest when you open a job
     failed_why = dict(db.conn.execute(  # why each failed job failed: the reason of its last move to 'failed'
@@ -325,6 +380,7 @@ def job_notes(job_id: int) -> dict:
     """One job's AI notes in the app's language, translated now if needed (when you open it in All jobs)."""
     db = _db()
     d = _j(_job(db, job_id)["score_reasons"]) or {}
+    d = _voiced(d)
     parts = {k: d.get(k, [])[:n] for k, n in (("reasons", 4), ("red_flags", 4), ("gaps", 6))}
     shown, _ = ai_text.localize(db, [x for v in parts.values() for x in v], wait=True)
     return {k: [shown.get(x, x) for x in v] for k, v in parts.items()}
@@ -413,6 +469,11 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
     c = card(db, job, cfg)
     if c["validation"].get("hard") and not body.get("override"):
         return {"confirm": tr("This letter has unresolved problems (red). Approve anyway?"), "override": True}
+    doubted = doubted_sentences(c["validation"])
+    if doubted and not body.get("override"):  # QA S11: claims the checker doubts were approved without a word
+        msg = (tr("The checker doubts 1 sentence in this letter (orange): your facts may not back it. Approve anyway?")
+               if doubted == 1 else tr("The checker doubts {n} sentences in this letter (orange): your facts may not back them. Approve anyway?", n=doubted))  # noqa: E501
+        return {"confirm": msg, "override": True}
     r = c["route"]
     try:
         if r == "email":
@@ -571,13 +632,16 @@ def tracker() -> dict:
     """Every job you applied to, last change first, with its Tracker stage."""
     cfg, db = load_config(), _db()
     rows = db.conn.execute(
-        "SELECT j.*, (SELECT MAX(e.at) FROM job_events e WHERE e.job_id=j.id) AS changed_at FROM jobs j "
+        "SELECT j.*, (SELECT MAX(e.at) FROM job_events e WHERE e.job_id=j.id) AS changed_at, "
+        "(SELECT MIN(e.at) FROM job_events e WHERE e.job_id=j.id AND e.to_state='submitted' "
+        "AND COALESCE(e.from_state, '') <> 'submitted') AS applied_at FROM jobs j "
         "WHERE j.state='submitted' ORDER BY changed_at IS NULL, changed_at DESC, j.id DESC").fetchall()
     out = []
     for j in rows:
         r = list_row(j, cfg)
         r["track"] = r["stage"] = j["status"] if j["status"] in TRACK_STAGES else "applied"
         r["changed"] = (j["changed_at"] or j["updated_at"] or "")[:10]
+        r["applied"] = (j["applied_at"] or r["changed"])[:10]  # a stage change never moves it (QA S15)
         out.append(r)
     counts = {s: sum(1 for r in out if r["track"] == s) for s in TRACK_STAGES}
     return {"jobs": out, "stages": TRACK_STAGES, "counts": counts}

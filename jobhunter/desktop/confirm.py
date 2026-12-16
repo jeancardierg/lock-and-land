@@ -66,6 +66,61 @@ def _linux_ask(text: str, timeout_s: int, yes: str, no: str, warn: bool) -> bool
 
 IDYES = 6
 
+# The app window runs in its own process (desktop/window.py). The tray sets this to return that process's id, so a
+# box can be owned by the window: Windows always keeps an owned box above its owner, so it never opens behind the
+# app (QA S6, S18: both boxes opened behind the maximised window). None: no window open, the box stands alone.
+WINDOW_PID = lambda: None  # noqa: E731
+
+
+def _plat() -> str:
+    return sys.platform
+
+
+def _window_hwnd() -> int:
+    """The app window's handle (a visible top-level window of the window process), or 0."""
+    try:
+        pid = WINDOW_PID()
+    except Exception:
+        pid = None
+    if not pid or _plat() != "win32":
+        return 0
+    return _find_hwnd(int(pid))
+
+
+def _find_hwnd(pid: int) -> int:
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(hwnd, _lp):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4):  # GW_OWNER
+            found.append(int(hwnd))
+            return False
+        return True
+    try:
+        user32.EnumWindows(proto(each), 0)
+    except Exception as e:
+        log.debug("window handle: %s", e)
+    return found[0] if found else 0
+
+
+def _bring_front(hwnd: int) -> None:
+    """Let the box take the foreground: the window (the foreground app when you clicked) is restored if minimised."""
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        if hwnd and user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    except Exception as e:
+        log.debug("bring to front: %s", e)
+
+
+MAC_FRONT = "activate\n"  # osascript brings itself (and so the dialog) in front of every other app first
+
 
 def _q(s: str) -> str:
     """An AppleScript string literal. AppleScript doesn't read JSON's \\u00e9 escapes, so accented text goes in as it
@@ -74,9 +129,20 @@ def _q(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+WIN_FRONT = 0x10000 | 0x40000  # MB_SETFOREGROUND | MB_TOPMOST: every box opens in front of all apps (Jean's rule)
+
+
 def _win_box(text: str, flags: int, timeout_s: int) -> int:
     """A Windows message box that closes itself after timeout_s (MessageBoxW alone waits for ever, and an unanswered
-    question would hold up Quit for good). Returns the button pressed, or 0 / 32000 when nobody answered."""
+    question would hold up Quit for good). Owned by the app window when it is open, so it is always above it, and
+    topmost + foreground, so it is above every other app. Returns the button pressed, or 0 / 32000 when nobody
+    answered."""
+    owner = _window_hwnd()
+    _bring_front(owner)
+    return _win_show(text, flags | WIN_FRONT, timeout_s, owner)
+
+
+def _win_show(text: str, flags: int, timeout_s: int, owner: int) -> int:
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
@@ -85,11 +151,11 @@ def _win_box(text: str, flags: int, timeout_s: int) -> int:
         timed.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT, wintypes.WORD,
                           wintypes.DWORD]
         timed.restype = ctypes.c_int
-        return int(timed(None, text, APP_NAME, flags, 0, int(timeout_s * 1000)))
+        return int(timed(owner or None, text, APP_NAME, flags, 0, int(timeout_s * 1000)))
     # No timed box: show the plain one on its own thread and stop waiting for it in time (it stays until closed).
     import threading
     out: dict = {}
-    th = threading.Thread(target=lambda: out.update(v=user32.MessageBoxW(None, text, APP_NAME, flags)),
+    th = threading.Thread(target=lambda: out.update(v=user32.MessageBoxW(owner or None, text, APP_NAME, flags)),
                           name="dialog", daemon=True)
     th.start()
     th.join(timeout_s)
@@ -102,13 +168,13 @@ def ask(question: str, detail: str = "", timeout_s: int = 180) -> bool:
         return True
     text = question + (f"\n\n{detail}" if detail else "")
     try:
-        if sys.platform == "win32":
+        if _plat() == "win32":
             # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 (No is the default) | MB_SETFOREGROUND | MB_TOPMOST
             flags = 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000
             return _win_box(text, flags, timeout_s) == IDYES
         if _linux():
             return _linux_ask(text, timeout_s, "Allow", "Cancel", warn=True)
-        script = (f"display dialog {_q(text)} with title {_q(APP_NAME)} "
+        script = (MAC_FRONT + f"display dialog {_q(text)} with title {_q(APP_NAME)} "
                   'buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel" with icon caution')
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout_s)
         return r.returncode == 0 and "Allow" in r.stdout
@@ -124,13 +190,13 @@ def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", ti
         return False
     text = question + (f"\n\n{detail}" if detail else "")
     try:
-        if sys.platform == "win32":
+        if _plat() == "win32":
             # MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST (Windows labels the buttons in its language)
             flags = 0x4 | 0x20 | 0x10000 | 0x40000
             return _win_box(text, flags, timeout_s) == IDYES
         if _linux():
             return _linux_ask(text, timeout_s, yes, no, warn=False)
-        script = (f"display dialog {_q(text)} with title {_q(APP_NAME)} "
+        script = (MAC_FRONT + f"display dialog {_q(text)} with title {_q(APP_NAME)} "
                   f"buttons {{{_q(no)}, {_q(yes)}}} default button {_q(yes)} "
                   f"cancel button {_q(no)} giving up after {int(timeout_s)}")
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout_s + 10)
@@ -140,13 +206,22 @@ def choose(question: str, detail: str = "", yes: str = "Yes", no: str = "No", ti
         return False
 
 
+TIMED_OUT = "Not done: you didn't confirm in time. Press the button again and answer the Lock & Land box."
+REQUIRE_TIMEOUT = 180
+
+
 def require(question: str, detail: str = "") -> None:
-    """Raise HTTP 403 unless the person confirms in the native dialog."""
+    """Raise HTTP 403 unless the person confirms in the native dialog. The page shows the reason: No, or no answer
+    in time (QA S6: after a timeout the page showed nothing)."""
+    import time
     from .. import audit
-    if not ask(question, detail):
+    t0 = time.monotonic()
+    if not ask(question, detail):  # waits up to REQUIRE_TIMEOUT s (ask's default)
         audit.event("refused on this computer", question)
         from fastapi import HTTPException
         if _linux() and active() and linux_tool() is None:
             raise HTTPException(403, NO_DIALOG)
+        if time.monotonic() - t0 >= REQUIRE_TIMEOUT - 2:
+            raise HTTPException(403, TIMED_OUT)
         raise HTTPException(403, "Not confirmed on this computer. Nothing was changed.")
     audit.event("confirmed on this computer", question)

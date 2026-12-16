@@ -130,6 +130,22 @@ def parse_dt(v: Any) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+def iso_date(v: Any) -> str:
+    """A posted date as ISO text. Some boards give Unix time (seconds or milliseconds), as a number or digits: it was
+    stored as it came and All jobs showed 1796097326 instead of a date (QA T5)."""
+    if v is None or v == "":
+        return ""
+    if isinstance(v, (int, float)) or (isinstance(v, str) and v.strip().isdigit() and len(v.strip()) >= 9):
+        n = float(v)
+        if n > 1e11:  # milliseconds
+            n /= 1000
+        try:
+            return datetime.fromtimestamp(n, tz=timezone.utc).isoformat(timespec="seconds")
+        except (OverflowError, OSError, ValueError):
+            return ""
+    return str(v)
+
+
 def is_recent(v: Any, days: int) -> bool:
     d = parse_dt(v)
     return d is None or d >= cutoff(days)

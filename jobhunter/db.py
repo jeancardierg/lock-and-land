@@ -93,6 +93,11 @@ _ready: set[str] = set()      # database files already created/migrated by this 
 _local = threading.local()    # DB.shared(): one connection per thread and file
 
 
+def _iso_date(v: Any) -> str:
+    from .sources.base import iso_date
+    return iso_date(v)
+
+
 class DB:
     def __init__(self, path: str | Path | None = None):
         self.path = Path(path) if path else DATA / "jobhunter.db"
@@ -152,7 +157,7 @@ class DB:
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'new', 'queued', ?, ?)""",
                 (job["source"], str(job["external_id"]), key, job["title"], job.get("company"),
                  job.get("location"), int(bool(job.get("remote"))), job.get("url"), job.get("apply_email"),
-                 job.get("description"), job.get("posted_at"), now(), now(),
+                 job.get("description"), _iso_date(job.get("posted_at")), now(), now(),
                  json.dumps({"hints": job["kind_hints"]}, ensure_ascii=False) if job.get("kind_hints") else None),
             )
             return True

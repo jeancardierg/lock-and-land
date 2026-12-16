@@ -20,6 +20,8 @@ _ES: list[tuple[re.Pattern, object]] = [(re.compile(p, re.S), r) for p, r in [
     (r"^style: avoid (.+)$", r"estilo: evita \1"),
     (r"^length (\d+) words \(aim (\d+)-(\d+)\)$", r"extensión: \1 palabras (lo ideal, \2-\3)"),
     (r"^checker doubts it: (.*)$", r"el verificador lo duda: \1"),
+    (r"^the checker removed (\d+) sentence(?:\(s\)|s)? that the facts don't support$",
+     lambda m: f"el verificador quitó {m[1]} frase{'' if m[1] == '1' else 's'} que tus datos no respaldan"),
     (r"^cites unknown fact ids (.+)$", r"cita datos que no existen: \1"),
     (r"^number (.+) is not in the cited facts$", r"el número \1 no está en los datos citados"),
     (r"^(.+) is not in the cited facts$", r"\1 no está en los datos citados"),

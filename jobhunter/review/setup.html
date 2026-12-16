@@ -63,7 +63,7 @@ main{animation:jh-in .22s var(--ease) both}
 </style>
 </head>
 <body>
-<header><h1>Lock &amp; Land</h1><a href="/">&larr; ⟦Review⟧</a><a href="/configuration">⟦Configuration⟧</a><a href="/report">⟦Report a problem⟧</a><button id="jh-theme" class="jh-theme" style="margin-left:auto" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<header><h1>Lock &amp; Land</h1><!--jh:nav:setup--><button id="jh-theme" class="jh-theme" style="margin-left:auto" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
 <main id="main"><p class="muted">⟦Loading…⟧</p></main>
 <div class="bar"><span id="msg" class="muted"></span><button class="btn go" data-click="save">⟦Save criteria⟧</button></div>
 <script>
@@ -250,11 +250,11 @@ async function fillFromCv(text){const m=$('#a_cvmsg'),sum=$('#cvsum');
     const d=st.result;
     const fresh=[],clash=[];
     for(const [k,v] of Object.entries(d.values)){const cur=getField(k);if(cur===null)continue;const nv=fmt(k,v);
-      if(!nv||cur===nv)continue;(cur===''?fresh:clash).push(k)}
+      if(!nv||cur===nv)continue;if(k==='seniority'&&cur!=='')continue;(cur===''?fresh:clash).push(k)}  // what you ticked stays (QA S17)
     let take=[...fresh];
     if(clash.length){const yours=clash.filter(k=>TOUCHED.has(k)),saved=clash.filter(k=>!TOUCHED.has(k));
-      const msg='⟦Your CV gives different values for fields that already have something in them:⟧\n\n'+clash.map(k=>'• '+NAMES[k]+(TOUCHED.has(k)?'⟦ (you edited this)⟧':'')).join('\n')+'\n\n⟦Replace them with what the CV says? (Cancel keeps yours and only fills the empty fields.)⟧';
-      if(confirm(msg))take=take.concat(clash)}
+      const msg='⟦Your CV gives different values for these fields, which already have something in them:⟧\n'+clash.map(k=>'• '+NAMES[k]+(TOUCHED.has(k)?'⟦ (you edited this)⟧':'')).join('\n')+'\n\n⟦Keep mine only fills the empty fields.⟧';
+      if(await jhAsk('⟦Replace them with what the CV says?⟧',{detail:msg,yes:'⟦Replace⟧',no:'⟦Keep mine⟧',danger:true}))take=take.concat(clash)}
     take.forEach(k=>{setField(k,d.values[k]);tag(k,'cv','⟦from your CV⟧')});
     const need=d.missing.filter(k=>getField(k)===''||k==='work_mode');
     need.forEach(k=>tag(k,'need',k==='work_mode'?'⟦not in your CV: check this⟧':'⟦not in your CV: fill this in⟧'));
@@ -268,7 +268,7 @@ async function cvFile(inp=this){const f=inp.files[0],m=$('#a_cvmsg');if(!f)retur
   try{const r=await fetch('/api/setup/cv-text',{method:'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:JSON.stringify({name:f.name,b64:await dataUrl(f)})});
     const d=await r.json();if(!r.ok)throw new Error(d.detail||r.statusText);
     const ta=$('#a_cv');
-    if(ta){if(ta.value.trim()&&ta.value.trim()!==d.text.trim()&&!confirm('⟦Replace the CV text in the box with the text from⟧ '+f.name+'?')){m.textContent='';return}
+    if(ta){if(ta.value.trim()&&ta.value.trim()!==d.text.trim()&&!await jhAsk('⟦Replace the CV text in the box with the text from⟧ '+f.name+'?',{yes:'⟦Replace⟧',no:'⟦Keep mine⟧'})){m.textContent='';return}
       ta.value=d.text;TOUCHED.delete('a_cv')}
     await fillFromCv(d.text);
     if(ta&&$('#a_cvmsg').className==='ok'){m.textContent+=` ⟦The CV text is in the box above: fix anything the file layout jumbled, then tick the box and save.⟧`;
@@ -280,7 +280,7 @@ const EKN={ett:'⟦Temp agency (ETT)⟧',consultancy:'⟦Consultancy / outsourci
 let EKC={};
 function drawCos(){const n=Object.keys(EKC);$('#ek_cos').innerHTML=n.length?`<div class="chips">${n.map(k=>`<span class="pkchip">${esc(k)}: ${EKN[EKC[k]]||esc(EKC[k])}<button type="button" aria-label="⟦Remove⟧ ${esc(k)}" ${jhOn('click','removeCo',k)}>×</button></span>`).join('')}</div>`:'<p class="muted"><small>⟦None yet.⟧</small></p>'}
 function removeCo(k){delete EKC[k];drawCos()}
-async function save(){
+async function save(next){
   const g=id=>$('#'+id).value;
   const body={roles:g('roles'),primary:g('primary'),secondary:g('secondary'),title_words:g('title_words'),skills:g('skills'),must_have:g('must_have'),
     exclude_titles:g('exclude_titles'),avoid:g('avoid'),home_city:g('home_city'),location:g('location'),commute_towns:g('commute_towns'),
@@ -295,11 +295,18 @@ async function save(){
   const m=$('#msg');m.className='muted';m.textContent='⟦Saving…⟧';
   try{const r=await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:JSON.stringify(body)});
     const d=await r.json();if(!r.ok)throw new Error(d.detail||r.statusText);
-    m.className='ok';m.textContent='⟦Saved. The next fetch uses these criteria.⟧'+(d.facts?` ⟦${d.facts} facts taken from your CV.⟧`:'');setTimeout(()=>jhGo('/configuration'),1200)}
+    m.className='ok';m.textContent='⟦Saved. The next fetch uses these criteria.⟧'+(d.facts?` ⟦${d.facts} facts taken from your CV.⟧`:'');SNAP0=snap();setTimeout(()=>jhGo(typeof next==='string'?next:'/configuration'),1200)}
   catch(e){m.className='bad';m.textContent=e.message}
 }
 jhActions({save,cvFile,fillCv,toggleMap,radiusInput,addTowns,removeCo});
-load();
+// Leaving with unsaved changes asks first (QA T3: ticking a box then ← Review lost it without a word)
+const snap=()=>JSON.stringify([[...document.querySelectorAll('#main input,#main textarea,#main select')].filter(e=>e.type!=='file').map(e=>e.type==='checkbox'||e.type==='radio'?e.checked:e.value),EKC,GEO]);
+let SNAP0=null;
+const dirty=()=>SNAP0!==null&&snap()!==SNAP0;
+const _go=window.jhGo;
+window.jhGo=async p=>{if(dirty()){const a=await jhAsk('⟦Save your changes to the job criteria?⟧',{detail:'⟦You changed the criteria but haven\'t saved them yet.⟧',yes:'⟦Save⟧',no:'⟦Stay here⟧',alt:'⟦Discard changes⟧'});
+  if(a===false)return;if(a===true)return save(p);SNAP0=null}return _go(p)};
+load().then(()=>{SNAP0=snap()});
 </script>
 </body>
 </html>

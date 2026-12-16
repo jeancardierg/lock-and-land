@@ -101,7 +101,7 @@ def test_pages_work_under_the_strict_policy(window):  # noqa: F811
       await page.click('#main button[data-click=openUrl]'); await wait(300);
       res.review = { tab: await page.evaluate(() => location.hash), ...(await blocked()),
                      errors: await page.evaluate(() => (window.__jhErrors || []).filter(e => !e.startsWith('CSP blocked'))) };
-      await page.click('nav button[data-args*="/configuration"]'); await reloaded().catch(() => {}); await wait(1500);
+      await page.click('nav a[href="/configuration"]'); await reloaded().catch(() => {}); await wait(1500);
       await until(() => document.querySelector('#appearance button[data-k="ocean"]'));
       await page.click('#appearance button[data-k="ocean"]'); await wait(300);
       res.config = { picked: await page.evaluate(() => document.querySelector('#appearance button[data-k="ocean"]').getAttribute('aria-pressed')),

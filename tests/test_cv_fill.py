@@ -19,7 +19,8 @@ def test_without_ai_reads_the_basics(monkeypatch):
     assert v["a_name"] == "Laura Example" and v["a_title"] == "Materials Engineer"
     assert v["a_email"] == "laura.example@mail.com" and v["a_phone"] == "+34 612 345 678"
     assert v["a_linkedin"] == "https://linkedin.com/in/laura-example"
-    assert v["roles"] == ["Materials Engineer"] and v["primary"] == "Materials Engineer"
+    # QA S17 (16 Dec 2026): the main target is the job you look for next, not your current one; this CV names none
+    assert v["roles"] == ["Materials Engineer"] and v["primary"] == "" and "primary" in r["missing"]
     assert {"MATLAB", "SEM", "XRD", "FMEA"} <= set(v["skills"])
     assert v["languages"] == ["English", "Spanish", "Catalan"]
     assert v["home_city"] == "Barcelona" and v["location"] == "Barcelona, Spain" and v["remote_regions"] == ["Spain", "EU"]
