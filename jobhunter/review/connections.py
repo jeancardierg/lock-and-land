@@ -76,7 +76,8 @@ def set_secret(body: dict = Body(...)) -> dict:
         value = clean_token(value)
     if name in CONFIRM_CHANGE and value and value != (secrets.get(name) or ""):
         from ..desktop.confirm import require
-        require(f"Save a new {CONFIRM_CHANGE[name]}?", "Only say Yes if you just pasted it yourself.")
+        from ..i18n import t
+        require("Save a new {what}?", "Only say Yes if you just pasted it yourself.", what=t(CONFIRM_CHANGE[name]))
     if value:
         secrets.set(name, value)
     else:
@@ -463,7 +464,7 @@ def quit_now() -> dict:
 def change_home(body: dict = Body(...)) -> dict:
     from ..desktop.confirm import require
     require("Change the data folder and restart Lock & Land?",
-            f"New folder: {body.get('path') or ''}\nMode: {body.get('mode') or 'move'}")
+            "New folder: {path}\nMode: {mode}", path=body.get("path") or "", mode=body.get("mode") or "move")
     try:
         return C.change_home(body.get("path") or "", body.get("mode") or "move")
     except (ValueError, OSError) as e:
@@ -544,7 +545,8 @@ def backup_restore(body: dict = Body(...)) -> dict:
     name = str(body.get("name") or "")
     from ..desktop.confirm import require
     require("Replace your database with this backup and restart Lock & Land?",
-            f"Backup: {name.splitlines()[0][:80] if name else '?'}\nThe current database is kept, renamed.")
+            "Backup: {backup}\nThe current database is kept, renamed.",
+            backup=name.splitlines()[0][:80] if name else "?")
     try:
         return C.restore_backup(name)
     except ValueError as e:

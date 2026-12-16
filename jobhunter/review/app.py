@@ -501,9 +501,10 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
                 return {"confirm": tr("Send to {recipient} with {attachment} attached?", recipient=c["recipient"],
                                       attachment=c["attachment"]), "confirm_email": True}
             from ..desktop.confirm import require
-            require(f"Send this application by email to {c['recipient']}?",
-                    f"Job: {_one_line(job['title'])} at {_one_line(job['company'] or '?')}\n"
-                    f"Attachment: {c['attachment']}\nLetter: {_one_line(c['letter'], 200)}")
+            require("Send this application by email to {recipient}?",
+                    "Job: {job} at {company}\nAttachment: {attachment}\nLetter: {letter}",
+                    recipient=c["recipient"], job=_one_line(job["title"]), company=_one_line(job["company"] or "?"),
+                    attachment=c["attachment"], letter=_one_line(c["letter"], 200))
             from ..shutdown import sending
             with sending():  # quitting waits for this: sent and recorded, or neither
                 # Only from a state where nothing is being sent: a second press while the first email is still

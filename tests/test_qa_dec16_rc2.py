@@ -419,3 +419,51 @@ def test_q5_screening_answer_drops_the_claim_the_checker_doubts(monkeypatch, tmp
     sc.push("checker", {"results": [{"i": 0, "supported": False, "why": "not in the fact"}]})
     assert Screener(CFG, PROF, Store(CFG, tmp_path / "v2.db")).written("Describe your Windows experience", "en", {}) is None
     assert master is not None
+
+
+# ---- Q6: the native confirmation boxes follow the app's language ------------------------------------------------
+
+def test_q6_recovery_key_box_is_in_spanish_when_the_app_is(monkeypatch):
+    from jobhunter import i18n
+    from jobhunter.desktop import confirm
+    seen = []
+    monkeypatch.setattr(confirm, "ask", lambda q, d="", timeout_s=180: seen.append((q, d)) or True)
+    monkeypatch.setattr(i18n, "lang", lambda: "es")
+    confirm.require("Show the database recovery key on screen?",
+                    "Only say Yes if you just pressed 'Show recovery key' yourself.")
+    assert seen[-1] == ("¿Mostrar en pantalla la clave de recuperación de la base de datos?",
+                        "Di Sí solo si acabas de pulsar 'Mostrar clave de recuperación' tú.")
+    confirm.require("Send this application by email to {recipient}?", "Job: {job} at {company}\nAttachment: "
+                    "{attachment}\nLetter: {letter}", recipient="a@b.example", job="IT", company="Acme",
+                    attachment="cv.pdf", letter="Hola")
+    assert seen[-1][0] == "¿Enviar esta candidatura por correo a a@b.example?" and "Adjunto: cv.pdf" in seen[-1][1]
+
+
+def test_q6_refusal_message_is_translated(monkeypatch):
+    from fastapi import HTTPException
+    from jobhunter import i18n
+    from jobhunter.desktop import confirm
+    monkeypatch.setattr(confirm, "ask", lambda *a, **k: False)
+    monkeypatch.setattr(i18n, "lang", lambda: "es")
+    with pytest.raises(HTTPException) as e:
+        confirm.require("Make a new access key?")
+    assert e.value.detail == "No se ha confirmado en este ordenador. No se ha cambiado nada."
+
+
+def test_q6_every_native_box_text_has_a_spanish_translation():
+    import ast
+    from jobhunter.desktop import confirm
+    from jobhunter.i18n import catalog
+    es = catalog("es")
+    texts = {confirm.TIMED_OUT, confirm.NO_DIALOG, "Not confirmed on this computer. Nothing was changed."}
+    for p in (ROOT / "jobhunter").rglob("*.py"):
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) == "require":
+                for a in n.args[:2]:
+                    assert not isinstance(a, ast.JoinedStr), f"{p.name}:{n.lineno} builds its question with an f-string"
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                        texts.add(a.value)
+    from jobhunter.review.connections import CONFIRM_CHANGE
+    texts |= set(CONFIRM_CHANGE.values())
+    missing = sorted(x for x in texts if x not in es)
+    assert not missing, missing

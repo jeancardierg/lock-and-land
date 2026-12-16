@@ -210,18 +210,22 @@ TIMED_OUT = "Not done: you didn't confirm in time. Press the button again and an
 REQUIRE_TIMEOUT = 180
 
 
-def require(question: str, detail: str = "") -> None:
+def require(question: str, detail: str = "", **kw) -> None:
     """Raise HTTP 403 unless the person confirms in the native dialog. The page shows the reason: No, or no answer
-    in time (QA S6: after a timeout the page showed nothing)."""
+    in time (QA S6: after a timeout the page showed nothing). The box is in the app's language (RC2 Q6): question
+    and detail are catalog texts, their {placeholders} filled from kw."""
     import time
     from .. import audit
+    from ..i18n import t
     t0 = time.monotonic()
-    if not ask(question, detail):  # waits up to REQUIRE_TIMEOUT s (ask's default)
-        audit.event("refused on this computer", question)
+    shown_q, shown_d = t(question, **kw), (t(detail, **kw) if detail else "")
+    audit_q = question.format(**kw) if kw else question  # the audit log stays in English
+    if not ask(shown_q, shown_d):  # waits up to REQUIRE_TIMEOUT s (ask's default)
+        audit.event("refused on this computer", audit_q)
         from fastapi import HTTPException
         if _linux() and active() and linux_tool() is None:
-            raise HTTPException(403, NO_DIALOG)
+            raise HTTPException(403, t(NO_DIALOG))
         if time.monotonic() - t0 >= REQUIRE_TIMEOUT - 2:
-            raise HTTPException(403, TIMED_OUT)
-        raise HTTPException(403, "Not confirmed on this computer. Nothing was changed.")
-    audit.event("confirmed on this computer", question)
+            raise HTTPException(403, t(TIMED_OUT))
+        raise HTTPException(403, t("Not confirmed on this computer. Nothing was changed."))
+    audit.event("confirmed on this computer", audit_q)
