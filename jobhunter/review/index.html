@@ -10,7 +10,7 @@
 header{display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;flex-wrap:wrap}
 header h1{font-size:17px;margin:0}nav button{background:none;border:0;color:var(--muted);font:inherit;padding:6px 10px;border-radius:8px;cursor:pointer}
 nav button.on{background:var(--chip);color:var(--ink)}.stat{color:var(--muted);font-size:13px;margin-left:auto}
-main{max-width:980px;margin:0 auto;padding:20px 16px 120px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+main{max-width:980px;margin:0 auto;padding:20px 16px calc(var(--barh,96px) + 24px)}#ed{resize:vertical;scroll-margin:120px 0 calc(var(--barh,72px) + 12px);max-height:calc(100vh - var(--barh,72px) - 150px);min-height:min(320px,calc(100vh - var(--barh,72px) - 150px))}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
 h2{font-size:20px;margin:0 0 6px}.pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.pill{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:13px}
 .pill.ok{color:var(--ok)}.pill.warn{color:var(--warn)}.pill.bad{color:var(--bad)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:720px){.grid{grid-template-columns:1fr}}
@@ -89,12 +89,13 @@ main{animation:jh-in .22s var(--ease) both}
 .rlc .ini{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:700 11px/1 system-ui,sans-serif;background:var(--chip);color:var(--ink);border-left:3px solid var(--muted);flex:0 0 auto}
 .rlc .ini.glassdoor{border-left-color:#0caa41}.rlc .ini.indeed{border-left-color:#2557a7}.rlc .ini.comparably{border-left-color:#7a3fd1}.rlc .ini.kununu{border-left-color:#0a8c73}
 .rlc .ft{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.addf .ferr{font-size:13px;margin:2px 0 8px}.addf [aria-invalid=true]{border-color:var(--bad)!important}
 </style>
 </head>
 <body>
 <header>
   <h1>Lock &amp; Land</h1>
-  <nav><button id="t-review" class="on" data-click="tab" data-args='["review"]'>⟦To review⟧</button><button id="t-all" data-click="tab" data-args='["all"]'>⟦All jobs⟧</button><button id="t-waiting" data-click="tab" data-args='["waiting"]'>⟦Waiting for you⟧</button><button id="t-tracker" data-click="tab" data-args='["tracker"]'>⟦Tracker⟧</button><button id="t-recruiters" data-click="tab" data-args='["recruiters"]'>⟦Recruiters⟧</button><button id="t-add" data-click="tab" data-args='["add"]'>⟦Add a job⟧</button><button data-click="jhGo" data-args='["/setup"]'>⟦Job criteria⟧</button><button data-click="jhGo" data-args='["/configuration"]'>⟦Configuration⟧</button><button data-click="jhGo" data-args='["/report"]'>⟦Report a problem⟧</button></nav>
+  <!--jh:nav:review-->
   <span class="stat" id="stat"></span>
   <button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button>
 </header>
@@ -104,6 +105,7 @@ main{animation:jh-in .22s var(--ease) both}
 <script>
 const copyText=(t,secret)=>window.jhCopy?window.jhCopy(t,secret):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('⟦Copy is not available here: select the text and press Ctrl+C⟧'));
 window.jhGo=window.jhGo||(p=>{location.href=p});  // in the app window, pages load through the app
+const PLACE={last:null};
 let Q={review:[],waiting:[]},i=0,view='review',editing=false,pending=null,FC={},wantId=null;  // FC: full review cards by job id (the queue sends only the open one); wantId: the card to open on (#review=<id>)
 const $=s=>document.querySelector(s), esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),ms)}
@@ -114,7 +116,7 @@ async function load(keep){const o=wantId!==null?wantId:(keep&&c_id());const d=aw
   $('#t-waiting').textContent=`⟦Waiting for you (${d.waiting.length})⟧`;$('#t-recruiters').textContent=d.recruiters_open?`⟦Recruiters (${d.recruiters_open})⟧`:'⟦Recruiters⟧';render();
   clearTimeout(load._t);if(Object.values(FC).some(c=>c.translating))load._t=setTimeout(()=>{if(!editing&&view==='review')load(true)},8000)}  // translated notes show up as they are ready
 // window.JH_HASH is where a reload (the EN/ES switch) brings you back: this tab, and on To review this card
-function tab(v){view=v;editing=false;window.JH_HASH='#'+v;for(const t of ['review','all','waiting','tracker','recruiters','add'])$('#t-'+t).classList.toggle('on',v===t);$('#main').classList.toggle('wide',v==='all'||v==='tracker');history.replaceState(null,'','#'+v);if(v==='all'){if(!J)loadJobs();else renderAll()}else if(v==='tracker'){renderTracker();loadTracker()}else if(v==='recruiters'){renderRec();loadRec()}else if(v==='add')renderAdd();else render()}
+function tab(v){view=v;editing=false;window.JH_HASH='#'+v;for(const t of ['review','all','waiting','tracker','recruiters','add'])$('#t-'+t).classList.toggle('on',v===t);$('#main').classList.toggle('wide',v==='all'||v==='tracker');history.replaceState(null,'','#'+v);if(v==='all'){renderAll();if(!J)loadJobs()}else if(v==='tracker'){renderTracker();loadTracker()}else if(v==='recruiters'){renderRec();loadRec()}else if(v==='add')renderAdd();else render()}
 function letterHtml(c){if(!c.sentences.length)return esc(c.letter);let html=esc(c.letter);
   for(const s of c.sentences){if(s.kind!=='claim')continue;const t=esc(s.text.trim());const tip=esc(s.fact_ids.join(', ')+': '+s.facts.join(' | '));html=html.replace(t,`<span class="s-claim" title="${tip}">${t}</span>`)}return html}
 function issues(v){if(!v)return'';const h=(v.hard||[]).map(x=>`<li class="bad">${esc(x)}</li>`).join(''),s=(v.soft||[]).map(x=>`<li class="warn">${esc(x)}</li>`).join('');return h||s?`<ul class="issues">${h}${s}</ul>`:'⟦<p class="ok"><small>All claims match your facts.</small></p>⟧'}
@@ -139,7 +141,16 @@ function renderAdd(){const m=$('#main');$('#bar').innerHTML='';
    <label><input type="checkbox" id="a-cv" checked> ⟦Tailor my CV too⟧</label>
    <label for="a-text">⟦The ad text *⟧</label><textarea id="a-text" placeholder="⟦Paste the full ad: duties, requirements, nice to have…⟧"></textarea>
    <p><button class="btn go" data-click="addJob">⟦Add and write the letter⟧</button></p></div>`}
-async function addJob(){if(addJob.on)return;addJob.on=true;const v=id=>$(id).value.trim();try{const d=await api('/api/jobs/add',{title:v('#a-title'),company:v('#a-company'),location:v('#a-loc'),url:v('#a-url'),apply_email:v('#a-email'),tailor_cv:$('#a-cv').checked,text:$('#a-text').value});toast(d.done,7000);renderAdd();J=null}catch(e){toast(e.message,6000)}finally{addJob.on=false}}  // a double click sends the ad once
+// QA T7: check the form first, in order, and show the problem under the field itself (focused, in view)
+function addProblems(){const v=id=>$(id).value.trim(),out=[];
+  if(!v('#a-title'))out.push(['#a-title','⟦Give the job title.⟧']);
+  if(v('#a-url')&&!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(v('#a-url')))out.push(['#a-url','⟦The link must be a web address that starts with https://⟧']);
+  if(v('#a-email')&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('#a-email')))out.push(['#a-email','⟦That isn\'t an email address.⟧']);
+  if(!v('#a-text'))out.push(['#a-text','⟦Paste the ad text.⟧']);return out}
+function addShow(list){document.querySelectorAll('.addf .ferr').forEach(e=>e.remove());document.querySelectorAll('.addf [aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'));
+  for(const [id,msg] of list){const el=$(id);el.setAttribute('aria-invalid','true');const p=document.createElement('div');p.className='ferr bad';p.id=id.slice(1)+'-err';p.setAttribute('role','alert');p.textContent=msg;el.setAttribute('aria-describedby',p.id);el.insertAdjacentElement('afterend',p)}
+  if(list.length){const el=$(list[0][0]);el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}return !list.length}
+async function addJob(){if(addJob.on)return;if(!addShow(addProblems()))return;addJob.on=true;const v=id=>$(id).value.trim();try{const d=await api('/api/jobs/add',{title:v('#a-title'),company:v('#a-company'),location:v('#a-loc'),url:v('#a-url'),apply_email:v('#a-email'),tailor_cv:$('#a-cv').checked,text:$('#a-text').value});toast(d.done,7000);renderAdd();J=null}catch(e){toast(e.message,6000)}finally{addJob.on=false}}  // a double click sends the ad once
 function render(){const m=$('#main'),bar=$('#bar');if(view==='all'||view==='add'||view==='tracker'||view==='recruiters')return;  // Add a job keeps what you typed through the 30 s refresh
   if(view==='waiting'){bar.innerHTML='';if(!Q.waiting.length){m.innerHTML='⟦<div class="empty">Nothing is waiting for you.</div>⟧'+'<div id="accts"></div>';loadAccounts();return}
     m.innerHTML=Q.waiting.map(c=>{const msg=c.route==='email'?'⟦Approved, but the email was not sent. Open Configuration to check Gmail, or apply on the site instead.⟧':c.url?'⟦Apply on the site in your usual browser: paste the letter (and any screening answers), send it there, then press I applied.⟧':'⟦Apply the way the ad says, then press I applied.⟧';
@@ -148,7 +159,7 @@ function render(){const m=$('#main'),bar=$('#bar');if(view==='all'||view==='add'
   if(!Q.review.length){m.innerHTML='⟦<div class="empty">Nothing to review. New letters arrive after each run.</div>⟧';bar.innerHTML='';return}
   const c=FC[Q.review[i].id];if(!c){const s=Q.review[i],id=s.id;m.innerHTML=`<div class="card"><div class="muted"><small>⟦${i+1} of ${Q.review.length}⟧</small></div><h2>${esc(s.title)}</h2><p class="muted">⟦Loading…⟧</p></div>`;bar.innerHTML='';
     if(render._f!==id){render._f=id;api(`/api/jobs/${id}/card`).then(x=>{FC[x.id]=x;if(view==='review'&&c_id()===id)render()}).catch(e=>toast(e.message,6000)).finally(()=>{if(render._f===id)render._f=null})}return}
-  const v=c.validation||{},sc=v.score??'—';window.JH_HASH='#review='+c.id;
+  const v=c.validation||{},sc=v.score??'—';window.JH_HASH='#review='+c.id;if(PLACE.last!==c.id){PLACE.last=c.id;try{localStorage.setItem('jh_review_at',String(c.id))}catch(e){}}
   // a refresh redraws the same card: keep the screening answers being typed (and the cursor) instead of wiping them
   const kept=c.id===shownId?[...m.querySelectorAll('input[id^=ans],input[id^=save]')].map(e=>({id:e.id,v:e.value,on:e.checked,f:e===document.activeElement,s:e.selectionStart,t:e.selectionEnd})):[];
   m.innerHTML=`<div class="card"><div class="muted"><small>⟦${i+1} of ${Q.review.length}⟧</small></div><h2>${esc(c.title)}${kb(c)}</h2>
@@ -173,7 +184,9 @@ const SRC={derived:'⟦from your facts⟧',bank:'⟦saved answer⟧',written:'�
 const c_id=()=>Q.review[i]&&Q.review[i].id;
 function move(d){i=Math.max(0,Math.min(Q.review.length-1,i+d));render()}
 function showReasons(){const r=$('#reasons');if(r)r.classList.toggle('on')}
-function startEdit(){editing=true;render();$('#ed').focus()}
+function startEdit(){editing=true;render();const e=$('#ed');e.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}
+// the page always leaves room for the action bar, whatever its height (QA T10: the editor ran under it)
+if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty('--barh',$('#bar').offsetHeight+'px')).observe($('#bar'))
 function cancelEdit(){editing=false;render()}
 function redraftCard(){act(c_id(),'redraft')}
 function openUrl(u){window.open(u,'_blank')}
@@ -188,9 +201,9 @@ async function acctPw(k){try{await copyText(ACCTS[k].password,true);toast('⟦Pa
 async function acctForget(){try{const d=await api('/api/accounts/forget',{});ACCTS=null;toast(d.done);await load(true)}catch(e){toast(e.message,6000)}}
 async function act(id,what,body={}){try{const d=await api(`/api/jobs/${id}/${what}`,body);toast(d.done||'⟦Done⟧');await load(true)}catch(e){render();toast(e.message,6000)}}
 // one approve at a time: a double click (or A pressed twice) must not approve the same card twice
-async function approve(extra={}){if(approve.on)return;approve.on=true;try{await approveNow(extra)}finally{approve.on=false}}
+async function approve(extra={}){if(approve.on||view!=='review')return;approve.on=true;try{await approveNow(extra)}finally{approve.on=false}}
 async function approveNow(extra){const c=Q.review[i];if(!c)return;try{const d=await api(`/api/jobs/${c.id}/approve`,extra);
-  if(d.confirm){if(confirm(d.confirm)){const nx={...extra};if(d.confirm_email)nx.confirm_email=true;if(d.override)nx.override=true;return approveNow(nx)}return}
+  if(d.confirm){if(await jhAsk(d.confirm,{yes:'⟦Yes, go ahead⟧'})){const nx={...extra};if(d.confirm_email)nx.confirm_email=true;if(d.override)nx.override=true;return approveNow(nx)}return}
   let note=d.done||'⟦Locked in! Approved⟧';if(d.copy){try{await copyText(d.copy)}catch(e){note='⟦Approved, but copying failed: use Copy letter on the Waiting tab.⟧ '+(e.message||'')}}if(d.open)window.open(d.open,'_blank');await leave();toast(note,7000);await load(true)}catch(e){toast(e.message,6000)}}
 async function reject(reason){const id=c_id();await leave('miss');await act(id,'reject',{reason})}
 async function saveEdit(){const c=Q.review[i];try{const d=await api(`/api/jobs/${c.id}/edit`,{letter:$('#ed').value});editing=false;await load(true);toast(d.validation.ok?'⟦Saved. Checks pass.⟧':'⟦Saved, but some checks fail (red).⟧',5000)}catch(e){toast(e.message,6000)}}
@@ -286,7 +299,7 @@ function kindBox(j){const ks=j.kinds||[],emp=(ks.find(k=>['ett','consultancy','r
 function kindForm(id){kform=kform===id?null:id;if(view==='tracker')renderTracker();else list()}
 async function kindSave(id){const body={employer:$('#kf_emp').value,freelance:$('#kf_free').checked,scope:(document.querySelector('input[name=kf_scope]:checked')||{}).value||'job'};
   try{const d=await api(`/api/jobs/${id}/kind`,body);kform=null;const j=(J||[]).find(x=>x.id===id);if(j)j.kinds=d.kinds;toast(d.done);if(view==='all')list();else if(view==='tracker')renderTracker();setTimeout(()=>{loadJobs()},2500)}catch(e){toast(e.message,6000)}}
-function markApplied(id){if(confirm('⟦Mark as applied?⟧'))jact(id,'submitted')}
+async function markApplied(id){if(await jhAsk('⟦Mark as applied?⟧',{yes:'⟦Mark as applied⟧'}))jact(id,'submitted')}
 function toggleJ(id){open_=open_===id?null:id;list();const d=$('#jl .det');if(d)d.classList.add('enter');if(open_)notesFor(id)}
 // the job's AI notes in the app's language (the local AI translates them the first time)
 async function notesFor(id){const j=(view==='tracker'?T&&T.jobs:J||[]).find(x=>x.id===id);if(!j||j._notes)return;try{Object.assign(j,await api(`/api/jobs/${id}/notes`),{_notes:true});if(view==='all'&&open_===id)list();else if(view==='tracker'&&topen===id)renderTracker()}catch(e){}}
@@ -301,7 +314,7 @@ function renderTracker(){const m=$('#main');$('#bar').innerHTML='';if(!T){m.inne
   const sum=T.stages.map(s=>`${T.counts[s]||0} ${TL[s].toLowerCase()}`).join(' · ');
   m.innerHTML=`<div class="muted" style="margin-bottom:8px"><small>⟦${T.jobs.length} applications: ${sum}. Change the stage as things move; it saves straight away.⟧</small></div>
    <div class="jl" id="tl">${T.jobs.map(j=>`<div class="jr tr" ${jhOn('click','toggleT',j.id)}><div><select class="stg ${j.track}" aria-label="⟦Stage⟧" data-click="" ${jhOn('change','stageSel',j.id)}>${T.stages.map(s=>`<option value="${s}"${j.track===s?' selected':''}>${TL[s]}</option>`).join('')}</select></div>
-   <div><div class="t">${esc(j.title)}${lbadge(j)}</div><div class="sub">${coName(j,'tracker')}</div></div><div class="hide-s"><small>${esc(j.location)}</small></div><div><small>${esc(j.changed)}</small></div>
+   <div><div class="t">${esc(j.title)}${lbadge(j)}</div><div class="sub">${coName(j,'tracker')}</div></div><div class="hide-s"><small>${esc(j.location)}</small></div><div><small title="⟦Applied⟧ ${esc(j.applied)}${j.changed!==j.applied?' · ⟦last change⟧ '+esc(j.changed):''}">${esc(j.applied)}</small></div>
    <div>${j.url?`<button class="btn" ${jhOn('click','openUrl',j.url)}>⟦Ad⟧</button>`:''}</div></div>${topen===j.id?detail(j):''}`).join('')}</div>`}
 function toggleT(id){topen=topen===id?null:id;renderTracker();const d=$('#tl .det');if(d)d.classList.add('enter');if(topen)notesFor(id)}
 function stageSel(id){setStage(id,this.value)}
@@ -332,7 +345,7 @@ async function goReview(id){  // show the letter at once from what's loaded; ref
 document.addEventListener('keydown',e=>{if(view!=='review')return;const typing=['TEXTAREA','INPUT'].includes(document.activeElement.tagName);
   if(editing){if(e.key==='Escape'){editing=false;render()}if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))saveEdit();return}if(typing)return;
   const r=$('#reasons'),k=e.key.toLowerCase();if(r&&r.classList.contains('on')&&/^[1-9]$/.test(e.key)){const reason=Q.reasons[+e.key-1];if(reason)reject(reason);return}
-  if(k==='a')approve();else if(k==='e'){editing=true;render();$('#ed').focus();e.preventDefault()}else if(k==='r')showReasons();else if(k==='j')move(1);else if(k==='k')move(-1);else if(k==='d')act(c_id(),'redraft');else if(e.key==='Escape'&&r)r.classList.remove('on')});
+  if(k==='a')approve();else if(k==='e'){startEdit();e.preventDefault()}else if(k==='r')showReasons();else if(k==='j')move(1);else if(k==='k')move(-1);else if(k==='d')act(c_id(),'redraft');else if(e.key==='Escape'&&r)r.classList.remove('on')});
 // employer review links: a card of search links on company names. No scores; the app never reads these sites.
 let RLUI={enabled:true,trigger:'hover',delay_ms:650,placement:'auto',cue:'icon',style:'list',width_px:200,initials:true,footer_note:true,spots:{review:true,apply:true,all_jobs:true,tracker:true}};
 const RLX={};
@@ -368,8 +381,13 @@ function rlKey(e,el){if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopP
  setInterval(()=>{if(rl.el&&!document.contains(rl.el))rlHide()},1000)}  // the list re-drew under the card
 jhActions({tab,jhGo:p=>window.jhGo(p),saveAns,cvAct,addJob,openUrl,copyLetter,act,saveEdit,cancelEdit,approve,startEdit,showReasons,
   redraftCard,move,reject,acctPw,acctShow,acctForget,resetFilters,toggleJ,goReview,jact,markApplied,toggleT,stageSel,toggleR,recCopy,recAct,rlToggle,kindForm,kindSave,setListing});
-load();setInterval(()=>{if(!editing&&document.visibilityState==='visible'){load(true);if(view==='all')loadJobs();if(view==='tracker')loadTracker();if(view==='recruiters')loadRec()}},30000);
-const HASH=window.JH_HASH||location.hash;if(['#waiting','#all','#tracker','#recruiters','#add'].includes(HASH))tab(HASH.slice(1));else if(/^#review=\d+$/.test(HASH))wantId=+HASH.slice(8);
+// All jobs refreshes only while someone is using the window (QA S20: left open all night it used CPU non-stop)
+let LAST_ACT=Date.now();const IDLE_MS=300000;
+['pointermove','keydown','click','wheel','focus'].forEach(ev=>addEventListener(ev,()=>{const was=Date.now()-LAST_ACT>IDLE_MS;LAST_ACT=Date.now();if(was&&view==='all')loadJobs()},{passive:true}));
+load();setInterval(()=>{if(!editing&&document.visibilityState==='visible'){load(true);if(view==='all'&&Date.now()-LAST_ACT<IDLE_MS)loadJobs();if(view==='tracker')loadTracker();if(view==='recruiters')loadRec()}},30000);
+// reopening the window comes back to the job you were on (QA S3: it always started again at 1 of 268)
+let HASH=window.JH_HASH||location.hash;if(!HASH||HASH==='#review'){const at=(()=>{try{return localStorage.getItem('jh_review_at')}catch(e){return null}})();if(/^\d+$/.test(at||''))HASH='#review='+at}
+if(['#waiting','#all','#tracker','#recruiters','#add'].includes(HASH))tab(HASH.slice(1));else if(/^#review=\d+$/.test(HASH))wantId=+HASH.slice(8);
 </script>
 </body>
 </html>

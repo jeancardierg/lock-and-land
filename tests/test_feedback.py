@@ -243,8 +243,9 @@ def test_api_refuses_calls_from_outside_the_app():
 def test_report_page_is_linked_from_the_app():
     from pathlib import Path
     root = Path(F.__file__).parent
-    for page in ("review/index.html", "review/setup.html", "review/connections.html"):
-        assert "/report" in (root / page).read_text(encoding="utf-8"), page
+    from jobhunter.review.pages import render
+    for page in ("index.html", "setup.html", "connections.html"):  # the shared header (QA T6) has the link
+        assert '"/report"' in render(page, "en"), page
     assert '"/report"' in (root / "desktop" / "app.py").read_text(encoding="utf-8")
 
 

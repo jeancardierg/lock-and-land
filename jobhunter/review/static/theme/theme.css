@@ -36,3 +36,22 @@ body,header,.card,.bar{transition:background-color .18s ease,color .18s ease,bor
   font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25);
   opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .15s ease,transform .15s ease,visibility .15s;pointer-events:none}
 .jh-hint.on{opacity:1;visibility:visible;transform:none}
+/* one header on every page (QA T6), the same in English and Spanish (QA T11): the name, stats and buttons on the
+   first row, every tab on the second, never wrapping; a very narrow window scrolls the tabs sideways instead */
+body>header{flex-wrap:wrap;gap:6px 12px;padding-bottom:6px}
+body>header h1{flex:none;white-space:nowrap}
+header nav.jhnav{order:10;flex:1 0 100%;display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;margin:0 -8px}
+header nav.jhnav::-webkit-scrollbar{display:none}
+header nav.jhnav a,header nav.jhnav button{flex:none;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;
+  padding:6px 9px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap}
+header nav.jhnav a:hover,header nav.jhnav button:hover{color:var(--ink)}
+header nav.jhnav .on{background:var(--chip);color:var(--ink)}
+body>header .stat{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
+body>header #home{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the app's own look for the browser's plain controls (QA T12): file pickers, dropdowns and number boxes */
+input[type=file]{font:inherit;font-size:14px;color:var(--muted);max-width:100%}
+input[type=file]::file-selector-button{font:inherit;font-size:14px;padding:8px 14px;margin-right:10px;border-radius:9px;
+  border:1px solid var(--field-line);background:var(--card);color:var(--ink);cursor:pointer}
+input[type=file]::file-selector-button:hover{background:var(--chip)}
+:where(select){font:inherit;font-size:14px;padding:7px 10px;border-radius:9px;min-height:36px;cursor:pointer}
+:where(input[type=number]){font:inherit;font-size:14px;padding:7px 10px;border-radius:9px;min-height:36px}

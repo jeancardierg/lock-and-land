@@ -55,6 +55,22 @@ def _tools(text: str) -> set[str]:
     return found
 
 
+# Broad expertise claims the writer likes to add on top of a cited fact (QA S11: "advanced knowledge of security
+# frameworks", "managed cloud infrastructure", "autonomously led incident response"). Allowed only when the cited
+# facts say the same; never in an uncited sentence.
+UNBACKED = re.compile(
+    r"\b(advanced knowledge|expert (?:in|knowledge)|expertise in|deep (?:knowledge|expertise)|autonomously|"
+    r"single-handedly|critical systems|ensur(?:e|ing) compliance|compliance with security standards|"
+    r"security frameworks?|cloud infrastructure|monitoring and alerting|alerting systems|incident response|"
+    r"conocimientos? avanzados?|experto en|de forma aut[oó]noma|sistemas cr[ií]ticos|marcos de seguridad)\b", re.I)
+
+
+def unbacked_phrases(text: str, facts_text: str) -> list[str]:
+    fold_facts = lexicon.fold(facts_text)
+    return [m.group(0) for m in UNBACKED.finditer(text)
+            if not re.search(rf"(?<![a-z]){re.escape(lexicon.fold(m.group(0)))}(?![a-z])", fold_facts)]
+
+
 def check_sentence(s: Sentence, prof: Profile, i: int, rep: Report, ad_tools: set[str] | None = None) -> None:
     facts = prof.by_id
     cited = [facts[f] for f in s.fact_ids if f in facts]
@@ -89,6 +105,8 @@ def check_sentence(s: Sentence, prof: Profile, i: int, rep: Report, ad_tools: se
                 if m:
                     hard(f"\"{m.group(0)}\" on its own overstates {', '.join(f.id for f in cited)}: "
                          f"say \"led delivery of\" / \"lideré la ejecución de\" as the fact does")
+            for ph in unbacked_phrases(s.text, " ".join(f"{f.text} {f.text_es or ''} {' '.join(f.tags)}" for f in cited)):
+                hard(f"{ph} is not in the cited facts")
             for f in cited:
                 for w in f.never_say:
                     if re.search(rf"(?<![a-z]){re.escape(lexicon.fold(w))}", lexicon.fold(s.text)):
@@ -116,6 +134,8 @@ def check_sentence(s: Sentence, prof: Profile, i: int, rep: Report, ad_tools: se
         m = lexicon.PAST_RESULT.search(rest)
         if m:
             hard(f"{s.kind} sentence claims a result (\"{m.group(0)}\") without citing a fact")
+        elif FIRST_PERSON_CLAIM.search(rest) and (u := unbacked_phrases(rest, "")):
+            hard(f"{s.kind} sentence claims a result (\"{u[0]}\") without citing a fact")
     rep.sentences.append(info)
 
 

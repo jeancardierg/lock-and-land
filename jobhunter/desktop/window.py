@@ -89,6 +89,10 @@ class WindowManager:
     def alive(self) -> bool:
         return bool(self.proc and self.proc.poll() is None)
 
+    def pid(self) -> int | None:
+        """The window process's id while it runs (desktop/confirm.py owns its boxes by that window)."""
+        return self.proc.pid if self.alive() else None
+
     def open(self, path: str = "/") -> str:
         """Returns 'shown' (existing window), 'started' or 'off'."""
         path = path if path.startswith("/") else "/" + path
@@ -98,11 +102,42 @@ class WindowManager:
         with self.lock:
             if self.alive():
                 post(self.cmd, {"path": path})
+                proc = self.proc
+                threading.Thread(target=self._ensure_taken, args=(proc, path), name="window-handoff",
+                                 daemon=True).start()
                 return "shown"
-            self.cmd.unlink(missing_ok=True)
-            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            self.proc = subprocess.Popen(self._argv(path), creationflags=flags, close_fds=True)
+            self._spawn(path)
             return "started"
+
+    HANDOFF_WAIT = 4.0  # the window reads window.cmd every 0.8 s
+
+    def _spawn(self, path: str) -> None:
+        self.cmd.unlink(missing_ok=True)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        self.proc = subprocess.Popen(self._argv(path), creationflags=flags, close_fds=True)
+
+    def _ensure_taken(self, proc, path: str) -> None:
+        """A window that was just closed (Minimise to tray) can still be shutting down for a second: it never reads
+        the request, and the new start showed nothing (QA S1). Once that window process has gone with the request
+        still waiting, start a fresh window for it."""
+        end = time.monotonic() + self.HANDOFF_WAIT
+        while time.monotonic() < end:
+            if not self.cmd.exists():
+                return  # the window took it
+            if proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        else:
+            if proc.poll() is None:  # still running and not reading: wait for it to finish closing, then reopen
+                try:
+                    proc.wait(self.HANDOFF_WAIT)
+                except (subprocess.TimeoutExpired, AttributeError):
+                    log.warning("the window isn't taking requests and doesn't close")
+                    return
+        with self.lock:
+            if self.proc is proc and self.cmd.exists():
+                log.info("the window closed before showing %s: opening a new one", path)
+                self._spawn(path)
 
     def reload(self) -> None:
         """Show the open window's page again (after the language changed in the tray)."""
@@ -419,6 +454,19 @@ def import_picked(path: str) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+def allow_tray_front() -> bool:
+    """Windows only lets the foreground app hand the foreground on. The window is that app when you click: let the
+    tray process (its parent, which shows the native Yes/No boxes) take it, so a box never opens behind."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.user32.AllowSetForegroundWindow(os.getppid()))
+    except Exception as e:
+        log.debug("allow foreground: %s", e)
+        return False
+
+
 class Bridge:
     """What the pages can call (window.pywebview.api.*). Everything else stays in the app."""
 
@@ -435,6 +483,8 @@ class Bridge:
         from jobhunter.desktop import ipc
         if not str(path).startswith("/"):
             return {"ok": False, "error": "only app paths"}
+        if str(method).upper() != "GET":
+            allow_tray_front()  # an action you clicked may ask a native Yes/No from the tray: let it come in front
         t0 = time.perf_counter()
         try:
             r = ipc.call(self._data, {"op": "http", "method": method, "path": path, "headers": headers or {},
@@ -531,6 +581,7 @@ class Bridge:
     def _quit(self) -> None:
         """Ask the tray to quit. It shows the Stopping page here, then closes this window itself."""
         from jobhunter.desktop import ipc
+        allow_tray_front()  # "Close Ollama too?" comes from the tray: it may take the foreground
         try:
             r = ipc.call(self._data, {"op": "http", "method": "POST", "path": "/api/app/quit", "headers": {},
                                       "body": ""}, wait=2)
@@ -554,6 +605,7 @@ class Bridge:
             return True
         choice = close_action(self._data)
         if choice == "tray":
+            self._closing_ok = True
             return True
         target = self._quit if choice == "quit" else self._ask_close
         threading.Thread(target=target, daemon=True).start()  # never block the window's own thread here
@@ -610,6 +662,8 @@ def _watch(win, bridge: Bridge, cmd: Path) -> None:
     seen: deque = deque(maxlen=64)  # a request can be read twice if the tray rewrote the file as it was taken
     while True:
         time.sleep(0.8)  # a tray click shows the page within a second; fewer idle wake-ups
+        if getattr(bridge, "_closing_ok", False):  # this window is going away: leave the requests for the next window (QA S1)
+            return
         path = None
         for req in take(cmd):
             if req.get("id") and req["id"] in seen:

@@ -79,7 +79,7 @@ ul.apx{margin:8px 0 0;padding-left:20px;font-size:13.5px}
 </style>
 </head>
 <body>
-<header><h1>Lock &amp; Land</h1><a href="/">&larr; ⟦Review⟧</a><a href="/setup">⟦Job criteria⟧</a><a href="/report">⟦Report a problem⟧</a><span class="muted" style="margin-left:auto;font-size:13px" id="home"></span><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<header><h1>Lock &amp; Land</h1><!--jh:nav:configuration--><span class="muted" style="margin-left:auto;font-size:13px" id="home"></span><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
 <div id="toast" role="status" aria-live="polite"></div><div id="busy" aria-hidden="true"></div>
 <main id="main"><p class="muted">⟦Loading…⟧</p></main>
 <script>
@@ -287,7 +287,7 @@ async function saveApp(b=this){const m=$('#gm_msg');b.disabled=true;m.className=
   catch(e){m.className='bad';m.innerHTML=`<small>&#9888; ${esc(e.message)}</small>`;b.disabled=false}}
 const useOauth=()=>{SHOW_OAUTH=true;return act(()=>api('/api/connections/gmail/mode',{mode:'gmail_api'}),'⟦Switched to Google sign-in⟧')};
 const useApp=()=>act(()=>api('/api/connections/gmail/mode',{mode:'imap'}),'⟦Switched to app password⟧');
-const forgetApp=()=>confirm('⟦Disconnect Gmail? Lock & Land forgets the app password. (To cancel it at Google too, delete it at myaccount.google.com/apppasswords.)⟧')&&act(()=>api('/api/connections/gmail/app-password/forget',{}),'⟦Gmail disconnected⟧');
+const forgetApp=async()=>(await jhAsk('⟦Disconnect Gmail? Lock & Land forgets the app password. (To cancel it at Google too, delete it at myaccount.google.com/apppasswords.)⟧',{yes:'⟦Disconnect⟧',danger:true}))&&act(()=>api('/api/connections/gmail/app-password/forget',{}),'⟦Gmail disconnected⟧');
 async function saveKey(key,secret){const v=$('#key_'+key).value.trim();if(!v)return toast('⟦Paste the key first⟧');
   try{const r=await api('/api/connections/secret',{name:secret,value:v});if(r.test)TESTS[key]=r.test;toast(r.test?(r.test.ok?'⟦Saved.⟧ '+r.test.detail:'⟦Saved, but:⟧ '+r.test.detail):'⟦Saved⟧',7000);await load(false)}catch(e){toast(e.message,6000)}}
 async function saveExtra(secret){const v=$('#x_'+secret).value.trim();if(!v)return toast('⟦Type or paste it first⟧');
@@ -434,7 +434,7 @@ function updHtml(u){
 const saveUpd=()=>act(()=>api('/api/connections/updates',{channel:$('#updch').value,mode:$('#updmode').value}),'⟦Update settings saved⟧');
 const checkUpd=()=>act(()=>api('/api/connections/updates/check',{}),r=>r.updates.available?'⟦A new version is available⟧':r.updates.error?'⟦The update check failed. It will try again later.⟧':'⟦You have the latest version⟧');
 const downloadUpd=()=>act(()=>api('/api/connections/updates/download',{}),'⟦Downloading the update…⟧');
-const installUpd=()=>{if(confirm('⟦Close Lock & Land now, install the update and open it again?⟧'))act(()=>api('/api/connections/updates/install',{}),'⟦Closing to install the update…⟧')};
+const installUpd=async()=>{if(await jhAsk('⟦Close Lock & Land now, install the update and open it again?⟧',{yes:'⟦Install now⟧'}))act(()=>api('/api/connections/updates/install',{}),'⟦Closing to install the update…⟧')};
 const onQuitUpd=on=>act(()=>api('/api/connections/updates/install-on-quit',{on}),on?'⟦The update will install when you quit⟧':'⟦OK, it will not install when you quit⟧');
 function onQuitChk(){onQuitUpd(this.checked)}
 const skipUpd=v=>act(()=>api('/api/connections/updates/skip',{version:v}),'⟦This version will not be offered again⟧');
@@ -557,7 +557,7 @@ function rmHtml(R){if(!R)return '';
 const rmSave=()=>asAct(()=>api('/api/assistant/remote',{enabled:$('#rmon').checked,public_url:$('#rmurl').value}));
 const rmPair=()=>asAct(()=>api('/api/assistant/remote/pair',{}),'⟦Pairing code ready⟧');
 async function rmKey(){try{const r=await api('/api/assistant/remote/key',{});AS_KEY=r.key;toast('⟦New access key made⟧',6000)}catch(e){toast(e.message,8000)}await loadAS()}
-const rmDisconnect=()=>confirm('⟦Disconnect every assistant and end the access key?⟧')&&asAct(()=>api('/api/assistant/remote/disconnect',{}));
+const rmDisconnect=async()=>(await jhAsk('⟦Disconnect every assistant and end the access key?⟧',{yes:'⟦Disconnect⟧',danger:true}))&&asAct(()=>api('/api/assistant/remote/disconnect',{}));
 const rmCopy=t=>copyCmd(t,'⟦Copied⟧');
 async function asAct(fn,msg){try{const r=await fn();toast(msg||r.done||'⟦Done⟧',6000)}catch(e){toast(e.message,8000)}await loadAS()}
 const asConnect=()=>asAct(()=>api('/api/assistant/claude/connect',{}));
@@ -573,12 +573,12 @@ const setSecret=(n,sel)=>act(()=>api('/api/connections/secret',{name:n,value:$(s
 const adzuna=()=>act(()=>api('/api/connections/adzuna',{app_id:$('#az_id').value,app_key:$('#az_key').value}),r=>r.ok?'⟦Adzuna works:⟧ '+r.detail:r.detail);
 const adzunaTest=()=>act(()=>api('/api/connections/adzuna/test',{}),r=>r.ok?'⟦Adzuna works:⟧ '+r.detail:r.detail);
 const signin=()=>act(()=>api('/api/connections/gmail/signin',{}),'⟦Google sign-in opened in your web browser: finish there, then come back⟧');
-const signout=()=>confirm('⟦Sign out of Gmail? Recruiter mail and email applications stop until you sign in again.⟧')&&act(()=>api('/api/connections/gmail/signout',{}),'⟦Signed out⟧');
+const signout=async()=>(await jhAsk('⟦Sign out of Gmail? Recruiter mail and email applications stop until you sign in again.⟧',{yes:'⟦Sign out⟧',danger:true}))&&act(()=>api('/api/connections/gmail/signout',{}),'⟦Signed out⟧');
 const pull=()=>act(()=>api('/api/connections/ollama/pull',{}),'⟦Downloading models (several GB)…⟧');
 const encryptAll=()=>act(()=>api('/api/connections/encrypt',{}),r=>`⟦Encrypted ${r.encrypted.length} file(s)⟧`);
 async function loadClient(){const f=$('#cfile').files[0];if(!f)return toast('⟦Choose the client_secret_….json file first⟧');const t=await f.text();act(()=>api('/api/connections/gmail/client',{json:t}),'⟦OAuth client saved to the keychain⟧')}
-async function showKey(){if(!confirm('⟦Show the recovery key on screen? Make sure nobody is looking at your screen.⟧'))return;try{const r=await api('/api/connections/recovery-key',{confirm:'show'});
-  $('#keyout').innerHTML=`<p class="key">${esc(r.key)}</p><div class="row"><button class="btn go" ${jhOn('click','copyKey',r.key)}>⟦Copy⟧</button>${S.recovery_saved?'':`<button class="btn" data-click="keySaved">⟦I've saved it⟧</button>`}</div>`}catch(e){toast(e.message)}}
+async function showKey(){if(!await jhAsk('⟦Show the recovery key on screen?⟧',{detail:'⟦Make sure nobody is looking at your screen. Lock & Land then asks you once more in a separate box.⟧',yes:'⟦Show the key⟧',danger:true}))return;$('#keyout').innerHTML='<p class="muted">⟦Confirm in the Lock & Land box that just opened…⟧</p>';try{const r=await api('/api/connections/recovery-key',{confirm:'show'});
+  $('#keyout').innerHTML=`<p class="key">${esc(r.key)}</p><div class="row"><button class="btn go" ${jhOn('click','copyKey',r.key)}>⟦Copy⟧</button>${S.recovery_saved?'':`<button class="btn" data-click="keySaved">⟦I've saved it⟧</button>`}</div>`}catch(e){$('#keyout').innerHTML=`<p class="bad" role="alert">${esc(e.message)}</p>`;toast(e.message)}}
 async function exportBackup(){const w=window.pywebview&&window.pywebview.api;
   const p=w&&w.pick_folder?await w.pick_folder():prompt('⟦Folder to save the backup in (another drive or a USB stick is best):⟧');if(!p)return;
   act(()=>api('/api/connections/backup/export',{path:p}),r=>'⟦Backup saved:⟧ '+r.path)}
@@ -586,16 +586,16 @@ async function importBackup(){const w=window.pywebview&&window.pywebview.api;
   if(!w||!w.import_backup)return toast('⟦Import works in the Lock & Land window.⟧');
   const r=await w.import_backup();if(!r||r.cancelled)return;if(!r.ok)return toast(r.error,6000);
   toast(r.database?'⟦Imported. Pick the backup under Daily check and backups and press Restore this backup.⟧':'⟦Imported (no database in that backup).⟧');await load(true)}
-async function eraseAll(){if(!confirm('⟦Delete ALL your Lock & Land data on this computer, including every saved job, letter and backup? This cannot be undone.⟧'))return;
+async function eraseAll(){if(!await jhAsk('⟦Delete ALL your Lock & Land data on this computer, including every saved job, letter and backup? This cannot be undone.⟧',{yes:'⟦Delete everything⟧',danger:true}))return;
   act(()=>api('/api/connections/erase',{confirm:'erase'}),'⟦Everything is being deleted. Lock & Land closes now.⟧')}
-async function restoreBackup(){const n=$('#bkname').value;if(!confirm('⟦Restore the database from⟧ '+n+'⟦?\n\nJobs and letters since then are replaced. The current file is kept as jobhunter.db.replaced-… in the data folder. Lock & Land restarts.⟧'))return;
+async function restoreBackup(){const n=$('#bkname').value;if(!await jhAsk('⟦Restore the database from⟧ '+n+'?',{detail:'⟦Jobs and letters since then are replaced. The current file is kept as jobhunter.db.replaced-… in the data folder. Lock & Land restarts.⟧',yes:'⟦Restore⟧',danger:true}))return;
   act(()=>api('/api/connections/backup/restore',{name:n,confirm:'restore'}),'⟦Restoring: Lock & Land restarts in a moment⟧')}
 const restoreKey=()=>act(()=>api('/api/connections/recovery-key/restore',{key:$('#rkey').value}),'⟦Key restored. Quit Lock & Land from the tray icon and open it again.⟧');
-async function doImport(){const p=$('#legacy').value;if(!confirm('⟦Import⟧ '+p+' into '+S.home+'?'))return;act(()=>api('/api/connections/import',{path:p}),r=>`⟦Imported: ${r.copied.length} items, ${r.secrets.imported.length} secrets, ${r.encrypted.length} databases encrypted⟧`)}
+async function doImport(){const p=$('#legacy').value;if(!await jhAsk('⟦Import⟧ '+p+' into '+S.home+'?',{yes:'⟦Import⟧'}))return;act(()=>api('/api/connections/import',{path:p}),r=>`⟦Imported: ${r.copied.length} items, ${r.secrets.imported.length} secrets, ${r.encrypted.length} databases encrypted⟧`)}
 async function moveHome(mode){const p=$('#newhome').value.trim();if(!p)return toast('⟦Type the new folder path first⟧');
-  if(!confirm((mode==='move'?'⟦Copy all your data to⟧ ':'⟦Switch to the existing data in⟧ ')+p+' ⟦and restart jobhunter?⟧'))return;
+  if(!await jhAsk((mode==='move'?'⟦Copy all your data to⟧ ':'⟦Switch to the existing data in⟧ ')+p+' ⟦and restart jobhunter?⟧'))return;
   try{await api('/api/connections/home',{path:p,mode});toast('⟦Restarting jobhunter… this page reloads in a few seconds⟧',8000);setTimeout(()=>(window.jhReload||(()=>location.reload()))(),9000)}catch(e){toast(e.message,7000)}}
-const retire=p=>confirm('⟦Wipe the plain-text secret files in⟧ '+p+'⟦? That copy stops being able to sign in. This cannot be undone.⟧')&&act(()=>api('/api/connections/retire',{path:p}),r=>`⟦Wiped ${r.wiped.length} file(s)⟧`);
+const retire=async p=>(await jhAsk('⟦Wipe the plain-text secret files in⟧ '+p+'⟦? That copy stops being able to sign in. This cannot be undone.⟧',{yes:'⟦Wipe⟧',danger:true}))&&act(()=>api('/api/connections/retire',{path:p}),r=>`⟦Wiped ${r.wiped.length} file(s)⟧`);
 // ---------- Appearance: ready-made colour themes or your own, with a preview; nothing changes until Apply ----------
 const PNAME={lockland:'Lock &amp; Land',contrast:'⟦High contrast⟧',ocean:'⟦Ocean⟧',forest:'⟦Forest⟧',custom:'⟦Your own colours⟧'};
 const KNAME={bg:'⟦Background⟧',card:'⟦Cards⟧',ink:'⟦Text⟧',acc:'⟦Accent⟧'};

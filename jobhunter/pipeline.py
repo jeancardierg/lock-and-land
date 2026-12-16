@@ -245,7 +245,14 @@ def score(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = None)
         s, d = scoring.score_job(job, scoring.candidate_text(prof, ret.facts), cfg)
         detail.update({k: v for k, v in d.items() if k in ("reasons", "red_flags", "keyword_hits", "keyword_bonus",
                                                           "llm_score", "seniority")})
-        final = s
+        for k in ("reasons", "red_flags"):  # "you", never "the candidate"; nothing your facts contradict (S10)
+            detail[k] = scoring.check_notes(detail.get(k) or [], prof, k)
+        level = jf.seniority if jf.seniority in scoring.LEVELS else d.get("seniority")
+        if level not in scoring.LEVELS:
+            level = scoring.title_level(job.get("title") or "")
+        final = scoring.calibrate(d.get("llm_score", s), d.get("keyword_bonus", 0), ret.score, ret.gaps, level,
+                                  (cfg.get("targets") or {}).get("seniority"))
+        detail["calibrated"] = CALIBRATION
     a = fit.assess(jf, job, cfg)
     detail.update(base_score=final, work_mode=a["mode"], salary_eur=a["salary"], fit=a["label"])
     if a["filter"]:
@@ -663,3 +670,51 @@ def draft_job(db: DB, cfg: dict, cv: str | None, job_id: int) -> bool:
     if db.job(job_id)["state"] == "extracted":
         score(db, cfg, job_id)
     return generate(db, cfg, job_id, actor="jean") == "needs_review"
+
+
+CALIBRATION = 2  # bump when scoring.calibrate changes: stored scores are worked out again once
+
+
+def recalibrate_scores(db: DB, cfg: dict, prof=None, marker=None) -> int:
+    """Jobs scored before calibration (QA S9: 13 of the top 14 said 100) get their score worked out again from what
+    was stored (the AI's own score, coverage, gaps, level), and their notes checked (S10), once. No AI call."""
+    from pathlib import Path
+    marker = Path(marker) if marker else DATA / f"score_calibration_v{CALIBRATION}"
+    if marker.exists():
+        return 0
+    try:
+        prof = prof or master.get()
+    except Exception:
+        prof = None
+    wanted = (cfg.get("targets") or {}).get("seniority")
+    n = 0
+    for job in db.conn.execute("SELECT * FROM jobs WHERE score IS NOT NULL AND score_reasons LIKE '%llm_score%'"):
+        job = dict(job)
+        try:
+            d = json.loads(job["score_reasons"] or "{}") or {}
+            if d.get("calibrated", 0) >= CALIBRATION:
+                continue
+            jf = JobFacts.model_validate(_facts(job).get("job_facts") or {})
+            level = jf.seniority if jf.seniority in scoring.LEVELS else d.get("seniority")
+            if level not in scoring.LEVELS:
+                level = scoring.title_level(job.get("title") or "")
+            if prof is not None:
+                gaps = [g for g in d.get("gaps") or [] if not scoring.language_met(g, prof)]
+                d["gaps"] = gaps
+                for k in ("reasons", "red_flags"):
+                    d[k] = scoring.check_notes(d.get(k) or [], prof, k)
+            base = scoring.calibrate(d.get("llm_score", job["score"]), d.get("keyword_bonus", 0),
+                                     d.get("coverage", 1.0), d.get("gaps"), level, wanted)
+            a = fit.assess(jf, job, cfg)
+            d.update(base_score=base, calibrated=CALIBRATION)
+            db.update_job(job["id"], score=fit.apply(base, a), score_reasons=d)
+            n += 1
+        except Exception as e:  # one odd row never stops the rest
+            log.info("recalibrating job %s: %s", job.get("id"), type(e).__name__)
+    try:
+        marker.write_text(str(n), encoding="utf-8")
+    except OSError:
+        pass
+    if n:
+        log.info("recalibrated %d fit scores", n)
+    return n

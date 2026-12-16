@@ -155,7 +155,9 @@ def test_entailment_doubt_lowers_score(fake):
     sc.push("checker", {"results": [{"i": 1, "supported": False, "why": "count differs"}]})
     ret = grounding.retrieve(CFG, PROF, JOB, JF, store)
     out = grounding.write_letter({**CFG, "grounding": {"words": [0, 999]}}, PROF, JOB, JF, ret)
-    assert out["ok"] and out["validation"]["score"] == 85
+    # QA S11 (16 Dec 2026): the doubted sentence is now taken out before review, which still costs points
+    assert out["ok"] and out["validation"]["score"] < 100
+    assert any("checker removed 1 sentence that" in x for x in out["validation"]["soft"])
 
 
 def test_hand_edit_revalidation(fake):

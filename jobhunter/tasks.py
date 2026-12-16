@@ -158,7 +158,8 @@ def recruiters_poll():
         return {}
     from . import recruiters
     try:
-        return {"new": recruiters.pull(db, cfg), "drafted": recruiters.classify_and_draft(db, cfg, None)}
+        return {"new": recruiters.pull(db, cfg),
+                "drafted": recruiters.classify_and_draft(db, cfg, None, budget_s=recruiters.BUDGET_S)}
     except Exception as e:
         log.warning("recruiters: %s", e)
         return {"error": str(e)}
@@ -289,6 +290,10 @@ def _gpu_tick():
     from .db import DB
     db = DB.shared()
     out = {"recovered": pipeline.recover_interrupted(db)}
+    try:  # once after an update: scores from before calibration (QA S9)
+        out["recalibrated"] = pipeline.recalibrate_scores(db, cfg)
+    except Exception as e:
+        log.warning("recalibrating scores: %s", e)
     if not master.exists():  # scoring and letters need the facts; say so instead of crashing every tick
         out.update(pipeline.prepare_batch(db, cfg, limit=cfg.get("limits", {}).get("prepare_per_tick", 25)))
         log.warning("not scoring: %s", master.MISSING_HINT)

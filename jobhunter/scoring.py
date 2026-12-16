@@ -10,7 +10,11 @@ log = logging.getLogger(__name__)
 
 SYSTEM_HEAD = """You are a strict recruiter screening jobs for one candidate.
 Score how well the job fits the candidate's CV and preferences, 0-100:
-90+ near-perfect, 70-89 strong, 50-69 possible stretch, <50 poor.
+90+ near-perfect (every must-have met by the verified facts, same level as the candidate's current title),
+70-89 strong, 50-69 possible stretch (a level above the current title, or must-have tools the facts don't show),
+<50 poor. Most jobs are not 90+.
+Write each reason and red flag to the candidate as "you" ("You have...", "You haven't used..."), never "the
+candidate", and only say something the CANDIDATE information shows (languages included).
 Penalize: {penalize}.
 Judge only from the CANDIDATE information below. It is verified; don't assume skills it doesn't mention.
 Return JSON: {"score": int, "reasons": [short strings], "red_flags": [short strings],
@@ -118,3 +122,110 @@ def score_job(job: dict, cv: str, cfg: dict) -> tuple[int, dict]:
     bonus = min(10, 2 * len(hits))
     out.update(llm_score=base, keyword_hits=hits, keyword_bonus=bonus)
     return max(0, min(100, base + bonus)), out
+
+
+# ---------------- calibration (QA S9: 13 of the top 14 jobs scored 100, so the queue order meant nothing) ----------
+LEVEL_WORDS = {"lead": re.compile(r"\b(lead|head|manager|director|principal|staff|jefe|responsable)\b", re.I),
+               "senior": re.compile(r"\b(senior|sr\.?|n3|nivel 3|level 3)\b", re.I)}
+LEVELS = ["junior", "mid", "senior", "lead"]
+
+
+def title_level(title: str) -> str:
+    for lvl in ("lead", "senior"):
+        if LEVEL_WORDS[lvl].search(title or ""):
+            return lvl
+    return "unknown"
+
+
+def calibrate(base: int, bonus: int, coverage: float, gaps: list | None, job_level: str, wanted: list | None) -> int:
+    """The fit score from the AI's own score, the share of must-haves your facts cover and the level gap.
+    100 is kept for jobs where every must-have is covered and the level is one you ticked."""
+    base = max(0, min(100, int(base)))
+    cov = max(0.0, min(1.0, float(coverage or 0)))
+    s = min(100.0, base * (0.4 + 0.6 * cov) + min(bonus or 0, 5))  # 67% of must-haves: about 85 at most
+    s -= min(20, 4 * len(gaps or []))  # each must-have you don't have
+    wanted = [w for w in (wanted or []) if w in LEVELS]
+    if job_level in LEVELS and wanted and job_level not in wanted:
+        gap = min(abs(LEVELS.index(job_level) - LEVELS.index(w)) for w in wanted)
+        s -= 15 * gap  # a level above (or below) what you asked for
+    if cov < 0.95 or gaps:
+        s = min(s, 92)
+    return max(0, min(100, round(s)))
+
+
+# ---------------- the AI's notes: "you", and nothing your facts contradict (QA T9, S10) ----------------
+_YOU = [(re.compile(p, re.I), r) for p, r in [
+    (r"^(?:the )?candidate'?s\b", "Your"),
+    (r"^(?:the )?candidate (?:has|have)\b", "You have"), (r"^(?:the )?candidate (?:is|are)\b", "You are"),
+    (r"^(?:the )?candidate (?:was)\b", "You were"),
+    (r"^(?:the )?candidate (?:does not|doesn't)\b", "You don't"), (r"^(?:the )?candidate (?:lacks)\b", "You lack"),
+    (r"^(?:the )?candidate (?:meets)\b", "You meet"), (r"^(?:the )?candidate (?:matches)\b", "You match"),
+    (r"^(?:the )?candidate (?:speaks)\b", "You speak"), (r"^(?:the )?candidate (\w+?)s\b", r"You \1"),
+    (r"\bthe candidate'?s\b", "your"), (r"\bcandidate'?s\b", "your"),
+    (r"\b(?:the|a) candidate\b", "you"), (r"\bcandidate\b", "you")]]
+
+
+def you_voice(text: str) -> str:
+    """'Candidate has extensive experience' -> 'You have extensive experience' (stored notes too)."""
+    if not isinstance(text, str) or "andidate" not in text:
+        return text
+    for rx, rep in _YOU:
+        text = rx.sub(rep, text, count=1) if rx.pattern.startswith("^") else rx.sub(rep, text)
+    return text[:1].upper() + text[1:]
+
+
+LANG_NAMES = {"english": ("english", "inglés", "ingles", "anglais", "englisch"),
+              "spanish": ("spanish", "español", "espanol", "castellano", "castilian"),
+              "catalan": ("catalan", "català", "catalán"), "french": ("french", "francés", "français"),
+              "german": ("german", "alemán", "deutsch"), "portuguese": ("portuguese", "portugués"),
+              "italian": ("italian", "italiano"), "dutch": ("dutch", "neerlandés")}
+_LOW = re.compile(r"\b(basic|beginner|elementary|a1|a2|b1|básico|basico)\b", re.I)
+
+
+def languages_spoken(prof) -> set[str]:
+    """Languages your profile says you speak well enough for a job that asks for them (not 'basic' or A1-B1)."""
+    i = getattr(prof, "identity", None) or {}
+    out = set()
+    for entry in i.get("languages") or []:
+        e = str(entry).lower()
+        if _LOW.search(e):
+            continue
+        for canon, names in LANG_NAMES.items():
+            if any(n in e for n in names):
+                out.add(canon)
+    return out
+
+
+def language_need(text: str) -> set[str]:
+    t = str(text or "").lower()
+    if not re.search(r"\b(english|spanish|inglés|ingles|español|catalan|català|french|german|portuguese|italian|"
+                     r"dutch|language|idioma|level|nivel|fluent|native|b2|c1|c2)\b", t):
+        return set()
+    return {canon for canon, names in LANG_NAMES.items() if any(re.search(rf"\b{re.escape(n)}\b", t) for n in names)}
+
+
+def language_met(text: str, prof) -> bool:
+    """A requirement or note about languages you speak (English native and 'High English level' is met)."""
+    need = language_need(text)
+    return bool(need) and need <= languages_spoken(prof)
+
+
+def check_notes(notes: list, prof, kind: str = "reasons") -> list:
+    """The AI's fit notes, kept only where your facts back them: reasons that name a tool you've never used are
+    dropped (Mondelez: SailPoint), and red flags about a language you speak are dropped (IRIUM: English)."""
+    from .lexicon import find_tools
+    try:
+        have = {t.lower() for t in prof.verified_tools()}
+    except Exception:
+        have = set()
+    out = []
+    for n in notes or []:
+        if not isinstance(n, str):
+            continue
+        n = you_voice(n)
+        if kind == "reasons" and have and any(t.lower() not in have for t in find_tools(n)):
+            continue
+        if kind == "red_flags" and prof is not None and language_met(n, prof):
+            continue
+        out.append(n)
+    return out

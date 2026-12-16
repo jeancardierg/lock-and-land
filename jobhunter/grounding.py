@@ -109,6 +109,11 @@ def _gcfg(cfg: dict) -> dict:
             "words": [150, 240], **(cfg.get("grounding") or {})}
 
 
+def _language_met(req: str, prof) -> bool:
+    from .scoring import language_met
+    return language_met(req, prof)
+
+
 def retrieve(cfg: dict, prof: Profile, job: dict, jf: JobFacts, store: Store | None = None) -> Retrieval:
     g = _gcfg(cfg)
     store = store or Store(cfg)
@@ -126,7 +131,7 @@ def retrieve(cfg: dict, prof: Profile, job: dict, jf: JobFacts, store: Store | N
             fid = usable[i].id
             best[fid] = max(best.get(fid, 0), s)
             matched.append((req, fid, round(s, 3)))
-        if not good and req in must:
+        if not good and req in must and not _language_met(req, prof):  # English native meets "High English" (S10)
             gaps.append(req)
     if len(best) < 3:  # always give the writer something to work with: nearest facts to the title
         for i, s in store.search([f"{job.get('title')} {' '.join(reqs[:5])}"], docs, k=5)[0]:
@@ -239,16 +244,22 @@ def write_letter(cfg: dict, prof: Profile, job: dict, jf: JobFacts, ret: Retriev
             log.warning("writer attempt %s failed: %s", attempts, e)
             feedback = "\n\nREWRITE: your last output was not valid JSON for the schema."
             continue
+        ensure_opening(letter, job, lang)
         rep = validate.validate_letter(letter.sentences(), prof, lang, tuple(g["words"]), ad)
         if not rep.ok:   # cheaper than another 14B call: drop only the offending sentences, if enough is left
             fixed = repair(letter, rep, prof, lang, tuple(g["words"]), ad, min_words=int(g["words"][0] * 0.8))
             if fixed:
                 letter, rep = fixed
-        key = (len(rep.hard), -rep.score)
+        short = too_short(letter, g["words"])
+        key = (len(rep.hard), short, -rep.score)
         if best is None or key < best[0]:
             best = (key, letter, rep)
-        if rep.ok:
+        if rep.ok and not short:
             break
+        if rep.ok:  # QA S12: a 75-word letter went to review; ask for the full length once more
+            feedback = (f"\n\nREWRITE: your last letter had only {_words(letter)} words. Write {g['words'][0]} to "
+                        f"{g['words'][1]} words: an opening on why this job, two or three cited results, a closing.")
+            continue
         feedback = ("\n\nREWRITE: your last letter broke these rules. Fix exactly these and keep the rest:\n"
                     + "\n".join(f"- {h}" for h in rep.hard[:12]))
     if best is None:
@@ -264,6 +275,9 @@ def write_letter(cfg: dict, prof: Profile, job: dict, jf: JobFacts, ret: Retriev
     if rep.ok and g["entailment"]:
         if entail:
             entailment(cfg, prof, letter.sentences(), rep)
+            fixed = drop_doubted(letter, rep, prof, lang, tuple(g["words"]), ad)  # QA S11
+            if fixed:
+                letter, rep = fixed
         else:
             pending = True
     v = rep.as_dict()
@@ -285,6 +299,62 @@ def check_later(cfg: dict, prof: Profile, letter_json: dict, validation: dict) -
     out = {**validation, **rep.as_dict()}
     out.pop("checker", None)
     return out
+
+
+OPENING = {"en": "I would like to apply for this role at {company}.",
+           "es": "Me gustaría presentar mi candidatura a este puesto en {company}."}
+
+
+def _words(letter: Letter) -> int:
+    return len(" ".join(x.text for x in letter.sentences()).split())
+
+
+def too_short(letter: Letter, words) -> bool:
+    return _words(letter) < int(words[0] * 0.8)
+
+
+def ensure_opening(letter: Letter, job: dict, lang: str) -> None:
+    """Every letter opens with why this job, never with a pasted CV bullet (QA S12: IRIUM had no opening line).
+    When the writer started with a claim, a plain opening line goes first (it claims nothing)."""
+    if letter.p1 and letter.p1[0].kind == "motivation":
+        return
+    import re
+    company = re.sub(r"[^\w &.,'-]", "", str(job.get("company") or "")).strip()[:60]
+    line = OPENING.get(lang, OPENING["en"]).format(company=company) if company else \
+        ("I would like to apply for this role." if lang != "es" else "Me gustaría presentar mi candidatura a este puesto.")
+    letter.p1.insert(0, Sentence(kind="motivation", text=line, fact_ids=[]))
+
+
+def drop_doubted(letter: Letter, rep: validate.Report, prof: Profile, lang: str, words: tuple, ad: str):
+    """The sentences the second-opinion checker doubts are taken out before the letter reaches you (QA S11), if
+    enough is left (two cited results, 80% of the minimum length). Otherwise they stay, marked, and Approve asks."""
+    import re
+    bad = set()
+    for m in (re.match(r"^sentence (\d+): checker doubts it", x) for x in rep.soft):
+        if m:
+            bad.add(int(m.group(1)) - 1)
+    if not bad:
+        return None
+    paras, i = [], 0
+    for p in (letter.p1, letter.p2, letter.p3):
+        keep = []
+        for s_ in p:
+            if i not in bad:
+                keep.append(s_)
+            i += 1
+        paras.append(keep)
+    if not paras[0]:
+        paras[0], paras[1] = paras[1][:1], paras[1][1:]
+    new = Letter.model_validate({"subject": letter.subject, "p1": [x.model_dump() for x in paras[0]],
+                                 "p2": [x.model_dump() for x in paras[1]], "p3": [x.model_dump() for x in paras[2]]})
+    if sum(1 for x in new.sentences() if x.kind == "claim") < 2 or too_short(new, words):
+        return None
+    r = validate.validate_letter(new.sentences(), prof, lang, words, ad)
+    if not r.ok:
+        return None
+    r.soft.append(f"the checker removed {len(bad)} sentence{'' if len(bad) == 1 else 's'} that the facts don't support")
+    r.penalty += 5 * len(bad)
+    return new, r
 
 
 def repair(letter: Letter, rep: validate.Report, prof: Profile, lang: str, words: tuple, ad: str,
@@ -319,7 +389,7 @@ def repair(letter: Letter, rep: validate.Report, prof: Profile, lang: str, words
     r = validate.validate_letter(new.sentences(), prof, lang, words, ad)
     if not r.ok:
         return None
-    r.soft.append(f"the checker removed {removed} sentence(s) that the facts don't support")
+    r.soft.append(f"the checker removed {removed} sentence{'' if removed == 1 else 's'} that the facts don't support")
     r.penalty += 5 * removed
     return new, r
 
