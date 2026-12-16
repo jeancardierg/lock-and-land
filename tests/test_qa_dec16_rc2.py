@@ -556,3 +556,21 @@ def test_delete_everything_without_the_desktop_app_leaves_no_note(tmp_path, monk
 def test_erase_helper_retries_and_removes_the_note(tmp_path):
     cmd = " ".join(connections.erase_command([tmp_path / "jh"], 4242, tmp_path / "erase_pending.json"))
     assert "erase_pending.json" in cmd and ("Start-Sleep 1" in cmd or "sleep 1" in cmd) and "60" in cmd
+
+
+def test_pause_toggle_outlasts_a_long_delete_pending(tmp_path, monkeypatch):
+    """CI on Windows (16 Dec): parallel tray clicks still hit "Access is denied" after the 20 quick tries (0.4 s) of
+    PR 46, while the paused file was delete pending. The toggle now backs off and keeps trying for several seconds."""
+    from jobhunter.desktop import app
+    f = tmp_path / "paused"
+    fails = {"n": 30}
+    real = Path.write_text
+
+    def flaky(self, *a, **k):
+        if self == f and fails["n"] > 0:
+            fails["n"] -= 1
+            raise PermissionError(13, "Access is denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "write_text", flaky)
+    monkeypatch.setattr(app.time, "sleep", lambda s: None)
+    assert app.toggle_pause_file(f, f.exists) is True and f.exists()
