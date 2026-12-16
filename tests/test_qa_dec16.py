@@ -367,7 +367,7 @@ def test_t6_every_page_has_the_same_tabs():
 def test_t6_current_page_is_marked():
     from jobhunter.review import pages
     html = pages.render("setup.html", "en")
-    assert '<a href="/setup" class="on" aria-current="page">Job criteria</a>' in html
+    assert '<a id="t-setup" href="/setup" class="on" aria-current="page">Job criteria</a>' in html
     assert '<button id="t-all" data-click="tab"' in pages.render("index.html", "en")
 
 

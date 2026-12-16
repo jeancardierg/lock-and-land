@@ -3,7 +3,6 @@
  " Upload {attachment} as your CV (Open CV on the Waiting tab).": " Sube {attachment} como tu CV (Abrir CV en la pestaña Pendiente de ti).",
  "${T.jobs.length} applications: ${sum}. Change the stage as things move; it saves straight away.": "${T.jobs.length} candidaturas: ${sum}. Cambia la fase según avance; se guarda al momento.",
  "${d.facts} facts taken from your CV.": "${d.facts} datos sacados de tu CV.",
- "${d.review.length} to review · ${d.waiting.length} waiting · ${d.submitted_today}/${d.daily_cap} sent today": "${d.review.length} por revisar · ${d.waiting.length} pendientes · ${d.submitted_today}/${d.daily_cap} enviadas hoy",
  "${esc(m.name)} ${m.size_gb} GB, ${Math.round(m.gpu_share*100)}% on GPU": "${esc(m.name)} ${m.size_gb} GB, ${Math.round(m.gpu_share*100)}% en la GPU",
  "${f} on ${g}: ${r} to 1, needs ${n} to 1": "${f} sobre ${g}: ${r} a 1, necesita ${n} a 1",
  "${i+1} of ${Q.review.length}": "${i+1} de ${Q.review.length}",
@@ -672,7 +671,6 @@
  "Use these settings": "Usar estos ajustes",
  "Via Gmail": "Vía Gmail",
  "Waiting for you": "Pendiente de ti",
- "Waiting for you (${d.waiting.length})": "Pendiente de ti (${d.waiting.length})",
  "Weak: 3B only": "Justo: solo 3B",
  "Welcome to Lock &amp; Land": "Te damos la bienvenida a Lock &amp; Land",
  "What to tell you, and when": "Qué avisarte, y cuándo",
@@ -1283,5 +1281,12 @@
  "Your CV gives different values for these fields, which already have something in them:": "Tu CV da otros valores para estos campos, que ya tienen algo:",
  "The checker doubts 1 sentence in this letter (orange): your facts may not back it. Approve anyway?": "El verificador duda de 1 frase de esta carta (en naranja): puede que tus datos no la respalden. ¿Aprobarla de todos modos?",
  "The checker doubts {n} sentences in this letter (orange): your facts may not back them. Approve anyway?": "El verificador duda de {n} frases de esta carta (en naranja): puede que tus datos no las respalden. ¿Aprobarla de todos modos?",
- "last change": "último cambio"
+ "last change": "último cambio",
+ "${n} to review · ${w} waiting · ${d.submitted_today}/${d.daily_cap} sent today": "${n} por revisar · ${w} pendientes · ${d.submitted_today}/${d.daily_cap} enviadas hoy",
+ "Waiting for you (${w})": "Pendiente de ti (${w})",
+ "files chosen": "archivos elegidos",
+ "No file chosen": "Ningún archivo elegido",
+ "Choose files": "Elegir archivos",
+ "Choose file": "Elegir archivo",
+ "build": "compilación"
 }

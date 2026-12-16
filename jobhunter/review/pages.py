@@ -24,8 +24,10 @@ def theme_block() -> str:
     lang_js = (THEME_DIR / "lang.js").read_text(encoding="utf-8")
     actions_js = (THEME_DIR / "actions.js").read_text(encoding="utf-8")
     dialog_js = (THEME_DIR / "dialog.js").read_text(encoding="utf-8")  # jhAsk: the app's own question box
+    header_js = (THEME_DIR / "header.js").read_text(encoding="utf-8")  # jhStats: the header's stats line (QA R1)
+    pick_js = (THEME_DIR / "filepick.js").read_text(encoding="utf-8")  # file pickers in the app's language (R5)
     return (f"<style>\n{css}</style>\n<script>\n{palette_js}</script>\n<script>\n{js}</script>\n<script>\n{lang_js}</script>"
-            f"\n<script>\n{actions_js}</script>\n<script>\n{dialog_js}</script>")
+            f"\n<script>\n{actions_js}</script>\n<script>\n{dialog_js}</script>\n<script>\n{header_js}</script>\n<script>\n{pick_js}</script>")
 
 
 # One header on every page (QA T6): the same tabs, in the same order, with the page you are on marked. The review
@@ -57,7 +59,7 @@ def nav(current: str, code: str = "en") -> str:
         if current in TABS and key in TABS:  # the review page: its tabs switch in place
             out.append(f'<button id="t-{key}"{on} data-click="tab" data-args=\'["{key}"]\'>{label}</button>')
         else:
-            out.append(f'<a href="{href}"{on}>{label}</a>')
+            out.append(f'<a id="t-{key}" href="{href}"{on}>{label}</a>')
     return '<nav class="jhnav" aria-label="⟦Sections⟧">' + "".join(out) + "</nav>"
 
 

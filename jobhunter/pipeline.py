@@ -718,3 +718,73 @@ def recalibrate_scores(db: DB, cfg: dict, prof=None, marker=None) -> int:
     if n:
         log.info("recalibrated %d fit scores", n)
     return n
+
+
+LETTER_CHECK = 1  # bump when the letter checks change (QA S11/S12): letters waiting for review are rewritten once
+
+
+def letter_needs_recheck(app_row, min_words: int) -> bool:
+    """A letter written before the stricter checks: it still has a sentence the checker doubts, or is too short."""
+    if app_row is None:
+        return False
+    try:
+        v = json.loads(app_row["validation_json"] or "{}") or {}
+    except (TypeError, ValueError):
+        v = {}
+    import re as _re
+    doubted = any(isinstance(x, str) and _re.search(r"checker doubts it|el verificador lo duda", x)
+                  for x in v.get("soft") or [])
+    return doubted or len((app_row["letter_text"] or "").split()) < int(min_words * 0.8)
+
+
+def recheck_letters(db: DB, cfg: dict, limit: int = 2, marker=None, gen=None) -> int:
+    """Letters written before the S11/S12 fixes (QA R2) are rewritten with the new checks, a few per tick, once each.
+    The job stays in To review with its old letter until the new one is ready; a failed rewrite keeps the old one."""
+    from pathlib import Path
+    marker = Path(marker) if marker else DATA / f"letter_check_v{LETTER_CHECK}.json"
+    try:
+        state = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    if state.get("finished"):
+        return 0
+    done = set(state.get("done") or [])
+    min_words = int((grounding._gcfg(cfg).get("words") or [150])[0])
+    todo = [j["id"] for j in db.in_state("needs_review", listed=True)
+            if j["id"] not in done and letter_needs_recheck(db.application(j["id"]), min_words)]
+    gen = gen or (lambda jid: _rewrite_keeping_old(db, cfg, jid))
+    n = 0
+    for jid in todo[:limit]:
+        done.add(jid)  # recorded first: a rewrite that crashes is not tried again and again
+        _save_marker(marker, {"done": sorted(done)})
+        try:
+            gen(jid)
+            n += 1
+        except Exception as e:
+            log.info("rechecking the letter of job %s: %s", jid, type(e).__name__)
+    if len(todo) <= limit:
+        _save_marker(marker, {"done": sorted(done), "finished": True})
+    if n:
+        log.info("rewrote %d older letters with the new checks", n)
+    return n
+
+
+def _rewrite_keeping_old(db: DB, cfg: dict, job_id: int) -> str:
+    """Write the letter again; if the new one can't pass the checks, the letter you had stays in To review."""
+    old, notes = db.application(job_id), db.job(job_id)["notes"]
+    res = generate(db, cfg, job_id, actor="system")
+    if res == "needs_review" or old is None:
+        return res
+    db._write("DELETE FROM applications WHERE job_id=? AND id>?", (job_id, old["id"]))
+    if db.job(job_id)["state"] == "failed":
+        db.try_move(job_id, "generated", reason="recheck: the new letter didn't pass, keeping the previous one")
+    if db.job(job_id)["state"] == "generated":
+        db.try_move(job_id, "needs_review", reason="recheck: kept the previous letter", notes=notes)
+    return db.job(job_id)["state"]
+
+
+def _save_marker(path, data: dict) -> None:
+    try:
+        path.write_text(json.dumps(data), encoding="utf-8")
+    except OSError:
+        pass

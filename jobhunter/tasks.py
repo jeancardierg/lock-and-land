@@ -294,6 +294,11 @@ def _gpu_tick():
         out["recalibrated"] = pipeline.recalibrate_scores(db, cfg)
     except Exception as e:
         log.warning("recalibrating scores: %s", e)
+    try:  # once after an update: letters waiting for review that the new checks would not pass (QA R2)
+        if master.exists():
+            out["letters_rechecked"] = pipeline.recheck_letters(db, cfg)
+    except Exception as e:
+        log.warning("rechecking letters: %s", e)
     if not master.exists():  # scoring and letters need the facts; say so instead of crashing every tick
         out.update(pipeline.prepare_batch(db, cfg, limit=cfg.get("limits", {}).get("prepare_per_tick", 25)))
         log.warning("not scoring: %s", master.MISSING_HINT)

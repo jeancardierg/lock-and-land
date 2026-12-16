@@ -103,6 +103,7 @@ main{animation:jh-in .22s var(--ease) both}
 <main id="main"><div class="empty">⟦Loading…⟧</div></main>
 <div class="bar" id="bar"></div>
 <script>
+window.JH_OWN_STATS=true;  // this page fills the header from its own queue load
 const copyText=(t,secret)=>window.jhCopy?window.jhCopy(t,secret):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('⟦Copy is not available here: select the text and press Ctrl+C⟧'));
 window.jhGo=window.jhGo||(p=>{location.href=p});  // in the app window, pages load through the app
 const PLACE={last:null};
@@ -112,9 +113,8 @@ function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('s
 const busy={n:0,t:0,go(){if(!this.n++)this.t=setTimeout(()=>$('#busy').classList.add('on'),150)},done(){if(!--this.n){clearTimeout(this.t);$('#busy').classList.remove('on')}}};
 async function api(path,body){busy.go();try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Jobhunter':'1'},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}finally{busy.done()}}
 async function load(keep){const o=wantId!==null?wantId:(keep&&c_id());const d=await api('/api/queue'+(o?`?open=${o}`:''));Q=d;FC={};for(const c of d.review)if(c.sentences)FC[c.id]=c;if(d.review_links_ui)RLUI=d.review_links_ui;if(!keep)i=0;if(wantId!==null){const k=Q.review.findIndex(c=>c.id===wantId);if(k>=0)i=k;wantId=null}i=Math.min(i,Math.max(0,Q.review.length-1));
-  $('#stat').textContent=`⟦${d.review.length} to review · ${d.waiting.length} waiting · ${d.submitted_today}/${d.daily_cap} sent today⟧`+(d.profile_missing?' ⟦· ⚠ facts profile missing: nothing can be scored (see Configuration)⟧':d.profile_approved?'':' ⟦· profile not approved yet⟧')+(d.workers_alive?'':' ⟦· ⚠ background work stopped: quit Lock & Land from its icon and open it again⟧');
-  $('#t-waiting').textContent=`⟦Waiting for you (${d.waiting.length})⟧`;$('#t-recruiters').textContent=d.recruiters_open?`⟦Recruiters (${d.recruiters_open})⟧`:'⟦Recruiters⟧';render();
-  clearTimeout(load._t);if(Object.values(FC).some(c=>c.translating))load._t=setTimeout(()=>{if(!editing&&view==='review')load(true)},8000)}  // translated notes show up as they are ready
+  window.jhStats(d);render();
+  clearTimeout(load._t);if(Object.values(FC).some(c=>c.translating))load._t=setTimeout(()=>{if(!editing&&view==='review')load(true)},3000)}  // translated notes show up as they are ready
 // window.JH_HASH is where a reload (the EN/ES switch) brings you back: this tab, and on To review this card
 function tab(v){view=v;editing=false;window.JH_HASH='#'+v;for(const t of ['review','all','waiting','tracker','recruiters','add'])$('#t-'+t).classList.toggle('on',v===t);$('#main').classList.toggle('wide',v==='all'||v==='tracker');history.replaceState(null,'','#'+v);if(v==='all'){renderAll();if(!J)loadJobs()}else if(v==='tracker'){renderTracker();loadTracker()}else if(v==='recruiters'){renderRec();loadRec()}else if(v==='add')renderAdd();else render()}
 function letterHtml(c){if(!c.sentences.length)return esc(c.letter);let html=esc(c.letter);

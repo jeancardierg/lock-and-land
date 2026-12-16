@@ -79,9 +79,10 @@ ul.apx{margin:8px 0 0;padding-left:20px;font-size:13.5px}
 </style>
 </head>
 <body>
-<header><h1>Lock &amp; Land</h1><!--jh:nav:configuration--><span class="muted" style="margin-left:auto;font-size:13px" id="home"></span><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
+<header><h1>Lock &amp; Land</h1><!--jh:nav:configuration--><span class="stat" id="stat"></span><button id="jh-theme" class="jh-theme" type="button" aria-label="⟦Switch light or dark mode⟧"></button></header>
 <div id="toast" role="status" aria-live="polite"></div><div id="busy" aria-hidden="true"></div>
 <main id="main"><p class="muted">⟦Loading…⟧</p></main>
+<footer class="muted" id="home" style="font-size:13px;padding:4px 16px 16px;text-align:center"></footer>
 <script>
 const copyText=t=>window.jhCopy?window.jhCopy(t):navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject(new Error('⟦Copy is not available here: select the text and press Ctrl+C⟧'));
 window.jhGo=window.jhGo||(p=>{location.href=p});  // in the app window, pages load through the app
@@ -207,7 +208,7 @@ function render(soft){
   h+=`<h3>⟦Appearance⟧</h3><div id="apslot"></div>`;
   h+=`<h3>⟦Your data⟧</h3><div class="card" id="recovery"><h2>⟦Recovery key⟧ ${S.recovery_saved?pill('ok','⟦Saved⟧'):pill('warn','⟦Not saved yet⟧')}</h2>
     <p>⟦Your jobs and letters are locked with a key that this computer keeps for you. The <b>recovery key</b> is a spare copy. You only need it if you move to a new computer or reinstall⟧ ${IS_MAC?'macOS':'Windows'}.</p>
-    ${stepsHtml(['⟦Press <b>Show recovery key</b> (the app asks you to confirm).⟧','⟦Press <b>Copy</b> and paste it into your password manager, or write it down and keep it somewhere safe. Don\'t email it to yourself.⟧','⟦Press <b>I\'ve saved it</b>.⟧'])}
+    ${stepsHtml(['⟦Press <b>Show recovery key</b> (the app asks you to confirm).⟧','⟦Press <b>Copy</b> and paste it into your password manager, or write it down and keep it somewhere safe. Don\'t email it to yourself.⟧',...(S.recovery_saved?[]:['⟦Press <b>I\'ve saved it</b>.⟧'])])}
     <div class="row"><button class="btn${S.recovery_saved?'':' go'}" data-click="showKey" ${db.has_key?'':'disabled'}>⟦Show recovery key⟧</button>${S.recovery_saved?'':`<button class="btn" data-click="keySaved">⟦I've saved it⟧</button>`}</div>
     ${db.has_key?'':'⟦<p class="muted"><small>The key is made the first time Lock &amp; Land saves a job. Come back after the first search.</small></p>⟧'}
     <div id="keyout"></div>
@@ -406,7 +407,7 @@ function updHtml(u){
   const when=u.last_check?new Date(u.last_check*1000).toLocaleString():'⟦never⟧';
   const why={store:'⟦This copy came from the Microsoft Store, which keeps it up to date.⟧',
     no_key:'⟦Update checks are not switched on in this build yet.⟧',error:'⟦The update check could not be read. It will try again later.⟧'}[u.disabled];
-  let h=`<h2>⟦Keep Lock &amp; Land up to date⟧</h2><p>⟦Installed version:⟧ <b>${esc(u.current)}</b></p>`;
+  let h=`<h2>⟦Keep Lock &amp; Land up to date⟧</h2><p>⟦Installed version:⟧ <b>${esc(u.current)}</b>${u.commit?` <small class="muted">(⟦build⟧ <code>${esc(u.commit)}</code>)</small>`:''}</p>`;
   if(why) return h+`<p class="muted"><small>${why}</small></p>`;
   const mb=n=>(n/1048576).toFixed(1)+' MB', pr=u.progress||{};
   if(u.updated&&u.updated.to===u.current&&Date.now()/1000-u.updated.at<7*86400) h+=`<p>${pill('ok','⟦Updated⟧')} ⟦Updated from⟧ ${esc(u.updated.from)} ⟦to⟧ <b>${esc(u.current)}</b>.</p>`;

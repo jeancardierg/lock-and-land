@@ -46,7 +46,7 @@ header nav.jhnav a,header nav.jhnav button{flex:none;background:none;border:0;co
   padding:6px 9px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap}
 header nav.jhnav a:hover,header nav.jhnav button:hover{color:var(--ink)}
 header nav.jhnav .on{background:var(--chip);color:var(--ink)}
-body>header .stat{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
+body>header .stat{min-width:0;flex:1 1 0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
 body>header #home{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* the app's own look for the browser's plain controls (QA T12): file pickers, dropdowns and number boxes */
 input[type=file]{font:inherit;font-size:14px;color:var(--muted);max-width:100%}
@@ -55,3 +55,6 @@ input[type=file]::file-selector-button{font:inherit;font-size:14px;padding:8px 1
 input[type=file]::file-selector-button:hover{background:var(--chip)}
 :where(select){font:inherit;font-size:14px;padding:7px 10px;border-radius:9px;min-height:36px;cursor:pointer}
 :where(input[type=number]){font:inherit;font-size:14px;padding:7px 10px;border-radius:9px;min-height:36px}
+/* our own file picker button, in the app's language (filepick.js, QA R5); the real input still does the work */
+input[type=file].jh-pick-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.jh-pick-name{font-size:13px;margin:0 8px;overflow-wrap:anywhere}

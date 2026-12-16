@@ -234,6 +234,19 @@ def queue(open: int | None = None) -> dict:
             "review_links_ui": company_links.ui(cfg), "recruiters_open": _recruiters_open(db)}
 
 
+@app.get("/api/header")
+def header_stats() -> dict:
+    """The header's stats line for pages other than the review page (QA R1): counts only, no cards."""
+    cfg, db = load_config(), _db()
+    prof = master.get() if master.exists() else None
+    return {"review_n": len(db.in_state("needs_review", listed=True)),
+            "waiting_n": len(db.in_state("awaiting_click", "needs_human", "approved", "submitting", listed=True)),
+            "submitted_today": db.submitted_today(),
+            "daily_cap": cfg.get("limits", {}).get("submissions_per_day", 15),
+            "profile_approved": bool(prof and prof.approved), "profile_missing": prof is None,
+            "workers_alive": workers_alive(), "recruiters_open": _recruiters_open(db)}
+
+
 def _recruiters_open(db: DB) -> int:
     from .recruiters import open_count
     return open_count(db)

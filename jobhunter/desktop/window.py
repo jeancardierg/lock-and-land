@@ -232,6 +232,7 @@ def loading_page(theme: str | None = None) -> str:
 
 LOADING = loading_page()
 
+MAX_KEY = "jh_maximized"  # the window opens maximised again if you left it maximised (QA R5)
 THEME_KEY = "jh_theme"  # the pages' localStorage key (static/theme/theme.js), kept in window/prefs.json
 CLOSE_KEY = "close_action"  # what the window's X does once remembered: "tray" (keep running) or "quit"
 CLOSE_ACTIONS = ("tray", "quit")
@@ -560,7 +561,16 @@ class Bridge:
 
     def pref(self, key, value):
         write_pref(self._data, str(key), None if value is None else str(value))
+        if str(key) == THEME_KEY:
+            self._title_bar()
         return True
+
+    def _title_bar(self) -> None:
+        """The Windows title bar follows the app's light/dark choice, not only the system's (QA R5)."""
+        if sys.platform != "win32" or getattr(self, "_win", None) is None:
+            return
+        t = self._prefs().get(THEME_KEY)
+        title_bar_dark(_hwnd(self._win), t == "dark" if t in ("light", "dark") else system_dark())
 
     # --- window side ---
     def _prefs(self) -> dict:
@@ -801,10 +811,13 @@ def run(path: str, cmd: str) -> int:
     try:
         import webview
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # job ads, Google, Workday: your browser
-        win = webview.create_window(TITLE, html=loading_page(bridge._prefs().get(THEME_KEY)), js_api=bridge, width=1280, height=860, min_size=(420, 500),
-                                    text_select=True, zoomable=True, background_color="#f7f7f5")
+        prefs = bridge._prefs()
+        win = webview.create_window(TITLE, html=loading_page(prefs.get(THEME_KEY)), js_api=bridge, width=1280, height=860, min_size=(420, 500),
+                                    text_select=True, zoomable=True, background_color="#f7f7f5",
+                                    maximized=opens_maximized(prefs))
         bridge._win = win
         win.events.closing += lambda: bridge._on_closing()
+        remember_maximized(win, data)
         threading.Thread(target=_watch, args=(win, bridge, Path(cmd)), daemon=True).start()
 
         def started():
@@ -814,6 +827,7 @@ def run(path: str, cmd: str) -> int:
             # own start-up, which then puts the loading page back: the window stayed on "Opening…" forever.
             if not win.events.loaded.wait(30):
                 log.warning("the web view took over 30 s to start")
+            bridge._title_bar()
             log.info("window ready, opening %s", path)
             for attempt in range(3):  # belt and braces: if the loading page is still there, load again
                 bridge._navigate(path)
@@ -838,6 +852,42 @@ def run(path: str, cmd: str) -> int:
         log.warning("no app window (%s)", e)
         _no_window(str(e))
         return 1
+
+
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+_SWP_FRAMECHANGED, _SWP_NOZORDER = 0x20, 0x4
+
+
+def title_bar_dark(hwnd: int, dark: bool, dwm=None, user32=None) -> bool:
+    """Paint a window's title bar dark or light (Windows 10 2004+ / 11). False when it couldn't."""
+    if not hwnd:
+        return False
+    try:
+        import ctypes
+        dwm = dwm or ctypes.windll.dwmapi
+        user32 = user32 or ctypes.windll.user32
+        val = ctypes.c_int(1 if dark else 0)
+        if dwm.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ctypes.byref(val), ctypes.sizeof(val)):
+            return False
+        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, _SWP_FRAMECHANGED | _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER
+                            | _SWP_NOACTIVATE)  # repaint the frame now
+        return True
+    except Exception as e:
+        log.debug("title bar colour: %s", e)
+        return False
+
+
+def opens_maximized(prefs: dict) -> bool:
+    return str(prefs.get(MAX_KEY, "")).lower() == "true"
+
+
+def remember_maximized(win, data: Path) -> None:
+    """Maximise or restore the window and the choice is kept for the next time it opens (QA R5)."""
+    try:
+        win.events.maximized += lambda *a: write_pref(data, MAX_KEY, "true")
+        win.events.restored += lambda *a: write_pref(data, MAX_KEY, "false")
+    except AttributeError:  # an older pywebview without these events
+        pass
 
 
 def _no_window(err: str) -> None:

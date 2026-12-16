@@ -13,6 +13,7 @@ if ($LASTEXITCODE) { throw "pip install failed" }
 & $py -c "import sqlcipher3, keyring; print('sqlcipher', sqlcipher3.connect(':memory:').execute('pragma cipher_version').fetchone()[0], '| keyring', type(keyring.get_keyring()).__name__)"
 if (-not $SkipTests) { & $py -m pytest -q; if ($LASTEXITCODE) { throw "tests failed" } }
 & $py -m jobhunter.desktop.icon build\assets
+& $py packaging\stamp_build.py
 & $py -m PyInstaller --noconfirm --clean --distpath dist --workpath build\pyi packaging\jobhunter.spec
 if ($LASTEXITCODE) { throw "PyInstaller failed" }
 # quick self-test of the frozen build in a throwaway data folder (output in build\selftest\data\console.log)
