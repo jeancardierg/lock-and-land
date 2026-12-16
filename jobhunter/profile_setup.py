@@ -86,16 +86,49 @@ def _level(text: str) -> str:
     return lexicon.LEVEL_NAMES.get(lvl, "executed")
 
 
+def skill_like(s: str) -> bool:
+    """A skill is a short name (Intune, Okta SSO, ITIL), not a duty sentence copied from the CV (RC2 Q4): up to
+    3 words, or up to 5 when it names a known tool, and never ending in a full stop like a sentence."""
+    s = (s or "").strip()
+    words = s.split()
+    if not words or s.endswith(".") and len(words) > 1:
+        return False
+    return len(words) <= 3 or (len(words) <= 5 and bool(lexicon.find_tools(s)))
+
+
 def _items(line: str) -> list[str]:
     line = line.split(":", 1)[1].lstrip() if ":" in line else line  # "Skills: a, b" -> "a, b"
-    return [x.strip(" .*") for x in re.split(r"[,;|·•]", line) if 1 < len(x.strip(" .*")) < 50]
+    return [x.strip(" .*") for x in re.split(r"[,;|·•]", line)
+            if 1 < len(x.strip(" .*")) < 50 and skill_like(x.strip(" *"))]
+
+
+_JOIN_END = re.compile(r"(?:[,(&/+\-]|\b(?:and|or|of|the|to|for|with|in|on|a|an|y|o|de|del|la|el|los|las|con|"
+                       r"para|en|por|e)\b)$", re.I)
+
+
+def unwrap(text: str) -> str:
+    """Join lines that a PDF wrapped in the middle of a sentence back into one (RC2 Q4): a line goes on when the
+    one before ends in a comma, dash or a joining word, or when it starts in lower case. Bullets and headings
+    always start a new line."""
+    out: list[str] = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        prev = out[-1].strip() if out else ""
+        if (line and prev and not BULLET.match(line) and not HEAD.match(line) and not HEAD.match(prev)
+                and not SKILLS_HEAD.match(prev) and not CERT_HEAD.match(prev)
+                and not prev.endswith((".", "!", "?", ":"))
+                and (_JOIN_END.search(prev) or line[0].islower())):
+            out[-1] = prev + " " + line
+        else:
+            out.append(raw)
+    return "\n".join(out)
 
 
 def parse_cv(text: str) -> dict:
     """Facts, skills and certifications from CV text (markdown or text copied from a PDF)."""
     facts, skills, certs = [], [], []
     section = ""
-    for raw in (text or "").splitlines():
+    for raw in unwrap(text).splitlines():
         line = raw.strip()
         if not line:
             continue
@@ -142,7 +175,7 @@ def build(cv_text: str, identity: dict, extra_skills: list[str] | None = None) -
         "identity": ident,
         "experience": [],
         "facts": facts,
-        "skills_verified": list(dict.fromkeys(parsed["skills"] + list(extra_skills or []))),
+        "skills_verified": list(dict.fromkeys(parsed["skills"] + [s for s in extra_skills or [] if skill_like(s)])),
         "phrasing_rules": {}, "never_mention": {}, "fixed_lines": {}, "qa_bank": [],
     }
 

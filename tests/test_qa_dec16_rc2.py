@@ -295,3 +295,52 @@ def test_q3_review_card_never_shows_a_bare_dash():
 def test_q3_scoring_prompt_keeps_drawbacks_out_of_reasons():
     from jobhunter import scoring
     assert "every drawback" in scoring.system_prompt({})
+
+
+# ---- Q4: criteria and facts read from the CV are specific, whole and skill-like --------------------------------
+
+def test_q4_title_words_keep_phrases_not_generic_single_words():
+    from jobhunter.cv_criteria import _title_words
+    out = [w.lower() for w in _title_words(["Business Development Manager", "Assistant to Chief Technical Officer",
+                                            "Junior Developer", "Intune Engineer", "Systems Administrator"])]
+    assert "business development manager" in out and "intune engineer" in out
+    for generic in ("business", "development", "technical", "chief", "developer", "assistant", "junior"):
+        assert generic not in out
+    assert "intune" in out  # a tool is specific enough on its own
+
+
+def test_q4_pdf_wrapped_lines_become_one_fact():
+    from jobhunter import profile_setup
+    text = ("EXPERIENCE\n- Led the rollout of Bitdefender EDR across 220 endpoints, working with\n"
+            "the regional teams and\nvendors to finish on time.\n- Ran the yearly laptop refresh for all three offices.\n")
+    facts = profile_setup.parse_cv(text)["facts"]
+    assert facts[0] == ("Led the rollout of Bitdefender EDR across 220 endpoints, working with the regional teams "
+                        "and vendors to finish on time.")
+    assert len(facts) == 2 and not any(f.startswith(("the regional", "vendors")) for f in facts)
+
+
+def test_q4_unwrap_keeps_bullets_headings_and_finished_sentences_apart():
+    from jobhunter import profile_setup
+    text = "SKILLS\nIntune, Okta\n- One finished line.\nNext sentence starts here."
+    assert profile_setup.unwrap(text).splitlines() == text.splitlines()
+
+
+def test_q4_duty_sentences_are_not_skills():
+    from jobhunter import profile_setup
+    text = "SKILLS\nIntune, Okta SSO, Managing the onboarding of all new staff across three offices, ITIL\n"
+    assert profile_setup.parse_cv(text)["skills"] == ["Intune", "Okta SSO", "ITIL"]
+    assert profile_setup.skill_like("Microsoft Intune Autopilot") and not profile_setup.skill_like(
+        "Handled the onboarding of new staff.")
+    prof = profile_setup.build("- Did one long enough thing at work.\n- Did a second long enough thing.\n"
+                               "- Did a third long enough thing here.\n", {},
+                               ["Jamf", "Coordinating vendors and contractors for every office move"])
+    assert prof["skills_verified"] == ["Jamf"]
+
+
+def test_q4_criteria_skills_drop_duty_sentences():
+    from jobhunter import cv_criteria
+    cv = ("Alex Example\nalex@example.com\nSystems Administrator\nSKILLS\nIntune, Okta, "
+          "Onboarding all new staff in three offices\nEXPERIENCE\n"
+          "- Systems Administrator, Example Co, 2020 - 2024\n- Ran Intune and Okta for 200 users.\n")
+    skills = [s.lower() for s in cv_criteria.extract(cv, {}, use_ai=False)["values"]["skills"]]
+    assert "intune" in skills and not any(len(s.split()) > 5 for s in skills)

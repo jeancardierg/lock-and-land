@@ -177,11 +177,21 @@ def seniority(years: float | None, title: str) -> list[str]:
     return out
 
 
+def _specific_word(w: str) -> bool:
+    """A single word that is a job signal on its own (sysadmin, intune, okta, mdm), never a broad one like
+    business, development, technical, chief or developer that matches almost any ad (RC2 Q4)."""
+    from .sources.base import DEFAULT_TITLE_ANY
+    singles = {_f(x) for x in DEFAULT_TITLE_ANY if " " not in x}
+    return _f(w) in singles or bool(lexicon.find_tools(w))
+
+
 def _title_words(roles: list[str]) -> list[str]:
+    """Whole role phrases, plus the single words in them that are specific enough to match on their own."""
     words = []
     for r in roles:
         words.append(r)
-        words += [w for w in re.findall(r"[A-Za-zÀ-ÿ&+#]+", r) if len(w) > 2 and _f(w) not in GENERIC]
+        words += [w for w in re.findall(r"[A-Za-zÀ-ÿ&+#]+", r) if len(w) > 2 and _f(w) not in GENERIC
+                  and _specific_word(w)]
     seen, out = set(), []
     for w in words:
         if _f(w) not in seen:
@@ -274,7 +284,7 @@ def extract(text: str, cfg: dict | None = None, use_ai: bool = True) -> dict:
     seen, sk = set(), []
     for s in skills:
         s = s.strip()
-        if s and _f(s) not in seen:
+        if s and _f(s) not in seen and profile_setup.skill_like(s):
             seen.add(_f(s))
             sk.append(s)
     v["skills"] = sk[:40]
