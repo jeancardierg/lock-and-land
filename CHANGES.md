@@ -52,6 +52,23 @@
     the file pickers say "Choose file" in the app's language; the recovery-key steps no longer mention a button
     that isn't there once the key is saved.
 
+- **Fixes from the release-candidate test** (regression tests in `tests/test_qa_dec16_rc2.py`):
+  - **The data folder is always a folder of its own.** Choosing a drive (like F:\\), your user folder or a folder
+    that already holds other files now uses a "Lock and Land" folder inside it, in the installer and in the app.
+    The private-access step never touches anything that isn't the app's own. If your data is already in a shared
+    folder, the app moves only its own files into a folder of their own when it next starts, and Delete everything
+    removes only the app's own files there (it says so before the Yes/No box, not after).
+  - **Sentences the checker doubts are always taken out of new letters**, also when the letter gets shorter than
+    the aim and when the check runs later in the background.
+  - **"Why it fits" only lists points for the job**; drawbacks move to a new "Against it" list, and an empty list
+    says so instead of showing a dash.
+  - **Fill from your CV reads whole items**: job title words like "business" or "developer" no longer count on
+    their own, lines a PDF broke mid-sentence become one fact, and duty sentences are no longer listed as skills.
+  - **A tailored CV with a red check is never attached or offered**: a skill, bullet or summary line that fails
+    is left out, and if a red check still stands the standard CV is used until you build it again. Screening
+    answers go through the same second-opinion check as letters.
+  - **The Yes/No boxes from the computer** (recovery key, sending an email, deleting data and the rest) are in
+    Spanish when the app is.
 - **Privacy and security in line with ISO 27001, GDPR and CIS Controls.** A gap audit against all three found
   nothing unsafe, and everything it found is now fixed (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md)):
   - **Export backup now writes one encrypted file** (`.llbackup`) that opens only with your recovery key, so a lost
