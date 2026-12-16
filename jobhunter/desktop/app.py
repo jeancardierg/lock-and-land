@@ -18,6 +18,27 @@ from pathlib import Path
 
 from jobhunter.branding import APP_NAME
 
+_PAUSE_LOCK = threading.Lock()  # tray clicks can overlap; the pause file is written or removed by one at a time
+
+
+def toggle_pause_file(pause: Path, is_paused, tries: int = 20) -> bool:
+    """Pause or resume background work; returns True when it is now paused. One toggle at a time, and on Windows a
+    file another thread has open for a moment ("Access is denied") is tried again instead of failing the click."""
+    with _PAUSE_LOCK:
+        want = not is_paused()
+        for i in range(tries):
+            try:
+                if want:
+                    pause.write_text(time.strftime("%Y-%m-%d %H:%M"), encoding="utf-8")
+                else:
+                    pause.unlink(missing_ok=True)
+                return want
+            except PermissionError:
+                if i == tries - 1:
+                    raise
+                time.sleep(0.02)
+        return want
+
 log = logging.getLogger("jobhunter.desktop")
 QUIT_GRACE = 10.0  # seconds background work gets to stop on its own when quitting, before it is cut off
 
@@ -451,10 +472,7 @@ class Tray:
             self._notify(t("Fetching jobs now"), t("New jobs appear in the review page as they are scored."))
 
         def toggle_pause(*_):
-            if paused():
-                PAUSE.unlink(missing_ok=True)
-            else:
-                PAUSE.write_text(time.strftime("%Y-%m-%d %H:%M"), encoding="utf-8")
+            toggle_pause_file(PAUSE, paused)
             self._set_state()  # Resume goes back to amber if a sign-in still needs you
 
         def toggle_login(*_):

@@ -5,6 +5,7 @@ the code before the fix."""
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -256,3 +257,40 @@ def test_r6_install_line_empties_the_folder_and_stops_on_a_failed_download():
     with pytest.raises(ValueError):
         m.line(1, 'C:\\x"; Remove-Item C:\\ ;"')
 
+
+
+# ---------------------------------------------------------------- RC build: parallel tray clicks on Windows
+
+def test_rc_pause_toggle_retries_a_file_windows_has_open(tmp_path, monkeypatch):
+    """Release-candidate run 49762590525: overlapping Pause clicks on Windows raised PermissionError(13, 'Access is
+    denied') because one click removed the pause file while another was writing it."""
+    from jobhunter.desktop import app
+    f = tmp_path / "paused"
+    real = Path.write_text
+    left = {"n": 2}
+
+    def busy(self, *a, **k):
+        if self == f and left["n"]:
+            left["n"] -= 1
+            raise PermissionError(13, "Access is denied")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "write_text", busy)
+    assert app.toggle_pause_file(f, f.exists) is True and f.exists()
+    assert app.toggle_pause_file(f, f.exists) is False and not f.exists()
+
+
+def test_rc_pause_toggles_never_overlap(tmp_path):
+    import threading
+    from jobhunter.desktop import app
+    f, inside, worst = tmp_path / "paused", [0], [0]
+
+    def is_paused():
+        inside[0] += 1
+        worst[0] = max(worst[0], inside[0])
+        time.sleep(0.002)
+        inside[0] -= 1
+        return f.exists()
+    ths = [threading.Thread(target=lambda: [app.toggle_pause_file(f, is_paused) for _ in range(20)]) for _ in range(4)]
+    [t.start() for t in ths]
+    [t.join(20) for t in ths]
+    assert worst[0] == 1 and not f.exists()  # 80 toggles: back to not paused, one at a time
