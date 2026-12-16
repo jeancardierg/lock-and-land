@@ -53,7 +53,7 @@
     that isn't there once the key is saved.
 
 - **Fixes from the release-candidate test** (regression tests in `tests/test_qa_dec16_rc2.py`):
-  - **The data folder is always a folder of its own.** Choosing a drive (like F:\\), your user folder or a folder
+  - **The data folder is always a folder of its own.** Choosing a drive (like `F:\`), your user folder or a folder
     that already holds other files now uses a "Lock and Land" folder inside it, in the installer and in the app.
     The private-access step never touches anything that isn't the app's own. If your data is already in a shared
     folder, the app moves only its own files into a folder of their own when it next starts, and Delete everything
