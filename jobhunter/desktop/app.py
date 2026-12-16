@@ -198,6 +198,10 @@ class Tray:
         os.environ["JOBHUNTER_DESKTOP"] = "1"
         from jobhunter import connections, secrets, sqldb
         from jobhunter.config import DATA, FROZEN, HOME, load_config
+        if not connections.finish_pending_erase():  # opened again right after Delete everything: finish it first
+            from jobhunter.i18n import t
+            _fatal(t("{app} is still finishing Delete everything. Try again in a minute.", app=APP_NAME))
+            return 2
         connections.ensure_home()
         self._logging()
         log.info("starting jobhunter desktop, data folder %s", HOME)

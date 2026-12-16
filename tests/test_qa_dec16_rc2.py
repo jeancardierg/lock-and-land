@@ -467,3 +467,92 @@ def test_q6_every_native_box_text_has_a_spanish_translation():
     texts |= set(CONFIRM_CHANGE.values())
     missing = sorted(x for x in texts if x not in es)
     assert not missing, missing
+
+
+# ---- Delete everything, then opening the app again at once: a clean first start, no reinstall (16 Dec) -----------
+
+def _erase_env(tmp_path, monkeypatch, hook=True):
+    from jobhunter import accounts, secrets
+    from jobhunter.desktop import autostart
+    home = tmp_path / "Local" / "jobhunter"
+    for d in ("data", "cv", "facts", "cache"):
+        (home / d).mkdir(parents=True)
+    (home / "config.yaml").write_text("x: 1\n", encoding="utf-8")
+    (home / "data" / "queue_main.db").write_bytes(b"old encrypted queue")
+    (home / "data" / "jobhunter.db").write_bytes(b"old encrypted db")
+    cfg = tmp_path / "Roaming" / "jobhunter"
+    cfg.mkdir(parents=True)
+    (cfg / "home.txt").write_text(str(home), encoding="utf-8")
+    (cfg / "last_move.json").write_text("{}", encoding="utf-8")
+    store: dict = {"DB_KEY": "old-key"}
+    monkeypatch.setattr(secrets, "delete", lambda n: store.pop(n, None))
+    monkeypatch.setattr(connections, "keychain_names", lambda: ["DB_KEY"])
+    monkeypatch.setattr(connections, "HOME", home)
+    monkeypatch.setattr(connections, "app_config_dir", lambda: cfg)
+    monkeypatch.setattr(accounts, "forget_all", lambda: None)
+    off = []
+    monkeypatch.setattr(autostart, "disable", lambda: off.append(1))
+    spawned = []
+    monkeypatch.setattr(connections.subprocess, "Popen", lambda cmd, **kw: spawned.append(cmd))
+    monkeypatch.setattr(connections, "QUIT_HOOK", (lambda **kw: None) if hook else None)
+    monkeypatch.setattr(connections.threading, "Timer", lambda s, f: type("T", (), {"start": lambda self: None})())
+    return home, cfg, store, off, spawned
+
+
+def test_delete_everything_leaves_a_note_the_next_start_finishes(tmp_path, monkeypatch):
+    home, cfg, store, off, spawned = _erase_env(tmp_path, monkeypatch)
+    out = connections.erase_everything()
+    assert out["closing"] and home.exists()  # the helper would delete it after exit; the app is opened again first
+    note = json.loads((cfg / connections.ERASE_PENDING).read_text(encoding="utf-8"))
+    assert note["targets"] == [str(home.resolve())] and not (cfg / "home.txt").exists()
+    assert not (cfg / "last_move.json").exists()
+    store["DB_KEY"] = "written-back-while-closing"
+    alive = iter([True, True, False])
+    monkeypatch.setattr(connections.time, "sleep", lambda s: None)
+    assert connections.finish_pending_erase(wait_s=5, pid_alive=lambda pid: next(alive, False))
+    assert not home.exists() and not (cfg / connections.ERASE_PENDING).exists()
+    assert "DB_KEY" not in store and len(off) == 2  # keychain and start at login cleared again: setup starts fresh
+
+
+def test_start_after_delete_everything_never_opens_old_files(tmp_path, monkeypatch):
+    """The 16 Dec failure: the app reopened 6 s after Delete everything, made a new database key and then found the
+    old encrypted queue_main.db. Finishing the erase first means the next start sees an empty folder."""
+    home, cfg, store, off, spawned = _erase_env(tmp_path, monkeypatch)
+    connections.erase_everything()
+    monkeypatch.setattr(connections, "_pid_alive", lambda pid: False)
+    assert connections.finish_pending_erase(wait_s=1)
+    assert not (home / "data" / "queue_main.db").exists() and not (home / "data" / "jobhunter.db").exists()
+
+
+def test_pending_erase_waits_while_files_are_in_use(tmp_path, monkeypatch):
+    home, cfg, store, off, spawned = _erase_env(tmp_path, monkeypatch)
+    connections.erase_everything()
+    monkeypatch.setattr(connections, "_pid_alive", lambda pid: False)
+    monkeypatch.setattr(connections, "_remove", lambda p: None)  # still locked
+    monkeypatch.setattr(connections.time, "sleep", lambda s: None)
+    assert not connections.finish_pending_erase(wait_s=0)
+    assert home.exists() and (cfg / connections.ERASE_PENDING).exists()
+    src = (ROOT / "jobhunter" / "desktop" / "app.py").read_text(encoding="utf-8")
+    assert src.index("finish_pending_erase()") < src.index("connections.ensure_home()")
+
+
+def test_pending_erase_note_never_deletes_foreign_files(tmp_path, monkeypatch):
+    home, cfg, store, off, spawned = _erase_env(tmp_path, monkeypatch, hook=False)
+    other = tmp_path / "Games"
+    (other / "save").mkdir(parents=True)
+    (other / "save" / "slot1").write_bytes(b"s")
+    (cfg / connections.ERASE_PENDING).write_text(json.dumps({"pid": 0, "targets": [str(other)]}), encoding="utf-8")
+    connections.finish_pending_erase(wait_s=0)
+    assert (other / "save" / "slot1").exists()
+    assert not connections._erasable(Path(tmp_path.anchor)) and not connections._erasable(Path.home())
+
+
+def test_delete_everything_without_the_desktop_app_leaves_no_note(tmp_path, monkeypatch):
+    home, cfg, store, off, spawned = _erase_env(tmp_path, monkeypatch, hook=False)
+    assert not connections.erase_everything()["closing"]
+    assert not home.exists() and not (cfg / connections.ERASE_PENDING).exists()
+
+
+def test_erase_helper_retries_and_removes_the_note(tmp_path):
+    cmd = " ".join(connections.erase_command([tmp_path / "jh"], 4242, tmp_path / "erase_pending.json"))
+    assert "erase_pending.json" in cmd and ("Start-Sleep 1" in cmd or "sleep 1" in cmd) and "60" in cmd

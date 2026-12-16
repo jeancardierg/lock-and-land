@@ -67,6 +67,10 @@
   - **A tailored CV with a red check is never attached or offered**: a skill, bullet or summary line that fails
     is left out, and if a red check still stands the standard CV is used until you build it again. Screening
     answers go through the same second-opinion check as letters.
+  - **Delete everything starts you from a clean slate**, also when you open the app again straight away: the
+    next start first finishes deleting the old files, clears the keychain and start at login again, then shows
+    first-run setup. Before, opening it within seconds found the old encrypted files with a new key and needed a
+    reinstall.
   - **The Yes/No boxes from the computer** (recovery key, sending an email, deleting data and the rest) are in
     Spanish when the app is.
 - **Privacy and security in line with ISO 27001, GDPR and CIS Controls.** A gap audit against all three found

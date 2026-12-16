@@ -1326,5 +1326,6 @@
  "The data folder (CVs, facts, letters, jobs, backups, logs), every jobhunter keychain entry and start at login are removed, then Lock & Land closes. This can't be undone.": "Se borran la carpeta de datos (CV, datos, cartas, ofertas, copias, registros), todas las entradas de jobhunter en el llavero y el inicio con la sesión, y Lock & Land se cierra. No se puede deshacer.",
  "They are deleted from your keychain and can't be shown again. The accounts on the sites themselves stay: close them there if you want them gone.": "Se borran de tu llavero y no se pueden volver a mostrar. Las cuentas en los propios portales siguen ahí: ciérralas allí si quieres eliminarlas.",
  "What they read is sent to the assistant's company (Anthropic for Claude). Changes they ask for wait for you to confirm.": "Lo que lean se envía a la empresa del asistente (Anthropic para Claude). Los cambios que pidan esperan a que los confirmes.",
- "Your checked experience and achievements are sent to the assistant when it asks for them.": "Tu experiencia y logros comprobados se envían al asistente cuando los pida."
+ "Your checked experience and achievements are sent to the assistant when it asks for them.": "Tu experiencia y logros comprobados se envían al asistente cuando los pida.",
+ "{app} is still finishing Delete everything. Try again in a minute.": "{app} todavía está terminando Borrar todo. Vuelve a intentarlo en un minuto."
 }

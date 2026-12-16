@@ -49,3 +49,12 @@ codeql database analyze db codeql/python-queries:codeql-suites/python-security-e
 ```
 
 After this change, only the 32 alerts listed above should remain. If an alert shows up that this page doesn't list, it is new and needs a review.
+
+## PR 47 (16 Dec 2026): 3 more py/path-injection, dismissed as false positives
+
+`desktop/move.py` (`request`, the "Use that folder" check and the new folder's path) and `home_folder.own_folder`
+read the folder the person typed on the Configuration page, to check whether it is a folder of its own (empty or
+only Lock & Land's entries) before anything is moved there. Same reasons as the 25 above: the person chooses their
+own data folder, on any drive or share, behind the local-only, same-origin and native Yes/No protections, so the
+path can't be limited to one root. The check itself is what stops a drive root or a folder with other files from
+being used (RC2 Q1, tests in `tests/test_qa_dec16_rc2.py`).
