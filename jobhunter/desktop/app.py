@@ -21,9 +21,11 @@ from jobhunter.branding import APP_NAME
 _PAUSE_LOCK = threading.Lock()  # tray clicks can overlap; the pause file is written or removed by one at a time
 
 
-def toggle_pause_file(pause: Path, is_paused, tries: int = 20) -> bool:
+def toggle_pause_file(pause: Path, is_paused, tries: int = 40) -> bool:
     """Pause or resume background work; returns True when it is now paused. One toggle at a time, and on Windows a
-    file another thread has open for a moment ("Access is denied") is tried again instead of failing the click."""
+    file another thread has open for a moment ("Access is denied") is tried again instead of failing the click. A
+    file deleted a moment ago stays "delete pending" while a scanner or reader still holds it, which can last well
+    over the old 0.4 s (CI on Windows, 16 Dec): tries back off, up to about 7 s in all."""
     with _PAUSE_LOCK:
         want = not is_paused()
         for i in range(tries):
@@ -36,7 +38,7 @@ def toggle_pause_file(pause: Path, is_paused, tries: int = 20) -> bool:
             except PermissionError:
                 if i == tries - 1:
                     raise
-                time.sleep(0.02)
+                time.sleep(min(0.02 * (i + 1), 0.2))
         return want
 
 log = logging.getLogger("jobhunter.desktop")
@@ -76,8 +78,11 @@ def main(argv: list[str] | None = None) -> int:
         # instance may still be quitting: never copy a folder it can still write to. Still there: the move waits.
         old = _wait_for_old(move.current_home() / "data", _restart_wait()) if restarting else None
         if old is not None or not restarting:
-            if old is not None:
-                old.release()  # Tray.run takes the lock of the data folder it ends up using
+            from jobhunter.desktop import single
+            held = old or single.acquire(move.current_home() / "data")
+            if held is not None:  # nobody else uses it: data at a drive root (older installs) moves to a subfolder
+                move.request_lift()
+                held.release()  # Tray.run takes the lock of the data folder it ends up using
             move.run_pending()
     return Tray(restarting=restarting, quiet=bool(argv and argv[0] == "--tray")).run()
 
@@ -195,6 +200,10 @@ class Tray:
         os.environ["JOBHUNTER_DESKTOP"] = "1"
         from jobhunter import connections, secrets, sqldb
         from jobhunter.config import DATA, FROZEN, HOME, load_config
+        if not connections.finish_pending_erase():  # opened again right after Delete everything: finish it first
+            from jobhunter.i18n import t
+            _fatal(t("{app} is still finishing Delete everything. Try again in a minute.", app=APP_NAME))
+            return 2
         connections.ensure_home()
         self._logging()
         log.info("starting jobhunter desktop, data folder %s", HOME)

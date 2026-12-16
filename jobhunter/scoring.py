@@ -14,7 +14,8 @@ Score how well the job fits the candidate's CV and preferences, 0-100:
 70-89 strong, 50-69 possible stretch (a level above the current title, or must-have tools the facts don't show),
 <50 poor. Most jobs are not 90+.
 Write each reason and red flag to the candidate as "you" ("You have...", "You haven't used..."), never "the
-candidate", and only say something the CANDIDATE information shows (languages included).
+candidate", and only say something the CANDIDATE information shows (languages included). Reasons are only
+points in the candidate's favour; every drawback ("not relevant", "not required", "lacks") goes in red_flags.
 Penalize: {penalize}.
 Judge only from the CANDIDATE information below. It is verified; don't assume skills it doesn't mention.
 Return JSON: {"score": int, "reasons": [short strings], "red_flags": [short strings],
@@ -208,6 +209,27 @@ def language_met(text: str, prof) -> bool:
     """A requirement or note about languages you speak (English native and 'High English level' is met)."""
     need = language_need(text)
     return bool(need) and need <= languages_spoken(prof)
+
+
+_AGAINST = re.compile(
+    r"\b(not (directly )?(relevant|required|aligned|related|needed|a match|matching)|irrelevant|unrelated|"
+    r"haven'?t|hasn'?t|have not|has not|lack(s|ing)?|no (direct |hands-on )?experience|doesn'?t|does not|don'?t|"
+    r"do not|isn'?t|is not|aren'?t|are not|missing|"
+    r"no (es|son|est[aá]n?) (directamente )?(relevantes?|necesari[oa]s?|requerid[oa]s?|alinead[oa]s?)|"
+    r"no tienes|te falta|sin experiencia|no has)\b", re.I)
+
+
+def is_against(note: str) -> bool:
+    """A 'reason' that argues against the job ("...which are not relevant to the role"): RC2 Q3."""
+    return isinstance(note, str) and bool(_AGAINST.search(note))
+
+
+def sort_notes(reasons: list, red_flags: list) -> tuple[list, list]:
+    """Why it fits keeps only points in your favour; drawbacks the AI filed as reasons move to the red flags."""
+    keep = [r for r in reasons or [] if not is_against(r)]
+    moved = [r for r in reasons or [] if is_against(r)]
+    flags = list(red_flags or [])
+    return keep, flags + [m for m in moved if m not in flags]
 
 
 def check_notes(notes: list, prof, kind: str = "reasons") -> list:

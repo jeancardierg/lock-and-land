@@ -48,7 +48,7 @@ codeql database create db --language=python --build-mode=none --source-root=.
 codeql database analyze db codeql/python-queries:codeql-suites/python-security-extended.qls --format=sarif-latest --output=py.sarif
 ```
 
-After the 16 Dec change below, 27 alerts should remain: the 32 above minus the 5 in `sqldb.py`. If an alert shows up that this page doesn't list, it is new and needs a review.
+After the 16 Dec change below, 30 dismissed alerts should remain: the 32 above minus the 5 in `sqldb.py`, plus the 3 from PR 47 at the end of this page. If an alert shows up that this page doesn't list, it is new and needs a review.
 
 ## 16 Dec 2026: alerts 68 and 69 (py/path-injection, `sqldb.py` line 101)
 
@@ -63,3 +63,12 @@ text never reaches the file system. That closes 68 and 69, and the 3 dismissed `
 no longer appear either, so a later line shift can't bring them back. Regression test:
 `test_backup_restore_opens_only_the_listed_file_name` (a caller string that compares equal to a listed name but holds
 `../../outside.db` reached the file system before the fix).
+
+## PR 47 (16 Dec 2026): 3 more py/path-injection, dismissed as false positives
+
+`desktop/move.py` (`request`, the "Use that folder" check and the new folder's path) and `home_folder.own_folder`
+read the folder the person typed on the Configuration page, to check whether it is a folder of its own (empty or
+only Lock & Land's entries) before anything is moved there. Same reasons as the 25 above: the person chooses their
+own data folder, on any drive or share, behind the local-only, same-origin and native Yes/No protections, so the
+path can't be limited to one root. The check itself is what stops a drive root or a folder with other files from
+being used (RC2 Q1, tests in `tests/test_qa_dec16_rc2.py`).

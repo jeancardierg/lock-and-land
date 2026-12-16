@@ -97,7 +97,7 @@ def test_deferred_check_never_overwrites_a_hand_edit(db, fake, tmp_path, monkeyp
     db.update_application(app["id"], validation_json=v)
     mine = {"score": 42, "hard": [], "soft": ["the user's recheck"]}
 
-    def check_later(cfg, prof, letter_json, v):  # the user saves an edit while the checker model is running
+    def check_later(cfg, prof, letter_json, v, *more):  # the user saves an edit while the checker model is running
         db.update_application(app["id"], letter_text="edited", validation_json=mine, edited_by_jean=1)
         return dict(v, checker="done", score=99)
 

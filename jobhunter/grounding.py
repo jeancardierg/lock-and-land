@@ -288,16 +288,26 @@ def write_letter(cfg: dict, prof: Profile, job: dict, jf: JobFacts, ret: Retriev
             "validation": v}
 
 
-def check_later(cfg: dict, prof: Profile, letter_json: dict, validation: dict) -> dict:
+def check_later(cfg: dict, prof: Profile, letter_json: dict, validation: dict, job: dict | None = None,
+                lang: str = "en") -> dict:
     """Run the deferred second-opinion check on a stored letter. Same effect as entail=True in write_letter:
-    doubts become soft issues (15 points each); the deterministic result (hard issues) is unchanged."""
+    doubts become soft issues (15 points each) and, as there, the doubted sentences are taken out (RC2 Q2: the
+    batch path used to leave them in every letter). A changed letter comes back under "letter_update"."""
     letter = Letter.model_validate(letter_json)
     rep = validate.Report(hard=list(validation.get("hard") or []), soft=list(validation.get("soft") or []),
                           penalty=0 if validation.get("hard") else 100 - int(validation.get("score") or 0),
                           sentences=list(validation.get("sentences") or []))
     entailment(cfg, prof, letter.sentences(), rep)
+    update = None
+    if not rep.hard:
+        fixed = drop_doubted(letter, rep, prof, lang, tuple(_gcfg(cfg)["words"]), ad_text(job or {}))
+        if fixed:
+            letter, rep = fixed
+            update = {"letter_json": letter.model_dump(), "text": compose(letter, prof.identity["name"], lang)}
     out = {**validation, **rep.as_dict()}
     out.pop("checker", None)
+    if update:
+        out["letter_update"] = update
     return out
 
 
@@ -326,8 +336,9 @@ def ensure_opening(letter: Letter, job: dict, lang: str) -> None:
 
 
 def drop_doubted(letter: Letter, rep: validate.Report, prof: Profile, lang: str, words: tuple, ad: str):
-    """The sentences the second-opinion checker doubts are taken out before the letter reaches you (QA S11), if
-    enough is left (two cited results, 80% of the minimum length). Otherwise they stay, marked, and Approve asks."""
+    """The sentences the second-opinion checker doubts are taken out before the letter reaches you (QA S11). Facts
+    first: a letter that gets shorter than the aim keeps its length check (shown in Checks) rather than a claim the
+    facts don't back (RC2 Q2). Only when no cited result would be left do they stay, marked, and Approve asks."""
     import re
     bad = set()
     for m in (re.match(r"^sentence (\d+): checker doubts it", x) for x in rep.soft):
@@ -347,7 +358,7 @@ def drop_doubted(letter: Letter, rep: validate.Report, prof: Profile, lang: str,
         paras[0], paras[1] = paras[1][:1], paras[1][1:]
     new = Letter.model_validate({"subject": letter.subject, "p1": [x.model_dump() for x in paras[0]],
                                  "p2": [x.model_dump() for x in paras[1]], "p3": [x.model_dump() for x in paras[2]]})
-    if sum(1 for x in new.sentences() if x.kind == "claim") < 2 or too_short(new, words):
+    if not any(x.kind == "claim" for x in new.sentences()):  # nothing cited left: keep it marked, Approve asks
         return None
     r = validate.validate_letter(new.sentences(), prof, lang, words, ad)
     if not r.ok:

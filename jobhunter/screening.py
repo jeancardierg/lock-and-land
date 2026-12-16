@@ -134,10 +134,22 @@ class Screener:
                 validate.check_sentence(s, self.prof, i, rep)
             validate.check_text(" ".join(s.text for s in sents), self.prof, rep, lang)
             if rep.ok and sents:
+                sents = self._supported(sents)
+                if not any(s.kind == "claim" for s in sents):
+                    return None  # nothing the facts back is left: the question is yours (RC2 Q5)
                 return Answer(question, " ".join(s.text for s in sents), "written", None, False,
                               sorted({f for s in sents for f in s.fact_ids}))
             prompt += "\n\nREWRITE, fix: " + "; ".join(rep.hard[:6])
         return None
+
+    def _supported(self, sents: list[Sentence]) -> list[Sentence]:
+        """The answer without the claims the second-opinion checker doubts, the same check letters get (RC2 Q5:
+        an answer said more about Windows infrastructure than the cited facts did)."""
+        from .grounding import entailment
+        rep = validate.Report()
+        entailment(self.cfg, self.prof, sents, rep)
+        bad = {int(m.group(1)) - 1 for m in (re.match(r"^sentence (\d+): checker doubts it", x) for x in rep.soft) if m}
+        return [s for i, s in enumerate(sents) if i not in bad]
 
     def answer(self, question: str, lang: str = "en", job: dict | None = None, kind: str = "free_text") -> Answer:
         question = " ".join((question or "").split())

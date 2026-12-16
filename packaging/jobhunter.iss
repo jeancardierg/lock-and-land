@@ -99,6 +99,48 @@ begin
   DataPage.Values[0] := Def;
 end;
 
+function HasAppData(Dir: String): Boolean;
+begin
+  Result := FileExists(AddBackslash(Dir) + 'config.yaml') or FileExists(AddBackslash(Dir) + 'data\jobhunter.db');
+end;
+
+function DirHasFiles(Dir: String): Boolean;
+var
+  F: TFindRec;
+begin
+  Result := False;
+  if FindFirst(AddBackslash(Dir) + '*', F) then
+  begin
+    try
+      repeat
+        if (F.Name <> '.') and (F.Name <> '..') then
+        begin
+          Result := True;
+          Break;
+        end;
+      until not FindNext(F);
+    finally
+      FindClose(F);
+    end;
+  end;
+end;
+
+{ A drive root (F:\), the home folder or a folder that already holds other files never becomes the data folder
+  itself: it gets its own "Lock and Land" subfolder, so the app never treats the rest as its own. A folder that
+  already has Lock & Land data is kept (the app lifts data out of a drive root by itself at the next start). }
+function OwnFolder(Dir: String): String;
+var
+  D: String;
+begin
+  D := RemoveBackslashUnlessRoot(Trim(Dir));
+  Result := D;
+  if HasAppData(D) then
+    Exit;
+  if (Length(D) <= 3) or (CompareText(D, RemoveBackslashUnlessRoot(ExpandConstant('{%USERPROFILE}'))) = 0)
+     or (DirExists(D) and DirHasFiles(D)) then
+    Result := AddBackslash(D) + 'Lock and Land';
+end;
+
 function WantRelaunch(): Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
@@ -108,6 +150,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    DataPage.Values[0] := OwnFolder(DataPage.Values[0]);
     ForceDirectories(DataPage.Values[0]);
     ForceDirectories(ExtractFileDir(PointerFile()));
     SaveStringToFile(PointerFile(), DataPage.Values[0], False);

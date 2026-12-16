@@ -852,8 +852,10 @@ def retire_legacy(src: str | Path) -> dict:
 # ---------------- data folder ----------------
 
 def set_home(path: str | Path) -> Path:
-    """Point the app at another data folder (takes effect on restart)."""
-    p = Path(path).expanduser()
+    """Point the app at another data folder (takes effect on restart). A drive root, your home folder or a folder
+    with other files in it gets its own "Lock and Land" subfolder instead."""
+    from .home_folder import own_folder
+    p = own_folder(path)
     p.mkdir(parents=True, exist_ok=True)
     from . import audit, folder_access
     folder_access.restrict(p)
@@ -1027,14 +1029,23 @@ def status(refresh: bool = False) -> dict:
 
 # ---------------- delete everything ----------------
 
-def _erase_guard(home: Path) -> None:
-    """Refuse anything that isn't clearly a Lock & Land data folder: never a source checkout, a home folder or a
-    drive root."""
+def _erase_targets(home: Path) -> list[Path]:
+    """What Delete everything removes: the whole data folder when it is a folder of its own; when the data sits in
+    a shared folder (a drive root such as F:\\, your home folder, a folder with other files: RC2 Q1) only the
+    app's own entries in it (config.yaml and its backups, cv, facts, data, cache), never the rest. Refuses a source
+    checkout and anything without Lock & Land data."""
+    from .home_folder import has_app_data, is_app_entry, is_dedicated
     home = home.resolve()
-    if home == ROOT.resolve() or home == Path.home().resolve() or len(home.parts) < 3:
+    if home == ROOT.resolve():
         raise ValueError(f"Refusing to delete {home}: it is not a separate Lock & Land data folder")
     if not ((home / "data").is_dir() or (home / "config.yaml").is_file()):
         raise ValueError(f"Refusing to delete {home}: it does not look like a Lock & Land data folder")
+    if is_dedicated(home) and len(home.parts) >= 3 and home != Path.home().resolve():
+        return [home]
+    if not has_app_data(home):
+        raise ValueError(f"Refusing to delete {home}: it is not a separate Lock & Land data folder")
+    return sorted(e for e in home.iterdir() if is_app_entry(e.name))
+
 
 
 def keychain_names() -> list[str]:
@@ -1042,14 +1053,115 @@ def keychain_names() -> list[str]:
     return sorted(set(secrets.KNOWN) | {f"JOOBLE_API_KEY_{c}" for c in JOOBLE_SITE} | {"ATS_ACCOUNTS"})
 
 
-def erase_command(home: Path, pid: int) -> list[str]:
-    """A helper that waits for this app to exit, then deletes the data folder (open files can't go while it runs)."""
+def erase_command(home: Path | list[Path], pid: int, marker: Path | None = None) -> list[str]:
+    """A helper that waits for this app to exit, then deletes the data folder, or only the app's entries in a shared
+    folder (open files can't go while it runs). It tries again for a minute while anything is still in use (the
+    window's browser can outlive the app by a few seconds), then removes the pending-erase note."""
+    targets = [Path(t) for t in (home if isinstance(home, list) else [home])]
     if sys.platform == "win32":
-        q = str(home).replace("'", "''")
+        qs = ",".join("'" + str(t).replace("'", "''") + "'" for t in targets)
+        mk = ("; if (-not ($t | Where-Object { Test-Path -LiteralPath $_ })) { Remove-Item -LiteralPath '"
+              + str(marker).replace("'", "''") + "' -Force -ErrorAction SilentlyContinue }") if marker else ""
         return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                f"Wait-Process -Id {pid} -Timeout 180 -ErrorAction SilentlyContinue; Start-Sleep 2; "
-                f"Remove-Item -LiteralPath '{q}' -Recurse -Force -ErrorAction SilentlyContinue"]
-    return ["sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 1; done; rm -rf -- "$2"', "sh", str(pid), str(home)]
+                f"Wait-Process -Id {pid} -Timeout 180 -ErrorAction SilentlyContinue; Start-Sleep 2; $t = @({qs}); "
+                "for ($i = 0; $i -lt 60 -and ($t | Where-Object { Test-Path -LiteralPath $_ }); $i++) { "
+                "Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }" + mk]
+    script = ('p="$1"; m="$2"; shift 2; while kill -0 "$p" 2>/dev/null; do sleep 1; done; i=0; '
+              'while [ $i -lt 60 ]; do rm -rf -- "$@"; left=0; for f in "$@"; do [ -e "$f" ] && left=1; done; '
+              '[ $left = 0 ] && break; i=$((i+1)); sleep 1; done; [ $left = 0 ] && [ -n "$m" ] && rm -f -- "$m"')
+    return ["sh", "-c", script, "sh", str(pid), str(marker or ""), *map(str, targets)]
+
+
+ERASE_PENDING = "erase_pending.json"   # in the app's config folder, outside the data folder being deleted
+
+
+def _pid_alive(pid: int) -> bool:
+    import os
+    if pid <= 0 or pid == os.getpid():
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000 | 0x00100000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+        if not h:
+            return False
+        try:
+            return k.WaitForSingleObject(h, 0) == 0x102  # WAIT_TIMEOUT: still running
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _erasable(p: Path) -> bool:
+    """A path from the pending-erase note may go only if it is one of the app's own entries, or a folder holding
+    nothing but them: never a drive root, your home folder or the source checkout."""
+    from .home_folder import is_app_entry, is_dedicated, is_root
+    if not p.is_absolute() or is_root(p) or p.resolve() == ROOT.resolve():
+        return False
+    return is_app_entry(p.name) or (p.is_dir() and is_dedicated(p))
+
+
+def _remove(p: Path) -> None:
+    if p.is_dir() and not p.is_symlink():
+        shutil.rmtree(p, ignore_errors=True)
+    else:
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def finish_pending_erase(wait_s: float = 90, pid_alive=None) -> bool:
+    """On start, before anything opens the data folder: finish a Delete everything that hasn't completed yet. Opening
+    the app again seconds after Delete everything used to start on the old files with a new database key
+    ("queue_main.db cannot be opened with the key in the OS keychain") until a reinstall. Waits for the old app to
+    exit, removes what is left, and clears the keychain and start at login again, so setup starts from a clean
+    slate. False when something is still in use after wait_s (the caller says so and stops)."""
+    f = app_config_dir() / ERASE_PENDING
+    try:
+        job = json.loads(f.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        f.unlink(missing_ok=True)
+        return True
+    alive = pid_alive or _pid_alive
+    deadline = time.monotonic() + wait_s
+    try:
+        pid = int(job.get("pid") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    while alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.5)
+    targets = [Path(t) for t in job.get("targets") or [] if isinstance(t, str)]
+    targets = [t for t in targets if not t.exists() or _erasable(t)]
+    while True:
+        for t in targets:
+            _remove(t)
+        left = [t for t in targets if t.exists()]
+        if not left or time.monotonic() >= deadline:
+            break
+        time.sleep(1)
+    if left:
+        log.warning("Delete everything: %d item(s) still in use", len(left))
+        return False
+    for n in keychain_names():  # anything the closing app wrote back in its last seconds
+        secrets.delete(n)
+    try:
+        from .desktop import autostart
+        autostart.disable()
+    except Exception as e:
+        log.warning("erase: start at login: %s", e)
+    for n in ("pending_move.json", "last_move.json"):
+        (app_config_dir() / n).unlink(missing_ok=True)
+    f.unlink(missing_ok=True)
+    return True
 
 
 def _close_logs_under(home: Path) -> None:
@@ -1069,7 +1181,7 @@ def erase_everything() -> dict:
     import os
     from . import accounts, audit
     home = HOME
-    _erase_guard(home)
+    targets = _erase_targets(home)
     audit.event("delete everything confirmed", str(home))
     try:
         accounts.forget_all()
@@ -1083,10 +1195,17 @@ def erase_everything() -> dict:
         autostart.disable()
     except Exception as e:
         log.warning("erase: start at login: %s", e)
-    (app_config_dir() / "home.txt").unlink(missing_ok=True)
+    cdir = app_config_dir()
+    (cdir / "home.txt").unlink(missing_ok=True)
+    for n in ("pending_move.json", "last_move.json"):
+        (cdir / n).unlink(missing_ok=True)
+    marker = cdir / ERASE_PENDING  # the next start finishes the job if the app is opened again too soon
+    cdir.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"pid": os.getpid(), "targets": [str(t) for t in targets],
+                                  "at": datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
     hook = QUIT_HOOK
     if hook:
-        subprocess.Popen(erase_command(home, os.getpid()), close_fds=True, stdin=subprocess.DEVNULL,
+        subprocess.Popen(erase_command(targets, os.getpid(), marker), close_fds=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
                              subprocess, "DETACHED_PROCESS", 0),
@@ -1094,7 +1213,10 @@ def erase_everything() -> dict:
         threading.Timer(1.0, lambda: hook(ask_ollama=False)).start()
         return {"ok": True, "keychain_entries": len(names), "folder": str(home), "closing": True}
     _close_logs_under(home)   # release jobhunter.log before its folder goes (Windows can't delete open files)
-    shutil.rmtree(home, ignore_errors=True)
+    for t in targets:
+        _remove(t)
+    if not any(t.exists() for t in targets):
+        marker.unlink(missing_ok=True)
     return {"ok": True, "keychain_entries": len(names), "folder": str(home), "closing": False}
 
 

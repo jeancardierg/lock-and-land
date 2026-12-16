@@ -192,8 +192,9 @@ def test_tray_clicks_in_parallel_never_raise_and_checks_match_the_files(tray):
             try:
                 r.choice(items)(ic)
                 ic.update_menu()
-            except Exception as e:  # noqa: BLE001
-                errors.append(repr(e))
+            except Exception:  # noqa: BLE001
+                import traceback
+                errors.append(traceback.format_exc(limit=-3))  # where it came from, if it ever fails again
 
     ths = [threading.Thread(target=clicker, args=(i,)) for i in range(4)]
     [t.start() for t in ths]

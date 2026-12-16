@@ -11,6 +11,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from ..home_folder import has_app_data, is_app_entry, is_dedicated, own_folder
+
 
 def cfg_dir() -> Path:  # same as config.app_config_dir(), duplicated on purpose (see module doc)
     if sys.platform == "win32":
@@ -49,10 +51,16 @@ def request(src: Path, dst: Path, mode: str) -> dict:
     if not Path(dst).expanduser().is_absolute():  # a bare name would land in whatever folder the app runs from
         raise ValueError("Give the folder's full path (for example C:\\Users\\you\\Documents\\Lock and Land "
                          "or /Users/you/Documents/Lock and Land)")
-    src, dst = Path(src).resolve(), Path(dst).expanduser().resolve()
+    src = Path(src).resolve()
+    if mode == "use" and not is_dedicated(Path(dst).expanduser()):
+        raise ValueError("That folder isn't a Lock & Land folder of its own (a drive root, your home folder or a "
+                         "folder with other files): choose 'Move my data there' and a subfolder is made for it")
+    if mode == "move":
+        dst = own_folder(dst)  # a drive root or a folder with other files gets a "Lock and Land" subfolder
+    dst = Path(dst).expanduser().resolve()
     if dst == src:
         raise ValueError("That is already the data folder")
-    if mode == "move" and (dst == src or src in dst.parents):
+    if mode == "move" and src in dst.parents and is_dedicated(src):
         raise ValueError("The new folder can't be inside the current data folder")
     if mode == "move" and (dst / "data" / "jobhunter.db").exists():
         raise ValueError("That folder already has jobhunter data: choose 'Use that folder' instead, or pick an empty one")
@@ -66,8 +74,31 @@ def request(src: Path, dst: Path, mode: str) -> dict:
     return job
 
 
-def _files(root: Path) -> dict[str, int]:
-    return {str(p.relative_to(root)): p.stat().st_size for p in root.rglob("*") if p.is_file()}
+def request_lift() -> dict | None:
+    """The installed app's data sits in a folder that isn't its own (a drive root such as F:\\, your home folder, a
+    folder with other files): ask for the app's own files to move into a "Lock and Land" subfolder at this start.
+    Runs only for the installed app (never a source checkout) and only when nothing else is pending."""
+    if os.environ.get("JOBHUNTER_HOME") or not (getattr(sys, "frozen", False) or os.environ.get("JOBHUNTER_APP")):
+        return None
+    if (cfg_dir() / PENDING).exists():
+        return None
+    home = current_home()
+    if is_dedicated(home) or not has_app_data(home):
+        return None
+    try:
+        return request(home, home, "move")
+    except (ValueError, OSError):  # e.g. the subfolder already holds other data: start as before, ask on the page
+        return None
+
+
+def _files(root: Path, app_only: bool = False) -> dict[str, int]:
+    tops = [e for e in root.iterdir() if is_app_entry(e.name)] if app_only else [root]
+    out: dict[str, int] = {}
+    for t in tops:
+        for p in ([t] if t.is_file() else t.rglob("*")):
+            if p.is_file():
+                out[str(p.relative_to(root))] = p.stat().st_size
+    return out
 
 
 def run_pending() -> dict | None:
@@ -100,20 +131,42 @@ def run_pending() -> dict | None:
         return res
     pend.unlink()
     res = {**job, "ok": False}
+    shared = False
     try:
         if job["mode"] == "move":
             dst.mkdir(parents=True, exist_ok=True)
             # Chrome's lock files and the heartbeat are recreated; everything else is copied as is (DBs stay encrypted)
-            shutil.copytree(src, dst, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("Singleton*", "lockfile", "workers.heartbeat", "*.lock"))
-            want = {k: v for k, v in _files(src).items()
+            skip = shutil.ignore_patterns("Singleton*", "lockfile", "workers.heartbeat", "*.lock")
+            shared = not is_dedicated(src)  # e.g. data at a drive root: lift out only what the app made, not the drive
+            if shared:
+                for e in src.iterdir():
+                    if not is_app_entry(e.name) or e.resolve() == dst or e.resolve() in dst.parents:
+                        continue
+                    if e.is_dir():
+                        shutil.copytree(e, dst / e.name, dirs_exist_ok=True, ignore=skip)
+                    else:
+                        shutil.copy2(e, dst / e.name)
+            else:
+                shutil.copytree(src, dst, dirs_exist_ok=True, ignore=skip)
+            want = {k: v for k, v in _files(src, app_only=shared).items()
                     if not any(x in k for x in ("Singleton", "lockfile", "workers.heartbeat", ".lock"))}
             got = _files(dst)
             missing = [k for k, v in want.items() if got.get(k) != v]
             if missing:
                 raise RuntimeError(f"{len(missing)} file(s) didn't copy correctly, e.g. {missing[0]}; nothing changed")
         (cfg_dir() / "home.txt").write_text(str(dst), encoding="utf-8")
-        if job["mode"] == "move":
+        if job["mode"] == "move" and shared:  # tidy the old copy into one backup folder next to the new one
+            backup = src / f"Lock and Land.moved-{datetime.now():%Y%m%d-%H%M%S}"
+            try:
+                backup.mkdir()
+                for e in list(src.iterdir()):
+                    if is_app_entry(e.name):
+                        e.rename(backup / e.name)
+                res["old_folder_kept_as"] = str(backup)
+            except OSError as e:
+                res["old_folder_kept_as"] = str(src)
+                res["note"] = f"old copy left in place ({e})"
+        elif job["mode"] == "move":
             backup = src.with_name(f"{src.name}.moved-{datetime.now():%Y%m%d-%H%M%S}")
             try:
                 src.rename(backup)

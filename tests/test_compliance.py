@@ -364,6 +364,7 @@ def test_12_erase_endpoint_needs_both_confirms(monkeypatch):
     from jobhunter.review.app import app
     called = []
     monkeypatch.setattr(connections, "erase_everything", lambda: called.append(1) or {"ok": True})
+    monkeypatch.setattr(connections, "_erase_targets", lambda h: [h])  # a deletable data folder (RC2 pre-check)
     c = TestClient(app, base_url="http://localhost")
     h = {"X-Jobhunter": "1"}
     assert c.post("/api/connections/erase", json={}, headers=h).status_code == 400

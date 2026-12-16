@@ -274,12 +274,37 @@ def build(cfg: dict, prof: Profile, job: dict, jf: JobFacts, gaps: list[str] | N
           "summary": summary, "summary_source": source, "skills": sk, "roles": roles, "education": edu,
           "certifications": certs, "languages": list(ident.get("languages") or pcfg.get("languages") or []),
           "headings": h, "notes": notes}
+    rep = _check(cv, prof, lang)
+    if rep.hard:  # repair what it can (RC2 Q5): a skill, fact bullet or AI summary that fails is left out
+        bare = {**cv, "skills": [], "summary": [], "roles": [], "headline": "", "education": []}
+        if _check(bare, prof, lang).ok:  # only when the name, contact and languages pass on their own
+            bad = [s for s in cv["skills"] if not _check({**bare, "skills": [s]}, prof, lang).ok]
+            cv["skills"] = [s for s in cv["skills"] if s not in bad]
+            cv["headline"] = " | ".join(x for x in cv["headline"].split(" | ") if x not in bad)
+            for r in cv["roles"]:
+                r["bullets"] = [b for b in r["bullets"]
+                                if _check({**bare, "roles": [{**r, "bullets": [b]}]}, prof, lang).ok]
+        if not _check({**cv, "roles": [], "education": []}, prof, lang).ok:
+            fine = [f for f in ranked if _check({**bare, "summary": [f.for_lang(lang)]}, prof, lang).ok]
+            cv["summary"], cv["summary_source"] = facts_summary(prof, fine, lang), "facts"
+        rep = _check(cv, prof, lang)
     text = plain_text(cv)
-    rep = validate.Report()
-    validate.check_text(text, prof, rep, lang)
     cv["checks"] = {"hard": rep.hard, "soft": rep.soft}
+    cv["blocked"] = bool(rep.hard)  # never attached or offered while a red check stands
     cv["keywords"] = keyword_report(cfg, job, text, gaps or [])
     return cv
+
+
+def _check(cv: dict, prof: Profile, lang: str) -> validate.Report:
+    rep = validate.Report()
+    validate.check_text(plain_text(cv), prof, rep, lang)
+    return rep
+
+
+def blocked(t: dict | None) -> bool:
+    """A tailored CV with a red check (a certification the profile hasn't got, a tool not in it...) is never
+    attached to an email or offered for upload until it is built again without it (RC2 Q5)."""
+    return bool(t and ((t.get("checks") or {}).get("hard") or t.get("blocked")))
 
 
 def plain_text(cv: dict) -> str:
