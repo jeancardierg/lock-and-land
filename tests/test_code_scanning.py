@@ -211,3 +211,33 @@ def test_script_finder_in_i18n_test_catches_upper_case_tags():
     assert pat and "re.I" in pat.group(2)
     rx = re.compile(pat.group(1), re.S | re.I)
     assert rx.findall("<SCRIPT>a()</SCRIPT >") == ["a()"]
+
+
+# ---------------- E. 16 Dec 2026: alerts 68 and 69 (path-injection, sqldb.py) ----------------
+
+class _LooksLikeListed(str):
+    """A caller string that compares equal to a listed backup but holds another path."""
+    def __eq__(self, other):
+        return other == "jobhunter-2026-12-16-0300.db" or str.__eq__(self, other)
+
+    def __hash__(self):
+        return hash("jobhunter-2026-12-16-0300.db")
+
+
+def test_backup_restore_opens_only_the_listed_file_name(tmp_path, monkeypatch):
+    from jobhunter import backup
+    listed = "jobhunter-2026-12-16-0300.db"
+    monkeypatch.setattr(backup, "backups", lambda: [{"name": listed}])
+    monkeypatch.setattr(backup, "_dir", lambda: tmp_path)
+    opened = []
+
+    def fake_connect(path, **kw):
+        opened.append(str(path))
+        raise RuntimeError("stop here")       # restore then refuses the file; we only check which one it opened
+    monkeypatch.setattr(backup.sqldb, "connect", fake_connect)
+    with pytest.raises(ValueError, match="No such backup"):
+        backup.request_restore("../../jobhunter.db")
+    assert opened == []
+    with pytest.raises(ValueError, match="fails the database check"):
+        backup.request_restore(_LooksLikeListed("../../outside.db"))
+    assert opened == [str(tmp_path / listed)]  # the name from the list, never the caller's text

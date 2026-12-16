@@ -48,7 +48,21 @@ codeql database create db --language=python --build-mode=none --source-root=.
 codeql database analyze db codeql/python-queries:codeql-suites/python-security-extended.qls --format=sarif-latest --output=py.sarif
 ```
 
-After this change, only the 32 alerts listed above should remain. If an alert shows up that this page doesn't list, it is new and needs a review.
+After the 16 Dec change below, 30 dismissed alerts should remain: the 32 above minus the 5 in `sqldb.py`, plus the 3 from PR 47 at the end of this page. If an alert shows up that this page doesn't list, it is new and needs a review.
+
+## 16 Dec 2026: alerts 68 and 69 (py/path-injection, `sqldb.py` line 101)
+
+These were not new code. They were the same backup-restore path as the `sqldb.py` false positives above
+(`review/connections.py` restore route, `connections.restore_backup`, `backup.request_restore`, `sqldb.connect`,
+`sqldb.encrypt_file`, `os.replace(tmp, path)`). The 14 Dec fix changed the log line right after `os.replace`, which
+changed the alert fingerprint, so GitHub opened them again under new numbers after the old ones were dismissed.
+
+The restore was already safe (the name had to match the backup list). Instead of dismissing again, the taint is now
+cut where the value comes in: `backup.request_restore` takes the file name from `backups()` itself, so the caller's
+text never reaches the file system. That closes 68 and 69, and the 3 dismissed `sqldb.py` alerts (lines 65, 82, 97)
+no longer appear either, so a later line shift can't bring them back. Regression test:
+`test_backup_restore_opens_only_the_listed_file_name` (a caller string that compares equal to a listed name but holds
+`../../outside.db` reached the file system before the fix).
 
 ## PR 47 (16 Dec 2026): 3 more py/path-injection, dismissed as false positives
 
