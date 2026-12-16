@@ -1288,5 +1288,7 @@
  "No file chosen": "Ningún archivo elegido",
  "Choose files": "Elegir archivos",
  "Choose file": "Elegir archivo",
- "build": "compilación"
+ "build": "compilación",
+ "No clear match with your facts: see Checks and the ad.": "Ninguna coincidencia clara con tus datos: mira las comprobaciones y el anuncio.",
+ "<b>Against it</b>": "<b>En contra</b>"
 }

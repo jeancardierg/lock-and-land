@@ -268,11 +268,13 @@ def doubted_sentences(validation: dict) -> int:
 
 def _voiced(d: dict) -> dict:
     """Stored AI notes say "you", never "the candidate" (QA T9; also for jobs scored before the fix)."""
-    from ..scoring import you_voice
+    from ..scoring import sort_notes, you_voice
     if isinstance(d, dict):
         for k in ("reasons", "red_flags"):
             if isinstance(d.get(k), list):
                 d[k] = [you_voice(x) for x in d[k]]
+        if isinstance(d.get("reasons"), list):  # drawbacks filed as reasons go under red flags (RC2 Q3, stored too)
+            d["reasons"], d["red_flags"] = sort_notes(d["reasons"], d.get("red_flags") or [])
     return d
 
 

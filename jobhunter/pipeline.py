@@ -247,6 +247,7 @@ def score(db: DB, cfg: dict, job_id: int, prof=None, store: Store | None = None)
                                                           "llm_score", "seniority")})
         for k in ("reasons", "red_flags"):  # "you", never "the candidate"; nothing your facts contradict (S10)
             detail[k] = scoring.check_notes(detail.get(k) or [], prof, k)
+        detail["reasons"], detail["red_flags"] = scoring.sort_notes(detail.get("reasons"), detail.get("red_flags"))
         level = jf.seniority if jf.seniority in scoring.LEVELS else d.get("seniority")
         if level not in scoring.LEVELS:
             level = scoring.title_level(job.get("title") or "")
@@ -712,6 +713,7 @@ def recalibrate_scores(db: DB, cfg: dict, prof=None, marker=None) -> int:
                 d["gaps"] = gaps
                 for k in ("reasons", "red_flags"):
                     d[k] = scoring.check_notes(d.get(k) or [], prof, k)
+                d["reasons"], d["red_flags"] = scoring.sort_notes(d.get("reasons"), d.get("red_flags"))
             base = scoring.calibrate(d.get("llm_score", job["score"]), d.get("keyword_bonus", 0),
                                      d.get("coverage", 1.0), d.get("gaps"), level, wanted)
             a = fit.assess(jf, job, cfg)

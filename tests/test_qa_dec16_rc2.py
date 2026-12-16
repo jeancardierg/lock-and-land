@@ -256,3 +256,42 @@ def test_q1_delete_everything_refusal_comes_before_the_yes_no_box(monkeypatch, t
     c = TestClient(app, base_url="http://localhost")
     r = c.post("/api/connections/erase", json={"confirm": "erase"}, headers={"X-Jobhunter": "1"})
     assert r.status_code == 400 and "Refusing" in r.text and asked == []
+
+
+# ---------------------------------------------------------------- Q3: Why it fits only argues for the job
+
+RC2_REASONS = [
+    "You have experience in managing web developers and negotiating contracts, which are not directly relevant to the System Administrator role.",
+    "You have technical skills in AWS, Docker, Linux, and Python, which are not required for this job.",
+    "You have experience in business development and technical certification processes, which are not aligned with the helpdesk and system administration responsibilities.",
+    "You have a strong background in DevOps and AdTech integrations, which are not relevant to the job description.",
+]
+
+
+def test_q3_drawbacks_filed_as_reasons_move_to_red_flags():
+    from jobhunter import scoring
+    keep, flags = scoring.sort_notes(RC2_REASONS + ["You have managed teams of up to 20 engineers."], ["Pay not stated"])
+    assert keep == ["You have managed teams of up to 20 engineers."]
+    assert flags[0] == "Pay not stated" and all(r in flags for r in RC2_REASONS)
+    es_keep, es_flags = scoring.sort_notes(["Tienes experiencia en AWS, que no es relevante para el puesto."], [])
+    assert es_keep == [] and es_flags
+
+
+def test_q3_stored_notes_are_sorted_when_shown():
+    from jobhunter.review.app import _voiced
+    d = _voiced({"reasons": list(RC2_REASONS), "red_flags": []})
+    assert d["reasons"] == [] and len(d["red_flags"]) == 4
+
+
+def test_q3_review_card_never_shows_a_bare_dash():
+    html = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    assert "'<li class=\"muted\">—</li>'" not in html
+    assert "No clear match with your facts" in html and "<b>Against it</b>" in html
+    from jobhunter.i18n import catalog
+    es = catalog("es")
+    assert "<b>Against it</b>" in es and "No clear match with your facts: see Checks and the ad." in es
+
+
+def test_q3_scoring_prompt_keeps_drawbacks_out_of_reasons():
+    from jobhunter import scoring
+    assert "every drawback" in scoring.system_prompt({})
