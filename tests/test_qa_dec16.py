@@ -776,3 +776,15 @@ def test_s8_close_ollama_question_waits_at_most_45_seconds(monkeypatch):
     monkeypatch.setattr(t, "_ollama_host", lambda: "http://127.0.0.1:11434")
     assert t._ask_close_ollama() is False
     assert got["t"] <= 45  # was 120 s with the box hidden behind the window
+
+
+def test_s22_clean_role_no_slow_regex_on_long_spaces():
+    """CodeQL py/polynomial-redos: clean_role must stay fast on many spaces."""
+    import time
+    from jobhunter import cv_criteria
+    assert r"\s*" not in cv_criteria.ROLE_CUT.pattern
+    t = time.monotonic()
+    cv_criteria.clean_role("Engineer" + " " * 50000 + "x")
+    assert time.monotonic() - t < 0.5
+    assert cv_criteria.clean_role("Systems Administrator , Acme") == "Systems Administrator"
+    assert cv_criteria.clean_role("IT Engineer - Acme 2021") == "IT Engineer"

@@ -80,12 +80,12 @@ TITLE_NOUN = re.compile(
     r"architect|officer|director|coordinator|professional|operator|agent|expert|owner|sysadmin|devops|sre|"
     r"t[ée]cnic[oa]|ingenier[oa]|administrador[a]?|especialista|responsable|jef[ea]|analista|consultor[a]?|"
     r"desarrollador[a]?|arquitect[oa]|coordinador[a]?|soporte|director[a]?|t[ée]cnico/a)\b", re.I)
-ROLE_CUT = re.compile(r"\s*(?:,|\||@|\(|\[|;| [-–—] | at | bei | chez |\d{4})\s*", re.I)
+ROLE_CUT = re.compile(r",|\||@|\(|\[|;| [-–—] | at | bei | chez |\d{4}", re.I)
 
 
 def clean_role(r: str, places: list[str] | None = None) -> str:
     """Only the job title: the part before an employer, city or date, and only if it reads like a job title."""
-    r = ROLE_CUT.split(str(r or "").strip(" .,;"), maxsplit=1)[0].strip(" .,;-–—")
+    r = ROLE_CUT.split(str(r or "")[:200].strip(" .,;"), maxsplit=1)[0].strip(" \t.,;-–—")
     for p in places or []:
         if p and _f(r) == _f(p):
             return ""
