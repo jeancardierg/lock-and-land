@@ -133,6 +133,21 @@ def ingest_all():
     return out
 
 
+@main.periodic_task(crontab(minute="37", hour="*/3"), retries=0)
+@main.lock_task("listing")
+def listing_check():
+    """No longer listed: ask the ads' own sites whether the jobs are still up (listing.py). Network only."""
+    if paused():
+        return {"skipped": "paused"}
+    from . import listing
+    cfg, db = _ctx()
+    try:
+        return listing.run(db, cfg)
+    except Exception as e:
+        log.warning("listing check: %s", e)
+        return {"error": str(e)[:200]}
+
+
 @main.periodic_task(crontab(minute="*/30"))
 @main.lock_task("recruiters")
 def recruiters_poll():
@@ -176,8 +191,8 @@ def _summary(db) -> str:
     """Daily summary text: counts only, no letter text."""
     one = lambda q, *a: db.conn.execute(q, a).fetchone()[0]
     new = one("SELECT count(*) FROM jobs WHERE fetched_at >= ?", _since(1))
-    rev = db.count_in_state("needs_review")
-    hum = db.count_in_state("needs_human", "awaiting_click")
+    rev = db.count_in_state("needs_review", listed=True)
+    hum = db.count_in_state("needs_human", "awaiting_click", listed=True)
     try:
         rec = one("SELECT count(*) FROM recruiter_msgs WHERE is_recruiter=1 AND status IN ('new','drafted')")
     except Exception:
@@ -196,8 +211,8 @@ def notify_tick():
     p = notify.prefs(cfg)
     st = notify.state()
     first = "seeded" not in st
-    n_review = db.count_in_state("needs_review")
-    n_human = db.count_in_state("needs_human", "awaiting_click")
+    n_review = db.count_in_state("needs_review", listed=True)
+    n_human = db.count_in_state("needs_human", "awaiting_click", listed=True)
     every = max(1, int((cfg.get("notify") or {}).get("review_batch", 5) or 5))
     if not first and n_review >= every and n_review // every > st.get("review", 0) // every:
         notify.send(cfg, t("Lock & Land: letters to review"), t("{n} letters are ready (about 10 s each).", n=n_review),

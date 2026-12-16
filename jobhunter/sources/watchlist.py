@@ -92,12 +92,20 @@ def smartrecruiters(board: str, name: str) -> Iterator[tuple[Job, bool]]:
                                                                           j.get("experienceLevel")) if x),
                       posted_at=j.get("releasedDate") or ""), remote
         offset += len(items)
-        if not items or offset >= d.get("totalFound", 0) or offset >= 500:
+        if not items or offset >= d.get("totalFound", 0) or offset >= SR_CAP:
             break
 
 
 ATS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "workable": workable,
        "smartrecruiters": smartrecruiters}
+PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "workable": "wk", "smartrecruiters": "sr"}
+_UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+ID_RX = {"gh": r"\d+", "lv": _UUID, "ab": _UUID, "wk": r"[0-9A-Za-z]+", "sr": r"\d+"}
+# Every job on each company board read whole in this fetch, before your title and place filters (listing.py marks
+# a stored job missing from its board as no longer listed). Prefix "gh-acme-" -> external ids. Filled by fetch().
+BOARDS_SEEN: dict[str, set[str]] = {}
+ID_PATTERN: dict[str, str] = {}
+SR_CAP = 500  # smartrecruiters is read at most this far: a board cut there is not whole, so it is not swept
 
 
 def fetch(cfg: dict) -> Iterator[Job]:
@@ -110,13 +118,19 @@ def fetch(cfg: dict) -> Iterator[Job]:
         if not fn or not c.get("board"):
             errors.append(f"{c.get('name')}: needs ats and board")
             continue
+        code = PREFIX[(c.get("ats") or "").lower()]
+        prefix, seen = f"{code}-{c['board']}-", set()
         try:
             for job, remote in fn(c["board"], c.get("name") or c["board"]):
+                seen.add(job["external_id"])
                 if title_ok(job["title"], cfg) and _loc_ok(job["location"], remote, allowed) \
                         and (not job["posted_at"] or is_recent(job["posted_at"], scfg.get("max_age_days", 60))):
                     yield job
         except Exception as e:  # one company's board being down must not stop the rest
             errors.append(f"{c.get('name')}: {e}")
+            continue  # a board read only in part is never swept
+        if not (code == "sr" and len(seen) >= SR_CAP):
+            BOARDS_SEEN[prefix], ID_PATTERN[prefix] = seen, ID_RX[code]
     if errors:
         raise RuntimeError("; ".join(errors)[:300])
 

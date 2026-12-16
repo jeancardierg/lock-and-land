@@ -36,6 +36,8 @@ def _py_keys() -> set:
     from jobhunter.review import app
     keys |= set(app.REJECT_REASONS) | set(app.STAGE.values()) | {master.MISSING_HINT}
     keys |= {s.capitalize() for s in app.TRACK_STAGES}
+    from jobhunter import listing
+    keys |= set(listing.WHY.values())
     return keys
 
 

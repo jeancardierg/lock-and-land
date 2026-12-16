@@ -1,3 +1,16 @@
+# Next release (not released yet)
+
+- **New: No longer listed.** Jobs whose ad has been taken down leave All jobs and every group in it (Everything
+  included) and show under the new **No longer listed** group, with a grey badge that says since when and how the
+  app knows. Their history, letters, answers and Tracker stage are all kept; applied jobs stay in the Tracker with
+  the badge. Every 3 days the app asks each recent job's own site: the company's job board API (Greenhouse, Lever,
+  Workable, SmartRecruiters), its board list (Ashby, Personio, Company watchlist), or the ad page (404 twice a day
+  apart, 410, or a past closing date). Bot protection, errors and timeouts never count, and sites that block apps
+  are never visited. **Mark as no longer listed** and **Still listed** buttons let you decide; your choice always
+  wins. Switch the checks off in Configuration > Job sites. Ads taken down get no new scoring or letters, and a
+  letter waiting for review leaves To review (one notice tells you).
+- **Fixed:** the All jobs group menu showed (0) next to every group.
+
 # v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 
 - **Privacy and security in line with ISO 27001, GDPR and CIS Controls.** A gap audit against all three found

@@ -320,6 +320,18 @@ def set_review_links(body: dict) -> dict:
     return {"ok": True, "review_links": review_links_state()}
 
 
+def set_listing_check(body: dict) -> dict:
+    """Configuration -> Job sites -> "Check whether ads are still listed" (listing.py)."""
+    on = body.get("check")
+    if not isinstance(on, bool):
+        raise ValueError("check must be true or false")
+
+    def fn(raw):
+        raw["listing"] = {**(raw.get("listing") or {}), "check": on}
+    _edit_config(fn)
+    return {"ok": True, "listing": {"check": on}}
+
+
 # ---------------- Updates: the check against the public repo's releases ----------------
 
 def _updates_view(cfg: dict) -> dict:
@@ -940,6 +952,7 @@ def ensure_home() -> None:
 def status(refresh: bool = False) -> dict:
     cfg = load_config()
     from .i18n import t
+    from . import listing
     from .sources import fail_counts, paused_sources, select
     eff = select.effective(cfg)
     fails = fail_counts()
@@ -1002,7 +1015,7 @@ def status(refresh: bool = False) -> dict:
         "home": str(HOME), "keychain": secrets.backend_name(), "gmail": gm, "sources": sources,
         "selection": selection_state(cfg),
         "telegram": telegram_setup.state(tg), "notify": notify_prefs(cfg), "review_links": review_links_state(cfg),
-        "updates": _updates_view(cfg),
+        "updates": _updates_view(cfg), "listing": {"check": listing.enabled(cfg)},
         "database": db, "disk": disk_encryption(refresh=refresh), "ollama": ollama_state(cfg),
         "legacy": legacy_candidates() if not (DATA / "jobhunter.db").exists() else [],
         "legacy_secret_files": [p for p in legacy_candidates_with_secrets()],

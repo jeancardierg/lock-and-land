@@ -24,6 +24,7 @@ self-assessed. This page is the checklist that keeps the app aligned. Re-check i
 | SBOM (CycloneDX) and build provenance on every release | `packaging/sbom.py`, `.github/workflows/build.yml` |
 | Static analysis (CodeQL), dependency alerts (Dependabot), pip-audit | `.github/workflows/codeql.yml`, `.github/dependabot.yml` |
 | Tests never reach the internet | `tests/conftest.py` (outside hosts blocked) |
+| No longer listed checks: only the ad's own site, through the SSRF-guarded fetcher (public addresses, each redirect checked, size and time caps), 1 request per site every 5 s, every mark change in `job_events` with actor and reason, switch in Configuration | `jobhunter/listing.py`, `enrich._get`, `tests/test_no_longer_listed.py` |
 
 ## Settings only the maintainer can check (GitHub and Google)
 

@@ -201,6 +201,8 @@ function render(soft){
     const why=s.why&&s.managed?`<br><small><b>${s.suggested===false&&!s.user_set&&!s.relevant?'⟦Not picked⟧':s.managed?'⟦Why⟧':'⟦Note⟧'}:</b> ${esc(s.why)}${s.user_set?' '+(s.suggested?'⟦(suggested: on)⟧':'⟦(suggested: off)⟧'):''}</small>`:'';
     return `<tr><td><b>${esc(s.name)}</b>${s.untested?' <small class="muted">⟦not yet tested⟧</small>':''}<br>${st}</td><td><small class="muted">${esc(how?how.what:s.note)}</small>${why}${extra}</td></tr>`}).join('')+
     `<tr><td>⟦<b>Glassdoor, and searching Indeed or InfoJobs directly</b>⟧<br>${pill('mute','⟦Not used⟧')}</td><td><small class="muted">⟦These sites don't let personal apps search them, so Lock &amp; Land never visits them. Their jobs still arrive through their alert emails (Job-alert emails above), and Jooble and Careerjet cover many of their ads.⟧</small></td></tr></table></div>`;
+  const LC=(S.listing||{}).check!==false;
+  h+=`<div class="card" id="listingcheck"><h2>⟦Check whether ads are still listed⟧ ${LC?pill('ok','⟦On⟧'):pill('mute','⟦Off⟧')}</h2><p class="muted"><small>⟦Every 3 days Lock &amp; Land asks the company's job board, or the ad page itself, whether each job from the last 90 days is still up. Jobs whose ad was taken down move from All jobs to <b>No longer listed</b>, with their letters and Tracker stage kept. Only the ad's own site is asked, nothing about you is sent, and sites that block apps are never visited.⟧</small></p><div class="row"><button class="btn" ${jhOn('click','listingCheck',!LC)}>${LC?'⟦Turn off⟧':'⟦Turn on⟧'}</button></div></div>`;
 
   h+=`<h3>⟦Appearance⟧</h3><div id="apslot"></div>`;
   h+=`<h3>⟦Your data⟧</h3><div class="card" id="recovery"><h2>⟦Recovery key⟧ ${S.recovery_saved?pill('ok','⟦Saved⟧'):pill('warn','⟦Not saved yet⟧')}</h2>
@@ -565,6 +567,7 @@ const asDecide=(id,what)=>asAct(()=>api(`/api/assistant/proposals/${+id}/${what=
 function asCopy(){copyCmd(JSON.stringify({mcpServers:AS.claude.entry},null,2),'⟦Copied⟧')}
 async function act(fn,msg){try{const r=await fn();if(msg)toast(typeof msg==='function'?msg(r):msg);await load(true);return r}catch(e){toast(e.message,6000)}}
 const toggleSource=(k,on)=>act(()=>api('/api/connections/source',{key:k,enabled:on}),on?'⟦Turned on: the next fetch uses it⟧':'⟦Turned off⟧');
+const listingCheck=on=>act(()=>api('/api/connections/listing',{check:on}),on?'⟦Ad checks turned on⟧':'⟦Ad checks turned off⟧');
 const resetSources=()=>act(()=>api('/api/connections/sources/reset',{}),'⟦Back to the suggested job sites⟧');
 const setSecret=(n,sel)=>act(()=>api('/api/connections/secret',{name:n,value:$(sel).value}),'⟦Saved to the keychain⟧');
 const adzuna=()=>act(()=>api('/api/connections/adzuna',{app_id:$('#az_id').value,app_key:$('#az_key').value}),r=>r.ok?'⟦Adzuna works:⟧ '+r.detail:r.detail);
@@ -641,7 +644,7 @@ function apSet(m,k,v){if(AP.draft.key!=='custom')AP.draft={key:'custom',...apCop
 function apFix(){const b=apBase(AP.draft);AP.draft={key:'custom',light:JP.fix(b.light,'light'),dark:JP.fix(b.dark,'dark')};apDraw();toast('⟦Colours adjusted. Check the preview, then press Apply.⟧')}
 function apCancel(){AP.draft=apSaved();apDraw()}
 function apApply(){const d=AP.draft;if(apIssues(apBase(d)).length)return;window.jhSetPalette(apStore(d));apUpdate();toast('⟦Colours applied to every page⟧')}
-jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,importBackup,eraseAll,
+jhActions({jhGo:p=>window.jhGo(p),doImport,resetSources,listingCheck,toggleSource,saveKey,testKey,saveExtra,adzuna,adzunaTest,showKey,keySaved,exportBackup,importBackup,eraseAll,
   restoreKey,encryptAll,restoreBackup,backupNow,retire,moveHome,checkNow,forgetApp,saveApp,useOauth,loadClient,signin,signout,useApp,
   loadAI,startOllama,applyAI,copyCmd,saveNotify,testNotify,installUpd,onQuitChk,downloadUpd,skipUpd,saveUpd,checkUpd,rlMove,saveRL,
   saveTg,tgConnect,tgTest,tgEnable,copyKey,apPick,apInput,apApply,apFix,apCancel,asConnect,asDisconnect,asSave,asDecide,asCopy,rmSave,rmPair,rmKey,rmDisconnect,rmCopy});

@@ -47,6 +47,7 @@ indica.
 | ChatGPT (OpenAI) o Grok (xAI), solo si activas su enlace y los apruebas | Cuando les preguntas por tus ofertas | Lo mismo que para un asistente de IA (fila siguiente), a través de un túnel que ejecutas tú (Cloudflare o ngrok transportan el tráfico cifrado). Cada uno debe aprobarse con un código de emparejamiento que solo muestra la app |
 | Un asistente de IA (Claude Desktop u otra app MCP), solo si lo conectas | Cuando le preguntas por tus ofertas | Lo que lee pasa a formar parte de tu chat con esa empresa (Anthropic en el caso de Claude): títulos, anuncios, puntuaciones, cartas, tus criterios de búsqueda, y los datos de tu CV solo si lo activas. Nunca contraseñas, claves, tus datos de contacto ni rutas de archivos. Los cambios que pida esperan a que pulses Confirmar |
 | Webs de opiniones de empresas (Glassdoor, Indeed, Comparably, Kununu) | Solo al pulsar un enlace de opiniones | Se abren en tu propio navegador; la app nunca se conecta a ellas |
+| El sitio de la propia oferta (la API del portal de empleo de la empresa, como Greenhouse o Lever, o la página de la oferta), salvo que lo desactives | Cada 3 días, para las ofertas de los últimos 90 días, para ver si la oferta ya no está publicada | La dirección de esa oferta, la versión de la app (User-Agent) y nada sobre ti. Nunca se visitan los sitios que bloquean aplicaciones (LinkedIn, Indeed, InfoJobs y similares) |
 
 A lo que reciben se aplican sus propias políticas de privacidad.
 

@@ -253,3 +253,8 @@ schedule:
 # Marks this file as the example: the setup wizard starts with empty criteria and asks for your CV.
 wizard:
   template: true
+
+# No longer listed: every 3 days, ask each recent job's own site (company job board API or ad page) whether the ad
+# is still up. Jobs whose ad was taken down leave All jobs for the "No longer listed" filter; nothing is deleted.
+listing:
+  check: true

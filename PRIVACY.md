@@ -48,6 +48,7 @@ where the table says so.
 | ChatGPT (OpenAI) or Grok (xAI), only if you turn on their link and approve them | When you ask them about your jobs | The same as for an AI assistant (next row), through a tunnel you run (Cloudflare or ngrok carry the encrypted traffic). Each one must be approved with a pairing code shown only in the app |
 | An AI assistant (Claude Desktop or another MCP app), only if you connect it | When you ask it about your jobs | What it reads becomes part of your chat with that company (Anthropic for Claude): job titles, ads, scores, letters, your job criteria, and your CV facts only if you switch that on. Never passwords, keys, your contact details or file paths. Changes it asks for wait for your Confirm |
 | Company review sites (Glassdoor, Indeed, Comparably, Kununu) | Only when you click a review link | They open in your own browser; the app never contacts them |
+| The ad's own site (the company's job board API, such as Greenhouse or Lever, or the ad page), unless you switch it off | Every 3 days, for jobs from the last 90 days, to see whether the ad is no longer listed | The address of that one ad, the app version (User-Agent) and nothing about you. Sites that block apps (LinkedIn, Indeed, InfoJobs and the like) are never visited |
 
 Their own privacy policies apply to what they receive.
 
