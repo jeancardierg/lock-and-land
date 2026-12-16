@@ -148,7 +148,9 @@ def card(db: DB, job, cfg: dict) -> dict:
         validation = {**v, "hard": ai_text.swap_doubts(v.get("hard"), shown), "soft": ai_text.swap_doubts(v.get("soft"), shown)}
     variant = notes.get("cv_variant", "main")
     tcv = tailored(notes)
-    use_tailored = bool(tcv) and notes.get("cv_choice", "tailored" if _attach_tailored(cfg) else "standard") == "tailored"
+    from ..tailored_cv import blocked
+    use_tailored = bool(tcv) and not blocked(tcv) and \
+        notes.get("cv_choice", "tailored" if _attach_tailored(cfg) else "standard") == "tailored"
     att = Path(tcv["pdf"]) if use_tailored else cv_attachment(cfg, variant)
     r = route(job)
     out = {
@@ -165,6 +167,7 @@ def card(db: DB, job, cfg: dict) -> dict:
         "application_id": app_row["id"] if app_row else None,
         "attachment_path": str(att), "attachment_kind": "tailored" if use_tailored else "standard",
         "tailored_cv": _cv_card(tcv), "tailored_cv_error": notes.get("tailored_cv_error"),
+        "tailored_cv_blocked": blocked(tcv),
         "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
         "kinds": _kinds(job),
         "listing": listing.shown(job, tr),
@@ -523,7 +526,7 @@ def approve(job_id: int, body: dict = Body(default={})) -> dict:
         what = tr("Letter and screening answers copied") if text != c["letter"] else tr("Letter copied")
         where = tr("Apply in your own browser") if c["url"] else tr("Apply as the ad says")
         cv = tr(" Upload {attachment} as your CV (Open CV on the Waiting tab).", attachment=c["attachment"]) \
-            if c["tailored_cv"] else ""
+            if c["attachment_kind"] == "tailored" else ""
         return {"open": c["url"] or None, "copy": text,
                 "done": tr("{what}. {where}, then press I applied on the Waiting tab.", what=what, where=where) + cv}
     except IllegalTransition as e:
@@ -709,6 +712,7 @@ def cv_open(job_id: int, body: dict = Body(default={})) -> dict:
 @app.post("/api/jobs/{job_id}/cv/choice")
 def cv_choice(job_id: int, body: dict = Body(...)) -> dict:
     """Which CV an email application attaches: the tailored one or your standard one."""
+    from ..tailored_cv import blocked
     db = _db()
     job = _job(db, job_id)
     use = body.get("use")
@@ -717,6 +721,8 @@ def cv_choice(job_id: int, body: dict = Body(...)) -> dict:
     notes = _notes(job)
     if use == "tailored" and not tailored(notes):
         raise HTTPException(409, tr("This job has no tailored CV yet. Press Build CV."))
+    if use == "tailored" and blocked(tailored(notes)):
+        raise HTTPException(409, tr("The tailored CV has a red check, so it can't be attached. Press Build again."))
     notes["cv_choice"] = use
     db.update_job(job_id, notes=json.dumps(notes, ensure_ascii=False))
     return {"done": "Email applications attach the tailored CV." if use == "tailored"

@@ -15,6 +15,7 @@ import pytest
 
 from jobhunter import connections, folder_access, home_folder
 from jobhunter.desktop import move
+from tests.test_phase2 import client, db, fake  # noqa: F401 (fixtures for the Q5 card test)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -344,3 +345,77 @@ def test_q4_criteria_skills_drop_duty_sentences():
           "- Systems Administrator, Example Co, 2020 - 2024\n- Ran Intune and Okta for 200 users.\n")
     skills = [s.lower() for s in cv_criteria.extract(cv, {}, use_ai=False)["values"]["skills"]]
     assert "intune" in skills and not any(len(s.split()) > 5 for s in skills)
+
+
+# ---- Q5: a tailored CV with a red check is repaired or held back; screening answers stay within the facts ------
+
+def _tcv_setup(monkeypatch, tmp_path):
+    from jobhunter import llm, master
+    from tests.fakellm import Script, fake_embed
+    sc = Script()
+    monkeypatch.setattr(llm, "structured", sc.structured)
+    monkeypatch.setattr(llm, "embed", fake_embed)
+    monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
+    return sc, master.load(ROOT / "tests" / "fixtures" / "facts" / "master_profile.json")
+
+
+def test_q5_fact_bullet_naming_a_certification_is_left_out_of_the_tailored_cv(monkeypatch, tmp_path):
+    from jobhunter import tailored_cv
+    from tests.test_tailored_cv import JF, ad_job, cfg
+    sc, prof = _tcv_setup(monkeypatch, tmp_path)
+    prof.identity.pop("certifications", None)
+    fact = prof.facts[0]
+    fact.text = fact.text.rstrip(".") + " after getting certified in Intune."
+    cv = tailored_cv.build(cfg(tmp_path), prof, ad_job(), JF)
+    assert not cv["checks"]["hard"] and not cv["blocked"]
+    assert not any("certified" in b for r in cv["roles"] for b in r["bullets"])
+
+
+def test_q5_cv_with_a_red_check_is_never_attached_or_offered(monkeypatch, tmp_path):
+    from jobhunter import tailored_cv
+    from jobhunter.review import app as rapp
+    t = {"pdf": str(tmp_path / "x.pdf"), "checks": {"hard": ["mentions a certification (\"certified\")"]}}
+    assert tailored_cv.blocked(t) and not tailored_cv.blocked({"checks": {"hard": []}})
+    src = (ROOT / "jobhunter" / "review" / "app.py").read_text(encoding="utf-8")
+    assert "not blocked(tcv)" in src and '"tailored_cv_blocked": blocked(tcv)' in src
+    html = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    assert "c.tailored_cv_blocked?'disabled':''" in html and "c.tailored_cv&&!c.tailored_cv_blocked" in html
+    assert rapp is not None
+
+
+def test_q5_blocked_cv_card_falls_back_and_choice_is_refused(client, db, fake, tmp_path, monkeypatch):
+    from jobhunter import tailored_cv
+    from tests.test_tailored_cv import ready_cv
+    c, rv = client
+    monkeypatch.setattr(tailored_cv, "DATA", tmp_path)
+    jid = ready_cv(db, fake, tmp_path, apply_email="jobs@acme.example")
+    notes = json.loads(db.job(jid)["notes"])
+    notes["tailored_cv"]["checks"] = {"hard": ["mentions a certification (\"certified\"); the profile has none"],
+                                      "soft": []}
+    db.update_job(jid, notes=json.dumps(notes))
+    card = c.get(f"/api/jobs/{jid}/card").json()
+    assert card["tailored_cv_blocked"] and card["attachment_kind"] == "standard"
+    assert c.post(f"/api/jobs/{jid}/cv/choice", json={"use": "tailored"}).status_code == 409
+
+
+def test_q5_screening_answer_drops_the_claim_the_checker_doubts(monkeypatch, tmp_path):
+    from jobhunter import llm, master
+    from jobhunter.screening import Screener
+    from jobhunter.vectors import Store
+    from tests.fakellm import Script, fake_embed
+    from tests.test_grounding import CFG, PROF
+    sc = Script()
+    monkeypatch.setattr(llm, "structured", sc.structured)
+    monkeypatch.setattr(llm, "embed", fake_embed)
+    f1, f2 = PROF.facts[0], PROF.facts[1]
+    sc.push("cv_summary", {"sentences": [
+        {"text": f1.text, "kind": "claim", "fact_ids": [f1.id]},
+        {"text": f2.text, "kind": "claim", "fact_ids": [f2.id]}]})
+    sc.push("checker", {"results": [{"i": 1, "supported": False, "why": "the fact is about endpoints only"}]})
+    a = Screener(CFG, PROF, Store(CFG, tmp_path / "v.db")).written("Describe your Windows experience", "en", {})
+    assert a is not None and f2.text not in a.answer and f1.text in a.answer
+    sc.push("cv_summary", {"sentences": [
+        {"text": f2.text, "kind": "claim", "fact_ids": [f2.id]}]})
+    sc.push("checker", {"results": [{"i": 0, "supported": False, "why": "not in the fact"}]})
+    assert Screener(CFG, PROF, Store(CFG, tmp_path / "v2.db")).written("Describe your Windows experience", "en", {}) is None
+    assert master is not None

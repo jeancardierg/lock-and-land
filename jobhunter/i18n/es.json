@@ -1290,5 +1290,7 @@
  "Choose file": "Elegir archivo",
  "build": "compilación",
  "No clear match with your facts: see Checks and the ad.": "Ninguna coincidencia clara con tus datos: mira las comprobaciones y el anuncio.",
- "<b>Against it</b>": "<b>En contra</b>"
+ "<b>Against it</b>": "<b>En contra</b>",
+ "The tailored CV has a red check, so it can't be attached. Press Build again.": "El CV adaptado tiene una comprobación en rojo, así que no se puede adjuntar. Pulsa Volver a generar.",
+ "Not attached or offered while it has a red check: press Build again.": "No se adjunta ni se ofrece mientras tenga una comprobación en rojo: pulsa Volver a generar."
 }
