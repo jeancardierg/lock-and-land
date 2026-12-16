@@ -180,7 +180,9 @@ def _pending() -> Path:
 
 
 def request_restore(name: str) -> dict:
-    if name not in {b["name"] for b in backups()}:
+    # Use the listed file name, never the caller's string, so no path from outside reaches the file system.
+    name = next((b["name"] for b in backups() if b["name"] == name), None)
+    if name is None:
         raise ValueError("No such backup")
     src = _dir() / name
     conn = None
