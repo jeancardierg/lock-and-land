@@ -1,4 +1,4 @@
-# Next release (not released yet)
+# v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 
 - **New: No longer listed.** Jobs whose ad has been taken down leave All jobs and every group in it (Everything
   included) and show under the new **No longer listed** group, with a grey badge that says since when and how the
@@ -39,8 +39,18 @@
     left open no longer rebuilds the whole list every 30 seconds (and stops refreshing when you're away); the
     recruiter check stops after 90 seconds so other background work doesn't wait; file pickers and dropdowns use
     the app's style.
-
-# v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
+- **Fixes from the second hands-on test** (regression tests in `tests/test_qa_dec16_retest.py`):
+  - **The header is really the same everywhere now**: Job criteria, Report a problem and Configuration show the
+    stats line and the live "Waiting for you (n)" count, with EN | ES and the theme buttons on the right. The data
+    folder moved to the bottom of Configuration.
+  - **Letters written before the update are checked again**: a letter waiting for review that still has a sentence
+    the checker doubts, or is too short, is written again with the new checks, a couple at a time. If the new one
+    can't pass, the letter you had stays.
+  - Configuration > Updates shows which build you have (the commit next to the version).
+  - Switching to Spanish translates the notes of the job you're looking at first, in seconds.
+  - The window opens maximised again if you left it maximised; the Windows title bar follows light or dark mode;
+    the file pickers say "Choose file" in the app's language; the recovery-key steps no longer mention a button
+    that isn't there once the key is saved.
 
 - **Privacy and security in line with ISO 27001, GDPR and CIS Controls.** A gap audit against all three found
   nothing unsafe, and everything it found is now fixed (see [docs/COMPLIANCE.md](docs/COMPLIANCE.md)):

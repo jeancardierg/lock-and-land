@@ -27,6 +27,7 @@ Return JSON {{"items": [string, ...]}} with one translation per input item."""
 SCHEMA = {"type": "object", "required": ["items"], "additionalProperties": False,
           "properties": {"items": {"type": "array", "items": {"type": "string"}}}}
 BATCH = 10
+FIRST = 3  # notes on screen go in small batches so the open card is ready within seconds (QA R4)
 
 _ES = re.compile(r"[áéíóúñ¿¡]|\b(el|la|los|las|de|del|que|con|para|por|una?|es|está|tiene|experiencia|puesto|"
                  r"candidat[oa]|oferta|empleo)\b", re.I)
@@ -100,15 +101,20 @@ class _Worker:
     def __init__(self):
         self.lock = threading.Lock()
         self.pending: dict[str, list[str]] = {}   # lang -> texts, in the order pages asked
+        self.urgent: set[tuple[str, str]] = set()  # (text, lang) that a page is showing now
         self.failed: dict[tuple[str, str], int] = {}
         self.thread: threading.Thread | None = None
         self.retry_at = 0.0
 
-    def add(self, texts, code: str) -> bool:
+    def add(self, texts, code: str, urgent: bool = True) -> bool:
         with self.lock:
             q = self.pending.setdefault(code, [])
-            new = [t for t in texts if t not in q and self.failed.get((t, code), 0) < 2]
-            q[:0] = new                                        # what is on screen now goes first
+            keep = [t for t in texts if self.failed.get((t, code), 0) < 2]
+            if urgent:                                         # what is on screen now goes first
+                q[:] = keep + [t for t in q if t not in keep]
+                self.urgent.update((t, code) for t in keep)
+            else:
+                q.extend(t for t in keep if t not in q)
             busy = bool(q)
             if busy and (self.thread is None or not self.thread.is_alive()) and time.time() >= self.retry_at:
                 self.thread = threading.Thread(target=self.run, name="ai-text-translate", daemon=True)
@@ -122,7 +128,12 @@ class _Worker:
             if not code:
                 return None, []
             q = self.pending[code]
-            part, self.pending[code] = q[:BATCH], q[BATCH:]
+            n = 0
+            while n < len(q) and n < FIRST and (q[n], code) in self.urgent:
+                n += 1
+            n = n or BATCH
+            part, self.pending[code] = q[:n], q[n:]
+            self.urgent.difference_update((t, code) for t in part)
             return code, part
 
     def run(self):
@@ -159,7 +170,8 @@ class _Worker:
 WORKER = _Worker()
 
 
-def localize(db, texts, code: str | None = None, wait: bool = False) -> tuple[dict[str, str], bool]:
+def localize(db, texts, code: str | None = None, wait: bool = False,
+             urgent: bool = True) -> tuple[dict[str, str], bool]:
     """({original: shown text}, still_translating). Cached copies now; the rest is queued for the background thread.
     wait=True translates the missing ones right here instead (one job's notes, when you open it)."""
     from . import lang
@@ -179,7 +191,7 @@ def localize(db, texts, code: str | None = None, wait: bool = False) -> tuple[di
             missing = [t for t in missing if t not in got]
         except Exception as e:
             log.info("AI note translation not available now: %s", e)
-    busy = WORKER.add(missing, code) if missing else False
+    busy = WORKER.add(missing, code, urgent) if missing else False
     return {t: have.get(t, t) for t in texts}, busy
 
 
@@ -198,7 +210,7 @@ def prewarm(code: str | None = None) -> None:
             d, v, rt = (x if isinstance(x, dict) else {} for x in (d, v, rt))
             notes += [*d.get("reasons", []), *d.get("red_flags", []), *rt.get("gaps", []),
                       *doubts(v.get("hard")), *doubts(v.get("soft"))]
-        localize(db, notes, code)
+        localize(db, notes, code, urgent=False)  # behind whatever a page is showing
     except Exception as e:
         log.info("could not queue AI note translation: %s", e)
 

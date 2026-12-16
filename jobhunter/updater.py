@@ -87,6 +87,15 @@ def current() -> str:
     return __version__
 
 
+def build_commit() -> str:
+    """The commit this build was made from (packaging/stamp_build.py), or "" when run from source (QA R3)."""
+    try:
+        from ._build import COMMIT
+    except ImportError:
+        return ""
+    return COMMIT if isinstance(COMMIT, str) else ""
+
+
 def platform_key() -> str | None:
     mach = platform.machine().lower()
     if sys.platform == "win32":
@@ -449,7 +458,7 @@ def view(cfg: dict, st: dict | None = None, why: str | None = None) -> dict:
                      and not _expired(m))
     notes = m.get("notes") or {}
     pk = platform_key()
-    return {"current": current(), "settings": settings(cfg), "disabled": why, "kind": install_kind(),
+    return {"current": current(), "commit": build_commit(), "settings": settings(cfg), "disabled": why, "kind": install_kind(),
             "beta_available": BETA_AVAILABLE, "last_check": st.get("last_check"), "error": st.get("error") or "",
             "available": available, "latest": str(latest) if latest else "",
             "notes": notes.get(lang()) or notes.get("en") or "",

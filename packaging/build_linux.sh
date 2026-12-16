@@ -24,6 +24,7 @@ RT_SHA="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
 .build-venv/bin/python -c "import sqlcipher3, gi; print('sqlcipher', sqlcipher3.connect(':memory:').execute('pragma cipher_version').fetchone()[0], '| PyGObject', gi.__version__)"
 [ "${SKIP_TESTS:-0}" = 1 ] || .build-venv/bin/python -m pytest -q
 .build-venv/bin/python -m jobhunter.desktop.icon build/assets
+.build-venv/bin/python packaging/stamp_build.py
 .build-venv/bin/python -m PyInstaller --noconfirm --clean --distpath dist --workpath build/pyi packaging/jobhunter.spec
 
 fetch() {  # url sha256 dest

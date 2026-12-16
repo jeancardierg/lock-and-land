@@ -17,6 +17,7 @@ PY="${PYTHON:-python3.11}"
 [ "${SKIP_TESTS:-0}" = 1 ] || .build-venv/bin/python -m pytest -q
 .build-venv/bin/python -m jobhunter.desktop.icon build/assets
 iconutil -c icns build/assets/jobhunter.iconset -o build/assets/jobhunter.icns
+.build-venv/bin/python packaging/stamp_build.py
 .build-venv/bin/python -m PyInstaller --noconfirm --clean --distpath dist --workpath build/pyi packaging/jobhunter.spec
 if [ -n "${CODESIGN_ID:-}" ]; then
   codesign --force --deep --options runtime --timestamp -s "$CODESIGN_ID" "$APP"
