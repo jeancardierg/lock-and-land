@@ -1,0 +1,212 @@
+"""Regression tests for the Phoenix QA run of 0.7.0 RC2 (build 06fc2ca, 16 Dec 2026).
+
+Q1: with the data folder at a drive root (F:\\) the app made "its" folder owner-only with icacls /T, which ran over the
+whole drive, and "Move my data there" would have copied the whole drive. A drive root, the home folder or a folder
+with other files now gets its own "Lock and Land" subfolder, and nothing app-wide runs on such a folder.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from jobhunter import connections, folder_access, home_folder
+from jobhunter.desktop import move
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _drive(tmp_path: Path) -> Path:
+    """A folder that looks like a drive full of other things, with old Lock & Land data at its top."""
+    d = tmp_path / "F"
+    (d / "SteamLibrary").mkdir(parents=True)
+    (d / "SteamLibrary" / "game.bin").write_bytes(b"g" * 100)
+    (d / "data").mkdir()
+    (d / "data" / "jobhunter.db").write_bytes(b"db" * 50)
+    (d / "data" / "workers.heartbeat").write_text("1")
+    (d / "cv").mkdir()
+    (d / "cv" / "cv.pdf").write_bytes(b"pdf")
+    (d / "config.yaml").write_text("a: 1", encoding="utf-8")
+    (d / "config.yaml.bak-20261216-145146").write_text("a: 0", encoding="utf-8")
+    return d
+
+
+def test_q1_drive_root_is_never_the_data_folder():
+    root = Path(Path.cwd().anchor)
+    assert home_folder.is_root(root)
+    assert not home_folder.is_dedicated(root)
+    assert home_folder.own_folder(root) == root / "Lock and Land"
+
+
+def test_q1_home_folder_is_never_the_data_folder():
+    assert not home_folder.is_dedicated(Path.home())
+    assert home_folder.own_folder(Path.home()) == Path.home() / "Lock and Land"
+
+
+def test_q1_folder_with_other_files_gets_a_subfolder(tmp_path):
+    shared = tmp_path / "Documents"
+    shared.mkdir()
+    (shared / "taxes.pdf").write_bytes(b"x")
+    assert home_folder.own_folder(shared) == shared / "Lock and Land"
+    empty, missing = tmp_path / "empty", tmp_path / "missing"
+    empty.mkdir()
+    assert home_folder.own_folder(empty) == empty and home_folder.own_folder(missing) == missing
+    made = tmp_path / "made"  # only what ensure_home creates on a first start
+    for d in ("data", "cv", "facts"):
+        (made / d).mkdir(parents=True)
+    assert home_folder.is_dedicated(made)
+    existing = tmp_path / "existing"  # a real data folder (with Windows' desktop.ini) stays the data folder
+    (existing / "data").mkdir(parents=True)
+    (existing / "config.yaml").write_text("a: 1")
+    (existing / "desktop.ini").write_text("[x]")
+    assert home_folder.own_folder(existing) == existing
+
+
+def test_q1_restrict_leaves_a_shared_folder_alone(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(folder_access.sys, "platform", "win32")
+    monkeypatch.setattr(folder_access, "_user_sid", lambda: "S-1-5-21-1-2-3-1001")
+    monkeypatch.setattr(folder_access.subprocess, "run",
+                        lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "profile"))
+    drive = _drive(tmp_path)
+    assert folder_access.restrict(drive) == "skipped: not a folder of its own"
+    assert calls == []  # icacls /T never ran over the games and the rest of the "drive"
+    own = drive / "Lock and Land"
+    own.mkdir()
+    assert folder_access.restrict(own) == "changed" and calls[0][1] == str(own)
+
+
+def test_q1_set_home_on_a_shared_folder_uses_a_subfolder(tmp_path, monkeypatch):
+    monkeypatch.setattr(connections, "app_config_dir", lambda: tmp_path / "cfg")
+    drive = _drive(tmp_path)
+    (drive / "config.yaml").unlink()
+    (drive / "data" / "jobhunter.db").unlink()  # a drive with other things and no Lock & Land data
+    got = connections.set_home(drive)
+    assert got == drive / "Lock and Land" and got.is_dir()
+    assert (tmp_path / "cfg" / "home.txt").read_text(encoding="utf-8") == str(got)
+
+
+def test_q1_use_that_folder_refuses_a_drive_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
+    src = tmp_path / "old"
+    (src / "data").mkdir(parents=True)
+    (src / "config.yaml").write_text("a: 1")
+    with pytest.raises(ValueError, match="of its own"):
+        move.request(src, Path(Path.cwd().anchor), "use")
+
+
+def test_q1_move_from_a_drive_root_lifts_only_the_apps_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
+    monkeypatch.delenv("JOBHUNTER_HOME", raising=False)
+    monkeypatch.setenv("JOBHUNTER_APP", "1")
+    drive = _drive(tmp_path)
+    monkeypatch.setattr(move, "current_home", lambda: drive)
+    job = move.request_lift()
+    assert job and Path(job["dst"]) == (drive / "Lock and Land").resolve()
+    res = move.run_pending()
+    assert res["ok"], res
+    own = drive / "Lock and Land"
+    assert (own / "data" / "jobhunter.db").read_bytes() == b"db" * 50
+    assert (own / "config.yaml").is_file() and (own / "config.yaml.bak-20261216-145146").is_file()
+    assert (own / "cv" / "cv.pdf").is_file() and not (own / "data" / "workers.heartbeat").exists()
+    assert not (own / "SteamLibrary").exists()  # the rest of the drive is never copied
+    assert (drive / "SteamLibrary" / "game.bin").is_file() and drive.is_dir()  # nor moved or renamed
+    assert (tmp_path / "cfg" / "home.txt").read_text(encoding="utf-8") == str(own.resolve())
+
+
+def test_q1_lift_never_touches_a_source_checkout_or_a_dedicated_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
+    drive = _drive(tmp_path)
+    monkeypatch.setattr(move, "current_home", lambda: drive)
+    monkeypatch.delenv("JOBHUNTER_APP", raising=False)
+    monkeypatch.delenv("JOBHUNTER_HOME", raising=False)
+    assert move.request_lift() is None  # running from source
+    monkeypatch.setenv("JOBHUNTER_APP", "1")
+    own = tmp_path / "own"
+    (own / "data").mkdir(parents=True)
+    (own / "config.yaml").write_text("a: 1")
+    monkeypatch.setattr(move, "current_home", lambda: own)
+    assert move.request_lift() is None  # already a folder of its own
+
+
+def test_q1_installer_gives_a_drive_root_its_own_subfolder():
+    iss = (ROOT / "packaging" / "jobhunter.iss").read_text(encoding="utf-8")
+    assert "function OwnFolder(Dir: String): String;" in iss
+    assert re.search(r"Length\(D\) <= 3", iss) and "'Lock and Land'" in iss and "{%USERPROFILE}" in iss
+    post = iss[iss.index("CurStep = ssPostInstall"):]
+    assert post.index("OwnFolder(DataPage.Values[0])") < post.index("SaveStringToFile(PointerFile()")
+
+
+# ---------------------------------------------------------------- Q2: doubted sentences never reach review
+
+def _letter3():
+    from jobhunter.schemas import Letter
+    return Letter.model_validate({"subject": "s", "p1": [{"kind": "motivation", "text": "I would like to apply for this role.", "fact_ids": []}],
+        "p2": [{"kind": "claim", "text": "I led delivery of the Microsoft Intune and Windows Autopilot rollout for ~90 Windows devices.", "fact_ids": ["F-INTUNE-01"]},
+               {"kind": "claim", "text": "I rolled out Okta SSO and MFA company-wide.", "fact_ids": ["F-OKTA-01"]}],
+        "p3": [{"kind": "logistics", "text": "I am in Barcelona.", "fact_ids": []}]})
+
+
+def test_q2_short_letter_still_loses_the_doubted_sentence():
+    """RC2: a 108-word letter kept two doubted sentences because removing them left it under 80% of 150 words."""
+    from jobhunter import grounding, master, validate
+    p = master.load()
+    letter = _letter3()
+    rep = validate.validate_letter(letter.sentences(), p, "en", (150, 240))
+    rep.soft.append("sentence 3: checker doubts it: company-wide is not in the fact")
+    got = grounding.drop_doubted(letter, rep, p, "en", (150, 240), "")
+    assert got, "a short letter must still lose the doubted sentence"
+    new, r = got
+    assert "Okta" not in " ".join(x.text for x in new.sentences())
+    assert any("checker removed 1 sentence that" in x for x in r.soft)
+
+
+def test_q2_doubted_sentences_stay_only_when_nothing_cited_is_left():
+    from jobhunter import grounding, master, validate
+    p = master.load()
+    letter = _letter3()
+    rep = validate.validate_letter(letter.sentences(), p, "en", (0, 999))
+    rep.soft += ["sentence 2: checker doubts it: x", "sentence 3: checker doubts it: y"]
+    assert grounding.drop_doubted(letter, rep, p, "en", (0, 999), "") is None  # marked; Approve asks first
+
+
+def test_q2_deferred_check_takes_the_doubted_sentence_out(monkeypatch):
+    """The batch path (letters written first, checked later) never removed doubted sentences at all."""
+    from jobhunter import grounding, master, validate
+    p = master.load()
+    letter = _letter3()
+    v = validate.validate_letter(letter.sentences(), p, "en", (150, 240)).as_dict()
+    v["checker"] = "pending"
+    monkeypatch.setattr(grounding.llm, "structured",
+                        lambda *a, **k: {"results": [{"i": 2, "supported": False, "why": "company-wide is not in the fact"}]})
+    out = grounding.check_later({}, p, letter.model_dump(), v, {"title": "IT", "company": "Acme"}, "en")
+    assert "checker" not in out
+    upd = out["letter_update"]
+    assert "Okta" not in upd["text"] and "Intune" in upd["text"]
+    assert any("checker removed 1 sentence" in x for x in out["soft"])
+
+
+def test_q2_check_pending_stores_the_shorter_letter(monkeypatch, tmp_path):
+    from jobhunter import grounding, master, pipeline, validate
+    from jobhunter.db import DB
+    from tests.test_regress_ui import add_job
+    db = DB(tmp_path / "t.db")
+    p = master.load()
+    letter = _letter3()
+    jid = add_job(db, 1)
+    v = validate.validate_letter(letter.sentences(), p, "en", (150, 240)).as_dict()
+    v["checker"] = "pending"
+    db.conn.execute("UPDATE applications SET letter_json=?, letter_text=?, validation_json=? WHERE job_id=?",
+                    (json.dumps(letter.model_dump()), grounding.compose(letter, "X", "en"), json.dumps(v), jid))
+    db.conn.commit()
+    monkeypatch.setattr(pipeline.llm, "reachable", lambda cfg: True)
+    monkeypatch.setattr(grounding.llm, "structured",
+                        lambda *a, **k: {"results": [{"i": 2, "supported": False, "why": "x"}]})
+    assert pipeline.check_pending(db, {}, p) == 1
+    app = db.application(jid)
+    assert "Okta" not in app["letter_text"] and "Okta" not in app["letter_json"]
+    assert "pending" not in app["validation_json"]

@@ -53,6 +53,11 @@ def restrict(path: Path) -> str:
     try:
         if not path.is_dir():
             return "skipped: not a folder"
+        from .home_folder import is_dedicated
+        if not is_dedicated(path):  # a drive root, your home or a folder with other files: never change all of it
+            log.warning("security: %s is not a folder of its own (drive root, home folder or other files in it): "
+                        "its permissions were left alone. Move the data to a folder of its own.", path)
+            return "skipped: not a folder of its own"
         if sys.platform == "win32":
             return _restrict_windows(path)
         mode = stat.S_IMODE(path.stat().st_mode)

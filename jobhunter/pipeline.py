@@ -650,14 +650,23 @@ def check_pending(db: DB, cfg: dict, prof=None) -> int:
         if v.get("checker") != "pending" or not app["letter_json"]:
             continue
         try:
-            nv = grounding.check_later(cfg, prof, json.loads(app["letter_json"]), v)
+            lang = (app["lang"] if "lang" in app.keys() else None) or "en"
+            nv = grounding.check_later(cfg, prof, json.loads(app["letter_json"]), v, dict(j), lang)
         except Exception as e:  # the letter already passed the deterministic checks; try again next tick
             log.warning("deferred check failed job %s: %s", j["id"], e)
             continue
         # the user may have edited and re-checked the letter while the check ran: never overwrite that result
-        cur = db._write("UPDATE applications SET validation_json=?, validation_score=? "
-                        "WHERE id=? AND COALESCE(edited_by_jean, 0)=0 AND letter_json=?",
-                        (json.dumps(nv, ensure_ascii=False), nv["score"], app["id"], app["letter_json"]))
+        upd = nv.pop("letter_update", None)
+        if upd:  # the doubted sentences were taken out: store the shorter letter with its new checks
+            cur = db._write("UPDATE applications SET validation_json=?, validation_score=?, letter_json=?, "
+                            "letter_text=? WHERE id=? AND COALESCE(edited_by_jean, 0)=0 AND letter_json=?",
+                            (json.dumps(nv, ensure_ascii=False), nv["score"],
+                             json.dumps(upd["letter_json"], ensure_ascii=False), upd["text"], app["id"],
+                             app["letter_json"]))
+        else:
+            cur = db._write("UPDATE applications SET validation_json=?, validation_score=? "
+                            "WHERE id=? AND COALESCE(edited_by_jean, 0)=0 AND letter_json=?",
+                            (json.dumps(nv, ensure_ascii=False), nv["score"], app["id"], app["letter_json"]))
         n += cur.rowcount
     return n
 

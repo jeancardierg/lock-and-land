@@ -852,8 +852,10 @@ def retire_legacy(src: str | Path) -> dict:
 # ---------------- data folder ----------------
 
 def set_home(path: str | Path) -> Path:
-    """Point the app at another data folder (takes effect on restart)."""
-    p = Path(path).expanduser()
+    """Point the app at another data folder (takes effect on restart). A drive root, your home folder or a folder
+    with other files in it gets its own "Lock and Land" subfolder instead."""
+    from .home_folder import own_folder
+    p = own_folder(path)
     p.mkdir(parents=True, exist_ok=True)
     from . import audit, folder_access
     folder_access.restrict(p)

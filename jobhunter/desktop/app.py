@@ -76,8 +76,11 @@ def main(argv: list[str] | None = None) -> int:
         # instance may still be quitting: never copy a folder it can still write to. Still there: the move waits.
         old = _wait_for_old(move.current_home() / "data", _restart_wait()) if restarting else None
         if old is not None or not restarting:
-            if old is not None:
-                old.release()  # Tray.run takes the lock of the data folder it ends up using
+            from jobhunter.desktop import single
+            held = old or single.acquire(move.current_home() / "data")
+            if held is not None:  # nobody else uses it: data at a drive root (older installs) moves to a subfolder
+                move.request_lift()
+                held.release()  # Tray.run takes the lock of the data folder it ends up using
             move.run_pending()
     return Tray(restarting=restarting, quiet=bool(argv and argv[0] == "--tray")).run()
 
