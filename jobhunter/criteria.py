@@ -84,6 +84,7 @@ def from_config(cfg: dict | None = None) -> dict[str, Any]:
         "seniority": t.get("seniority") or [],
         "home_city": (hc[0] if hc else (p.get("location") or "").split(",")[0]).strip().title(),
         "commute_towns": hc[1:], "location": p.get("location") or "",
+        "commute_removed": (cfg.get("rules") or {}).get("commute_removed") or [],
         "work_mode": pr.get("work_mode", "remote_or_hybrid"),
         "remote_regions": t.get("remote_regions") or _default_regions(regions.residence(cfg)),
         "country": regions.name(regions.residence(cfg)),
@@ -102,7 +103,7 @@ def from_config(cfg: dict | None = None) -> dict[str, Any]:
     if template and not done(cfg):  # a new install: start from empty criteria, not the example's
         out.update(roles=[], primary="", secondary="", title_words=[], skills=[], must_have=[], exclude_titles=[],
                    avoid=[], seniority=[], min_salary=0, onsite_min_salary=0, home_city="", commute_towns=[],
-                   location="", remote_regions=[], languages=[], jooble_locations=[], home_geo=None, country="",
+                   location="", remote_regions=[], languages=[], jooble_locations=[], home_geo=None, country="", commute_removed=[],
                    relocation_countries=[])
     return out
 
@@ -196,6 +197,8 @@ def _fill(raw: dict, v: dict, path: Path) -> dict:
                          "km": max(1, min(int(float(g.get("km") or 20)), 150))}
     except (KeyError, TypeError, ValueError):
         pass  # no map pick: keep whatever was there
+    if "commute_removed" in v:  # towns you removed with x: auto-fill never adds them back
+        r["commute_removed"] = [x for x in _list(v.get("commute_removed")) if x.lower() not in {t.lower() for t in towns}][:500]
     if home:
         r["home_cities"] = [home.lower()] + [x.lower() for x in towns if x.lower() != home.lower()]
         p["location"] = str(v.get("location") or "").strip() or (f"{home}, {regions_[0]}" if regions_ else home)

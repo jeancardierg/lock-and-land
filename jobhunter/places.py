@@ -6,8 +6,8 @@ variants() gives every form we should accept for a town, and local_re() one rege
 
 Forms come from: the name without accents and punctuation; without a leading article (l', el, la, els, les...);
 without the "de/del/d' ..." part that says which comarca or river it's on; Sant <-> San <-> St.; well-known
-Catalan/Spanish/Basque/Galician pairs; and the other-language names OpenStreetMap gave when the town was added from
-the map. A short form that is itself a different well-known place is never derived on its own: "Santa Coloma de
+Catalan/Spanish/Basque/Galician pairs; and the other-language names the shipped town list (GeoNames) gives when the town
+was added from the map. A short form that is itself a different well-known place is never derived on its own: "Santa Coloma de
 Gramenet" doesn't become "Santa Coloma" (there are several). Add such a short form as its own town if you want it."""
 from __future__ import annotations
 

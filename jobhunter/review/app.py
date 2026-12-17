@@ -312,7 +312,29 @@ def list_row(j, cfg: dict, shown: dict | None = None, failed_why: dict | None = 
         "review_links": company_links.links(job["company"], job["location"], cfg), "review_name": company_links.clean_name(job["company"]),
         "kinds": _kinds(job),
         "listing": listing.shown(job, tr),
+        "km": _km_from_home(job["location"], cfg),
     }
+
+
+def _home_point(cfg: dict) -> tuple[float, float] | None:
+    g = (cfg.get("rules") or {}).get("home_geo") or {}
+    try:
+        return float(g["lat"]), float(g["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _km_from_home(location: str | None, cfg: dict) -> float | None:
+    """km from your home (Job criteria map) to the town the ad names, for the Distance filter. None: no home on
+    the map, or a place the shipped town list doesn't know ("Remote", "Spain")."""
+    home = _home_point(cfg)
+    if not home or not location:
+        return None
+    from .. import towns
+    try:
+        return towns.distance(location, home)
+    except towns.TownsUnavailable:
+        return None
 
 
 def _kinds(job: dict) -> list[dict]:
@@ -390,6 +412,7 @@ def _all_jobs() -> dict:
         "GROUP BY job_id)").fetchall())
     return {"jobs": [list_row(j, cfg, shown, failed_why) for j in rows],
             "prefs": {"onsite_min_salary_eur": p["onsite_min_salary_eur"],
+                      "home_km": ((cfg.get("rules") or {}).get("home_geo") or {}).get("km") if _home_point(cfg) else None,
                       "draft_score": (cfg.get("thresholds") or {}).get("draft_score", 70)}}
 
 

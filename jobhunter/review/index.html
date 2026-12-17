@@ -225,11 +225,11 @@ const KB={ett:'⟦ETT⟧',consultancy:'⟦Consultancy⟧',recruiter:'⟦Recruite
 const kb=j=>(j.kinds||[]).map(k=>`<span class="kb k-${esc(k.tag)}" title="${esc(k.why)}">${KB[k.tag]||esc(k.tag)}</span>`).join('');
 // The All jobs filters are saved between visits (localStorage = data folder\window\prefs.json in the app).
 const SORTS=['best','mode','new','pay'];
-const FD=()=>({q:'',group:'active',modes:Object.keys(MODES),kinds:Object.keys(KB),min:0,pay:0,src:'',sort:'best'});
+const FD=()=>({q:'',group:'active',modes:Object.keys(MODES),kinds:Object.keys(KB),min:0,pay:0,src:'',sort:'best',km:''});
 let F=FD();
 try{const s=JSON.parse(localStorage.getItem('jh_filters')||'{}');if(s&&typeof s==='object'&&!Array.isArray(s))Object.assign(F,s)}catch(e){}
 if(typeof F.q!=='string')F.q='';if(!(F.group in GROUPS))F.group='active';if(!SORTS.includes(F.sort))F.sort='best';
-F.min=+F.min||0;F.pay=+F.pay||0;if(typeof F.src!=='string')F.src='';
+F.min=+F.min||0;F.pay=+F.pay||0;if(typeof F.src!=='string')F.src='';F.km=String(F.km??'');if(!['','10','25','50','r'].includes(F.km))F.km='';
 // F.seen: the chips there were when the filters were saved. A chip a newer version adds starts on; one the user
 // switched off stays off. Saves from before F.seen existed can't tell the two apart, so they are kept as they are.
 for(const [key,all] of [['kinds',KB],['modes',MODES]]){const seen=F.seen&&Array.isArray(F.seen[key])?F.seen[key]:null;
@@ -237,14 +237,17 @@ for(const [key,all] of [['kinds',KB],['modes',MODES]]){const seen=F.seen&&Array.
   F[key]=F[key].filter(k=>k in all);if(seen)for(const k of Object.keys(all))if(!seen.includes(k)&&!F[key].includes(k))F[key].push(k)}
 F.seen={kinds:Object.keys(KB),modes:Object.keys(MODES)};
 const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
-const fCustom=()=>{const d=FD();return F.q.trim()!==''||F.group!==d.group||F.sort!==d.sort||F.min!==0||F.pay!==0||F.src!==''||!sameSet(F.kinds,d.kinds)||!sameSet(F.modes,d.modes)};
+const fCustom=()=>{const d=FD();return F.q.trim()!==''||F.group!==d.group||F.sort!==d.sort||F.min!==0||F.pay!==0||F.src!==''||F.km!==''||!sameSet(F.kinds,d.kinds)||!sameSet(F.modes,d.modes)};
 const kindOk=j=>{const t=(j.kinds||[]).map(k=>k.tag);return t.length?t.every(x=>F.kinds.includes(x)):F.kinds.includes('none')};
 let kform=null;
 const saveF=()=>{try{localStorage.setItem('jh_filters',JSON.stringify(F))}catch(e){}};
 async function loadJobs(){busy.go();try{const r=await fetch('/api/jobs',{headers:{'X-Jobhunter':'1',...(J&&loadJobs.tag?{'If-None-Match':loadJobs.tag}:{})}});if(r.status===304)return;const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);loadJobs.tag=r.headers.get('ETag');J=d.jobs;P=d.prefs;if(view==='all'){if($('#jl'))list();else renderAll()}}catch(e){toast(e.message,6000)}finally{busy.done()}}  // unchanged list: 304, nothing re-sent or redrawn
 const k$=v=>v?'€'+Math.round(v/1000)+'k':'';
+// Distance filter: remote jobs always pass (no commute); hybrid and on-site jobs must name a town within the limit
+const kmMax=()=>F.km==='r'?(P.home_km||null):F.km?+F.km:null;
+const kmOk=j=>{const m=kmMax();return m==null||j.mode==='remote'||(j.km!=null&&j.km<=m)};
 function filtered(){const q=F.q.trim().toLowerCase();
-  let r=J.filter(j=>inGroup(j,F.group)&&F.modes.includes(j.mode)&&kindOk(j)&&(j.score??0)>=F.min&&(!F.pay||(j.salary&&j.salary>=F.pay))&&(!F.src||j.source===F.src)
+  let r=J.filter(j=>inGroup(j,F.group)&&F.modes.includes(j.mode)&&kindOk(j)&&(j.score??0)>=F.min&&(!F.pay||(j.salary&&j.salary>=F.pay))&&(!F.src||j.source===F.src)&&kmOk(j)
     &&(!q||(j.title+' '+j.company+' '+j.location+' '+j.snippet).toLowerCase().includes(q)));
   const rank={remote:0,hybrid:1,unknown:2,onsite:3};
   if(F.sort==='new')r.sort((a,b)=>(b.posted||b.fetched).localeCompare(a.posted||a.fetched));
@@ -262,20 +265,21 @@ function renderAll(){const m=$('#main');$('#bar').innerHTML='';if(!J){m.innerHTM
    <div class="filters">${Object.entries(MODES).map(([k,l])=>`<span class="chipf${F.modes.includes(k)?' on':''}" data-m="${k}">${l}</span>`).join('')}
    <label>⟦Min score⟧ <input type="number" id="fmin" min="0" max="100" step="5" value="${F.min}"></label>
    <label>⟦Min pay €⟧ <input type="number" id="fpay" min="0" step="5000" value="${F.pay||''}" placeholder="⟦any⟧"></label>
+   ${P.home_km!=null?`<label>⟦Distance⟧ <select id="fkm" aria-label="⟦Distance from home for hybrid and on-site jobs⟧">${[['','⟦any⟧'],['10','⟦within 10 km⟧'],['25','⟦within 25 km⟧'],['50','⟦within 50 km⟧'],['r',`⟦within my radius (${P.home_km} km)⟧`]].map(([v,l])=>`<option value="${v}"${F.km===v?' selected':''}>${l}</option>`).join('')}</select></label>`:''}
    <select id="fsrc"><option value="">⟦All sources⟧</option>${srcs.map(x=>`<option${F.src===x?' selected':''}>${esc(x)}</option>`).join('')}</select>
    <button class="btn" data-click="resetFilters">⟦Reset⟧</button></div>
    <div class="muted" id="fcount" style="margin-bottom:8px"><small></small></div><div class="jl" id="jl"></div>
    <p class="muted"><small>⟦Remote gets +5 (your first choice). Hybrid in Barcelona is neutral. Fully on-site needs pay of ${k$(P.onsite_min_salary_eur)} or more: below that it's filtered out, and with no pay stated it stays here but gets no automatic letter.⟧</small></p>`;
   const on=(id,ev,f)=>$(id).addEventListener(ev,f);
   on('#fq','input',e=>{F.q=e.target.value;saveF();list()});on('#fg','change',e=>{F.group=e.target.value;saveF();list()});on('#fs','change',e=>{F.sort=e.target.value;saveF();list()});
-  on('#fmin','input',e=>{F.min=+e.target.value||0;saveF();list()});on('#fpay','input',e=>{F.pay=+e.target.value||0;saveF();list()});on('#fsrc','change',e=>{F.src=e.target.value;saveF();list()});
+  on('#fmin','input',e=>{F.min=+e.target.value||0;saveF();list()});on('#fpay','input',e=>{F.pay=+e.target.value||0;saveF();list()});on('#fsrc','change',e=>{F.src=e.target.value;saveF();list()});if($('#fkm'))on('#fkm','change',e=>{F.km=e.target.value;saveF();list()});
   document.querySelectorAll('.chipf[data-m]').forEach(c=>c.onclick=()=>{const k=c.dataset.m;F.modes=F.modes.includes(k)?F.modes.filter(x=>x!==k):[...F.modes,k];c.classList.toggle('on');saveF();list()});
   document.querySelectorAll('.chipf[data-k]').forEach(c=>{c.onclick=()=>{const k=c.dataset.k;F.kinds=F.kinds.includes(k)?F.kinds.filter(x=>x!==k):[...F.kinds,k];c.classList.toggle('on');saveF();list()};c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();c.click()}}});
   list()}
 function list(){const r=filtered(),box=$('#jl');$('#fcount small').innerHTML=`⟦${r.length} of ${J.length} jobs⟧`+(fCustom()?` · ⟦Filters saved for next time⟧ <button class="btn sm" data-click="resetFilters">⟦Reset⟧</button>`:'');
   if(!r.length){box.innerHTML='⟦<div class="empty">No jobs match these filters.</div>⟧';return}
   box.innerHTML=r.slice(0,400).map(j=>{const sc=j.score,cl=sc==null?'lo':sc>=P.draft_score?'hi':sc>=60?'mid':'lo';
-   return `<div class="jr" ${jhOn('click','toggleJ',j.id)}><div class="sc ${cl}">${sc??'–'}</div><div><div class="t">${esc(j.title)}${kb(j)}${lbadge(j)}</div><div class="sub">${coName(j,'all_jobs')} · ${esc(j.location)}${j.posted?' · '+esc(j.posted):''}</div></div>
+   return `<div class="jr" ${jhOn('click','toggleJ',j.id)}><div class="sc ${cl}">${sc??'–'}</div><div><div class="t">${esc(j.title)}${kb(j)}${lbadge(j)}</div><div class="sub">${coName(j,'all_jobs')} · ${esc(j.location)}${j.km!=null&&j.mode!=='remote'?` <span class="km">· ⟦${j.km} km from home⟧</span>`:''}${j.posted?' · '+esc(j.posted):''}</div></div>
    <div><span class="mode ${j.mode}">${MODES[j.mode]}</span></div><div class="hide-s">${j.salary?k$(j.salary):'<span class="muted">⟦pay ?⟧</span>'}</div><div class="hide-s"><small>${esc(j.stage)}</small></div></div>${open_===j.id?detail(j):''}`}).join('')+(r.length>400?`<div class="empty">⟦Showing the first 400. Narrow the filters to see more.⟧</div>`:'')}
 function detail(j){const st=j.state,canDraft=['scored','failed','relocation','queued','extracted','filtered','rejected'].includes(st),canSkip=['scored','relocation','needs_review','failed'].includes(st),canApplied=!['submitted','queued','extracted','generated','rejected'].includes(st);
   return `<div class="det"><p><b>${esc(j.fit)}</b>${j.coverage!=null?` ⟦· ${Math.round(j.coverage*100)}% of must-haves match⟧`:''} · ${esc(j.source)} · ${esc(j.stage)}</p>

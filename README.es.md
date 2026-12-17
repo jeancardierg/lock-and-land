@@ -213,3 +213,5 @@ Lock & Land te ayuda a presentar candidaturas; no puede prometer entrevistas ni 
 ## Licencia
 
 [MIT](LICENSE)
+
+La lista de municipios para el radio de desplazamiento viene de [GeoNames](https://www.geonames.org/) (CC BY 4.0).

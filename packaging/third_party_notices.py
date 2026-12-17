@@ -29,6 +29,9 @@ NATIVE = [
     ("SQLite (inside SQLCipher)", "3", "Public domain", "https://www.sqlite.org/copyright.html"),
     ("OpenSSL (inside Python and cryptography)", "3", "Apache-2.0", "https://www.openssl.org/source/license.html"),
     ("Leaflet (map on Job criteria)", "1.9.4", "BSD-2-Clause", "https://github.com/Leaflet/Leaflet/blob/main/LICENSE"),
+    ("GeoNames town list (jobhunter/geodata/places.tsv.gz, commute towns)", "cities500", "CC BY 4.0, data by "
+     "GeoNames (geonames.org), compacted: districts and historical places removed, other names filtered",
+     "https://creativecommons.org/licenses/by/4.0/"),
     ("PyInstaller bootloader", "6", "GPL-2.0-or-later with the bootloader exception (no notice required, named "
      "for completeness)", "https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt"),
 ]

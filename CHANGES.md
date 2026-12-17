@@ -1,5 +1,15 @@
 # v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 
+- **Fixed: the towns in your commute radius never filled in.** "Finding towns in the circle" asked a busy free map
+  server (Overpass) whose main server dropped connections and whose backup mirror sent an error page, so each press
+  waited up to about 2 minutes (longer with a slow answer) and then failed. Towns now come from a free town list
+  shipped with the app (GeoNames, CC BY 4.0): every town in a 50 km circle in about 0.01 s, offline. They fill in
+  by themselves when you set your home and when you let go of the radius slider; **Refresh towns** runs it again.
+  Each town chip shows its distance, nearest first, grouped by 10, 25 and 50 km; towns you remove with × stay
+  removed. Map tiles and place search no longer slow down while a lookup runs. Regression tests:
+  `tests/test_commute_towns_dec17.py`.
+- **New: Distance filter in All jobs.** With your home on the Job criteria map, All jobs can show only hybrid and
+  on-site jobs within 10, 25 or 50 km or your own radius (remote jobs always stay), and each job says how far it is.
 - **New: No longer listed.** Jobs whose ad has been taken down leave All jobs and every group in it (Everything
   included) and show under the new **No longer listed** group, with a grey badge that says since when and how the
   app knows. Their history, letters, answers and Tracker stage are all kept; applied jobs stay in the Tracker with

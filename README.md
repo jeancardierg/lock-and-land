@@ -213,3 +213,5 @@ Lock & Land helps you apply; it can't promise interviews or offers. Read every l
 ## License
 
 [MIT](LICENSE)
+
+The commute town list comes from [GeoNames](https://www.geonames.org/) (CC BY 4.0).

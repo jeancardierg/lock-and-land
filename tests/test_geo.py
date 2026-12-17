@@ -57,28 +57,13 @@ def test_search_is_cached_and_works_offline_from_cache(home, monkeypatch):
 
 
 def test_towns_nearest_first(home, monkeypatch):
-    def fake(method, url, headers=None, **kw):
-        assert method == "POST" and "around:20000,41.387,2.169" in kw["data"]["data"]
-        return Resp({"elements": [
-            {"lat": 41.54, "lon": 2.10, "tags": {"name": "Sabadell", "place": "city", "population": "216.520"}},
-            {"lat": 41.36, "lon": 2.10, "tags": {"name": "L'Hospitalet de Llobregat", "place": "city"}},
-            {"lat": 41.4, "lon": 2.2, "tags": {"place": "town"}}]})
-    monkeypatch.setattr(requests, "request", fake)
+    monkeypatch.setattr(requests, "request", lambda *a, **k: pytest.fail("the town list needs no network"))
     t = geo.towns(41.3874, 2.1686, 20)
-    assert [x["name"] for x in t] == ["L'Hospitalet de Llobregat", "Sabadell"] and t[1]["population"] == 216520
-
-
-def test_towns_retries_when_overpass_is_busy(home, monkeypatch):
-    tries = []
-
-    def flaky(method, url, headers=None, **kw):
-        tries.append(url)
-        if len(tries) < 3:
-            raise requests.HTTPError("502 Bad Gateway")
-        return Resp({"elements": [{"lat": 41.45, "lon": 2.24, "tags": {"name": "Badalona", "place": "city"}}]})
-    monkeypatch.setattr(requests, "request", flaky)
-    monkeypatch.setattr(geo.time, "sleep", lambda s: None)
-    assert [t["name"] for t in geo.towns(41.387, 2.169, 15)] == ["Badalona"] and "kumi" in tries[2]
+    names = [x["name"] for x in t]
+    assert names[:2] == ["Barcelona", "Sant Adrià de Besòs"] and "Sabadell" in names
+    assert [x["km"] for x in t] == sorted(x["km"] for x in t)
+    sab = next(x for x in t if x["name"] == "Sabadell")
+    assert 17 < sab["km"] < 20 and sab["population"] > 200000
 
 
 def test_tiles_cached_and_bounded(home, monkeypatch):

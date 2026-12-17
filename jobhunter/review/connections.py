@@ -375,7 +375,7 @@ def setup_get() -> dict:
 def setup_save(body: dict = Body(...)) -> dict:
     from .. import criteria
     for k in ("roles", "title_words", "must_have", "exclude_titles", "skills", "avoid", "seniority", "languages",
-              "commute_towns", "remote_regions", "relocation_countries", "jooble_locations"):
+              "commute_towns", "commute_removed", "remote_regions", "relocation_countries", "jooble_locations"):
         fields.text_or_list(body, k)
     for k in ("max_age_days", "min_salary", "onsite_min_salary"):
         fields.number(body, k)
