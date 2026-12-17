@@ -30,7 +30,7 @@ table.kinds th[scope=row]{text-align:left;font-weight:600}table.kinds thead th{f
 .pk{position:relative;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:40px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:text}
 .pk:focus-within{border-color:var(--acc)}
 .pkc{display:contents}.pkchip{display:inline-flex;align-items:center;gap:2px;background:var(--chip);border-radius:999px;padding:2px 4px 2px 10px;font-size:14px}
-.pkchip button{border:0;background:none;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:0 5px;border-radius:999px}.pkchip button:hover{color:var(--bad)}
+.pkring{flex-basis:100%;font-size:12px;font-weight:600;color:var(--muted);margin:4px 0 0}.pkchip button{border:0;background:none;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:0 5px;border-radius:999px}.pkchip button:hover{color:var(--bad)}
 .pkq{flex:1;min-width:140px;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;padding:3px 2px}
 .pkdd{position:absolute;left:-1px;right:-1px;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:5;max-height:260px;overflow:auto}
 .pko{padding:7px 10px;cursor:pointer}.pko.on,.pko:hover{background:var(--chip)}
@@ -111,10 +111,10 @@ async function load(){
     <div><label>⟦Countries you'd move to⟧ <span>⟦(optional; their job sites are searched too)⟧</span></label><input type="hidden" id="relocation_countries" value="${esc(csv(V.relocation_countries||[]))}"></div></div>
     <button class="btn" type="button" id="mapbtn" data-click="toggleMap" style="margin-top:10px">⟦Choose your area on a map⟧</button>
     <div id="mapwrap" hidden><div id="map"></div>
-      <div class="maprow"><label for="radius" style="margin:0">⟦Commute radius:⟧ <b id="rkm">20</b> km</label><input type="range" id="radius" min="2" max="100" value="20" data-input="radiusInput">
-      <button class="btn" type="button" data-click="addTowns">⟦Add the towns in this circle⟧</button></div>
-      <small id="mapmsg" class="muted">⟦Click the map where you live (or search your city above), set how far you'd travel, then add the towns in the circle to your commuting towns.⟧</small></div>
-    <label>⟦Towns within commuting distance⟧ <span>⟦(hybrid/on-site jobs elsewhere go to "Relocation"; ads that shorten or translate a name, like "Hospitalet" or "San Cugat", still count)⟧</span></label><input type="hidden" id="commute_towns" value="${esc(csv(V.commute_towns))}">
+      <div class="maprow"><label for="radius" style="margin:0">⟦Commute radius:⟧ <b id="rkm">20</b> km</label><input type="range" id="radius" min="2" max="100" value="20" data-input="radiusInput" data-change="radiusDone">
+      <button class="btn" type="button" id="townsbtn" data-click="addTowns">⟦Refresh towns⟧</button></div>
+      <small id="mapmsg" class="muted">⟦Click the map where you live (or search your city above) and set how far you'd travel: the towns in the circle fill in by themselves.⟧</small></div>
+    <label>⟦Towns within commuting distance⟧ <span>⟦(hybrid/on-site jobs elsewhere go to "Relocation"; ads that shorten or translate a name, like "Hospitalet" or "San Cugat", still count)⟧</span></label><input type="hidden" id="commute_towns" value="${esc(csv(V.commute_towns))}"><input type="hidden" id="commute_removed" value="${esc(csv(V.commute_removed||[]))}">
     <label>⟦Work mode⟧</label><div id="mode_box">${Object.entries(V.work_modes).map(([k,t])=>`<label class="opt"><input type="radio" name="mode" value="${k}" ${V.work_mode===k?'checked':''}>${esc(t)}</label>`).join('')}</div>
     <label>⟦Remote jobs must be open to⟧ <span>⟦(a country first, then regions, e.g. Spain, EU)⟧</span></label><input type="hidden" id="remote_regions" value="${esc(csv(V.remote_regions))}">
     <label>⟦Jooble search locations⟧ <span>⟦(optional; only used once you add a free Jooble key on Configuration. Empty = your home city and country)⟧</span></label><input type="hidden" id="jooble_locations" value="${esc(csv(V.jooble_locations))}">
@@ -138,7 +138,7 @@ async function load(){
   $('#main').addEventListener('input',touch);$('#main').addEventListener('change',touch);
   GEO=V.home_geo||null;
   picker('home_city',{single:true,geo:true,ph:'⟦Search a city or town…⟧'});
-  picker('commute_towns',{geo:true,names:true,ph:'⟦Add a town…⟧'});
+  picker('commute_towns',{geo:true,names:true,ph:'⟦Add a town…⟧'});townsOnLoad();
   picker('remote_regions',{options:V.region_options,ph:'⟦Add a country or region…⟧'});
   picker('country',{single:true,options:V.country_options,ph:'⟦Search a country…⟧'});
   picker('relocation_countries',{options:V.country_options,ph:'⟦Add a country…⟧'});
@@ -154,12 +154,12 @@ function pkSet(id,arr,user=true){const el=$('#'+id),seen=new Set();arr=arr.filte
 function picker(id,o){const el=$('#'+id);if(!el)return;PK[id]=o;
   el.insertAdjacentHTML('afterend',`<div class="pk" id="pk_${id}"><span class="pkc"></span><input class="pkq" autocomplete="off" placeholder="${esc(o.ph||'')}"><div class="pkdd" hidden></div></div>`);
   const box=$('#pk_'+id),q=box.querySelector('.pkq'),dd=box.querySelector('.pkdd');let items=[],hi=0,timer=null,seq=0;
-  box.addEventListener('click',e=>{const x=e.target.closest('[data-rm]');if(x){pkSet(id,pkVals(id).filter((_,i)=>i!=x.dataset.rm));return}if(e.target===box||e.target.classList.contains('pkc'))q.focus()});
+  box.addEventListener('click',e=>{const x=e.target.closest('[data-rm]');if(x){const gone=pkVals(id)[+x.dataset.rm];pkSet(id,pkVals(id).filter((_,i)=>i!=x.dataset.rm));if(id==='commute_towns'&&gone)townRemoved(gone);return}if(e.target===box||e.target.classList.contains('pkc'))q.focus()});
   const show=()=>{dd.hidden=!items.length;dd.innerHTML=items.map((it,i)=>`<div class="pko${i===hi?' on':''}" data-i="${i}">${esc(it.label||it.name)}${it.extra?` <small class="muted">${esc(it.extra)}</small>`:''}</div>`).join('')};
   const choose=it=>{if(!it)return;const name=it.name;clearTimeout(timer);seq++;q.value='';items=[];show();
     if(o.single){pkSet(id,[name]);if(id==='home_city'&&it.lat!=null){GEO={lat:it.lat,lon:it.lon,km:GEO&&GEO.km||Number($('#radius').value)};
-      if(!$('#location').value.trim()&&it.country){$('#location').value=name+', '+it.country}if(it.country&&!pkVals('country').length)pkSet('country',[it.country]);if(MAP)placeHome(GEO.lat,GEO.lon,true)}}
-    else pkSet(id,[...pkVals(id),name])};
+      if(!$('#location').value.trim()&&it.country){$('#location').value=name+', '+it.country}if(it.country&&!pkVals('country').length)pkSet('country',[it.country]);if(MAP)placeHome(GEO.lat,GEO.lon,true);autoTowns()}}
+    else{pkSet(id,[...pkVals(id),name]);if(id==='commute_towns'){const f=fold(name);$('#commute_removed').value=removedList().filter(x=>fold(x)!==f).join(', ')}}};
   dd.addEventListener('mousedown',e=>{const d=e.target.closest('.pko');if(d){e.preventDefault();choose(items[+d.dataset.i])}});
   q.addEventListener('input',()=>{const t=q.value.trim();hi=0;const f=fold(t);
     const have=new Set(pkVals(id).map(fold));
@@ -179,10 +179,17 @@ function picker(id,o){const el=$('#'+id);if(!el)return;PK[id]=o;
     else if(e.key==='Escape'){items=[];show()}});
   pkRender(id)}
 function pkRender(id){const box=$('#pk_'+id);if(!box)return;const v=pkVals(id);
-  box.querySelector('.pkc').innerHTML=v.map((x,i)=>`<span class="pkchip">${esc(x)}<button type="button" data-rm="${i}" aria-label="⟦Remove⟧ ${esc(x)}">×</button></span>`).join('');
+  const chip=(x,i)=>{const d=id==='commute_towns'?DIST[fold(x)]:undefined;
+    return `<span class="pkchip">${esc(x)}${d!=null?` <small class="muted">· ${d} km</small>`:''}<button type="button" data-rm="${i}" aria-label="⟦Remove⟧ ${esc(x)}">×</button></span>`};
+  if(id==='commute_towns'&&v.some(x=>DIST[fold(x)]!=null)){  // nearest first, grouped by ring (decision 4)
+    const ring=d=>d==null?4:d<=10?0:d<=25?1:d<=50?2:3,names=['⟦Within 10 km⟧','⟦10 to 25 km⟧','⟦25 to 50 km⟧','⟦Over 50 km⟧','⟦Distance not known⟧'];
+    const idx=v.map((x,i)=>i).sort((a,b)=>(DIST[fold(v[a])]??1e9)-(DIST[fold(v[b])]??1e9));let last=-1,h='';
+    for(const i of idx){const r=ring(DIST[fold(v[i])]);if(r!==last){h+=`<span class="pkring">${names[r]}</span>`;last=r}h+=chip(v[i],i)}
+    box.querySelector('.pkc').innerHTML=h}
+  else box.querySelector('.pkc').innerHTML=v.map(chip).join('');
   box.querySelector('.pkq').placeholder=PK[id].single&&v.length?'⟦Change…⟧':(PK[id].ph||'')}
 // ---------- map: free OpenStreetMap tiles through this app (cached), Leaflet bundled with the app ----------
-let MAP=null,PIN=null,CIRCLE=null,GEO=null;
+let MAP=null,PIN=null,CIRCLE=null,GEO=null,DIST={};
 async function loadLeaflet(){if(window.L)return;  // bundled with the app, read through fetch (works in the app window too)
   const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('⟦The map library did not load⟧');return r.text()};
   const [css,js]=await Promise.all([get('/static/leaflet/leaflet.css'),get('/static/leaflet/leaflet.js')]);
@@ -199,7 +206,7 @@ async function toggleMap(){const w=$('#mapwrap');w.hidden=!w.hidden;$('#mapbtn')
   MAP=L.map('map',{zoomControl:true}).setView([40.2,-3.7],5);
   const tl=tileLayer().addTo(MAP);
   let warned=false;tl.on('tileerror',()=>{if(warned)return;warned=true;const m=$('#mapmsg');m.className='bad';m.textContent='⟦The map needs internet to show. You can still search and type your towns above.⟧'});
-  MAP.on('click',async e=>{placeHome(e.latlng.lat,e.latlng.lng,false);
+  MAP.on('click',async e=>{placeHome(e.latlng.lat,e.latlng.lng,false);autoTowns();
     try{const r=await fetch(`/api/geo/reverse?lat=${e.latlng.lat}&lon=${e.latlng.lng}`);const d=await r.json();
       if(r.ok&&d.name){pkSet('home_city',[d.name]);if(!$('#location').value.trim()||$('#location').classList.contains('frommap')){$('#location').value=d.name+(d.country?', '+d.country:'');$('#location').classList.add('frommap')}}}catch(_){}});
   if(GEO){$('#radius').value=GEO.km||20;placeHome(GEO.lat,GEO.lon,true)}
@@ -213,13 +220,32 @@ function placeHome(lat,lon,fly){if(!MAP)return;GEO={lat,lon,km:Number($('#radius
 function radiusInput(){setRadius(this.value)}
 function fillCv(){fillFromCv($('#a_cv').value)}
 function setRadius(v){$('#rkm').textContent=v;if(GEO)GEO.km=Number(v);if(CIRCLE){CIRCLE.setRadius(v*1000)}}
-async function addTowns(){const m=$('#mapmsg');if(!GEO){m.className='bad';m.textContent='⟦Click the map where you live first.⟧';return}
-  m.className='muted';m.textContent='⟦Finding towns in the circle…⟧';
-  try{const r=await fetch(`/api/geo/towns?lat=${GEO.lat}&lon=${GEO.lon}&km=${GEO.km}`);const d=await r.json();if(!r.ok)throw new Error(d.detail||r.statusText);
-    const home=fold(pkVals('home_city')[0]||''),cur=pkVals('commute_towns');const add=d.map(t=>t.name).filter(n=>fold(n)!==home&&!cur.some(c=>fold(c)===fold(n))).slice(0,150);
-    pkSet('commute_towns',[...cur,...add]);m.className='ok';
-    m.textContent=add.length?`⟦Added ${add.length} town${add.length===1?'':'s'} within ${GEO.km} km, nearest first. Remove any with ×.⟧`:'⟦No new towns in that circle.⟧'}
-  catch(e){m.className='bad';m.textContent=e.message}}
+function radiusDone(){autoTowns()}
+// Towns in the circle come from the town list shipped with the app: instant and offline. They fill in by
+// themselves when home is set and when the radius slider stops (decision 2). One run at a time: a newer
+// request replaces an older one, so presses can't pile up. Towns you removed with × stay removed.
+let TSEQ=0,TTIMER=null;
+function autoTowns(){clearTimeout(TTIMER);TTIMER=setTimeout(()=>addTowns(true),500)}
+const removedList=()=>$('#commute_removed').value.split(',').map(x=>x.trim()).filter(Boolean),removedSet=()=>new Set(removedList().map(fold));
+function townRemoved(name){const r=removedList();if(!r.some(x=>fold(x)===fold(name)))$('#commute_removed').value=[...r,name].join(', ')}
+// On opening the page: show the distance of the towns you already have; fill only when there are none yet
+async function townsOnLoad(){if(!GEO)return;if(!pkVals('commute_towns').length){addTowns(true);return}
+  try{const r=await fetch(`/api/geo/towns?lat=${GEO.lat}&lon=${GEO.lon}&km=${GEO.km||20}`);if(!r.ok)return;(await r.json()).forEach(t=>{DIST[fold(t.name)]=t.km});pkRender('commute_towns')}catch(_){}}
+async function addTowns(auto){const m=$('#mapmsg'),b=$('#townsbtn');if(!GEO){if(auto!==true){m.className='bad';m.textContent='⟦Click the map where you live first.⟧'}return}
+  const my=++TSEQ,t0=performance.now();if(b)b.disabled=true;m.className='muted';m.textContent='⟦Finding towns in the circle…⟧';
+  const ctl=new AbortController(),stop=setTimeout(()=>ctl.abort(),15000);  // a hard limit: never minutes again
+  try{const r=await fetch(`/api/geo/towns?lat=${GEO.lat}&lon=${GEO.lon}&km=${GEO.km}`,{signal:ctl.signal});const d=await r.json();if(!r.ok)throw new Error(d.detail||r.statusText);
+    if(my!==TSEQ)return;  // a newer radius or home replaced this one
+    const home=fold(pkVals('home_city')[0]||''),gone=removedSet(),inside=new Set(d.map(t=>fold(t.name)));
+    // towns this app added earlier that the smaller circle no longer holds leave again; towns you typed stay
+    const cur=pkVals('commute_towns').filter(c=>!(DIST[fold(c)]!=null&&DIST[fold(c)]>GEO.km&&!inside.has(fold(c))));
+    d.forEach(t=>{DIST[fold(t.name)]=t.km});
+    const add=d.map(t=>t.name).filter(n=>fold(n)!==home&&!gone.has(fold(n))&&!cur.some(c=>fold(c)===fold(n))).slice(0,150);
+    pkSet('commute_towns',[...cur,...add],auto!==true||add.length>0);m.className='ok';
+    const s=((performance.now()-t0)/1000).toFixed(1);
+    m.textContent=add.length?`⟦Added ${add.length} town${add.length===1?'':'s'} within ${GEO.km} km, nearest first (${s} s). Remove any with ×: they stay removed.⟧`:`⟦No new towns in that circle (${s} s).⟧`}
+  catch(e){if(my!==TSEQ)return;m.className='bad';m.textContent=e.name==='AbortError'?'⟦Finding towns took too long. Press Refresh towns to try again, or type towns by hand.⟧':e.message}
+  finally{clearTimeout(stop);if(my===TSEQ&&b)b.disabled=false}}
 const ACCEPT='.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 // ---------- fill from the CV: fills what the CV answers, marks the rest, never silently replaces your edits ----------
 const TOUCHED=new Set(), LINES=['roles'], CSV=['title_words','skills','remote_regions','languages','commute_towns','relocation_countries'];
@@ -283,7 +309,7 @@ function removeCo(k){delete EKC[k];drawCos()}
 async function save(next){
   const g=id=>$('#'+id).value;
   const body={roles:g('roles'),primary:g('primary'),secondary:g('secondary'),title_words:g('title_words'),skills:g('skills'),must_have:g('must_have'),
-    exclude_titles:g('exclude_titles'),avoid:g('avoid'),home_city:g('home_city'),location:g('location'),commute_towns:g('commute_towns'),
+    exclude_titles:g('exclude_titles'),avoid:g('avoid'),home_city:g('home_city'),location:g('location'),commute_towns:g('commute_towns'),commute_removed:g('commute_removed'),
     work_mode:(document.querySelector('input[name=mode]:checked')||{}).value,remote_regions:g('remote_regions'),country:g('country'),relocation_countries:g('relocation_countries'),jooble_locations:g('jooble_locations'),
     min_salary:g('min_salary'),onsite_min_salary:g('onsite_min_salary'),languages:g('languages'),max_age_days:g('max_age_days'),
     seniority:[...document.querySelectorAll('input[name=sen]:checked')].map(x=>x.value),home_geo:GEO,
@@ -298,7 +324,7 @@ async function save(next){
     m.className='ok';m.textContent='⟦Saved. The next fetch uses these criteria.⟧'+(d.facts?` ⟦${d.facts} facts taken from your CV.⟧`:'');SNAP0=snap();setTimeout(()=>jhGo(typeof next==='string'?next:'/configuration'),1200)}
   catch(e){m.className='bad';m.textContent=e.message}
 }
-jhActions({save,cvFile,fillCv,toggleMap,radiusInput,addTowns,removeCo});
+jhActions({save,cvFile,fillCv,toggleMap,radiusInput,radiusDone,addTowns,removeCo});
 // Leaving with unsaved changes asks first (QA T3: ticking a box then ← Review lost it without a word)
 const snap=()=>JSON.stringify([[...document.querySelectorAll('#main input,#main textarea,#main select')].filter(e=>e.type!=='file').map(e=>e.type==='checkbox'||e.type==='radio'?e.checked:e.value),EKC,GEO]);
 let SNAP0=null;

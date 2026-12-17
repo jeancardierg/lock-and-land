@@ -43,7 +43,7 @@ where the table says so.
 | Ollama on your own computer | Scoring and writing letters | Everything it needs, but it never leaves your computer |
 | Gmail, only if you connect it | Reading job alerts and recruiter emails; sending an email application you approved | Google already holds your mailbox. The app sends only the applications you approve, to the recipient you confirm |
 | Telegram, only if you set up phone alerts | When a notice is due | A short notice and the job title, never letter text |
-| OpenStreetMap services (Photon, Overpass, map tiles) | When you search for a place or open the map on Job criteria | The place you type or the map area shown |
+| OpenStreetMap services (Photon, map tiles) | When you search for a place or open the map on Job criteria | The place you type or the map area shown |
 | GitHub | Update checks and downloads | The app version and operating system (in the User-Agent) |
 | ChatGPT (OpenAI) or Grok (xAI), only if you turn on their link and approve them | When you ask them about your jobs | The same as for an AI assistant (next row), through a tunnel you run (Cloudflare or ngrok carry the encrypted traffic). Each one must be approved with a pairing code shown only in the app |
 | An AI assistant (Claude Desktop or another MCP app), only if you connect it | When you ask it about your jobs | What it reads becomes part of your chat with that company (Anthropic for Claude): job titles, ads, scores, letters, your job criteria, and your CV facts only if you switch that on. Never passwords, keys, your contact details or file paths. Changes it asks for wait for your Confirm |

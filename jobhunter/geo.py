@@ -1,7 +1,7 @@
 """Free place search and maps for the Job criteria page. No keys, no accounts, no billing.
 
 - Place search and "what's here?": Photon (photon.komoot.io, OpenStreetMap data), made for search-as-you-type.
-- Towns within a radius of home: the Overpass API (OpenStreetMap).
+- Towns within a radius of home: the GeoNames town list shipped with the app (towns.py), no network.
 - Map tiles: OpenStreetMap's tile server, fetched through this app so each tile is downloaded once and kept.
 
 Every answer is cached in the data folder (cache/geo.json and cache/tiles/), requests are spaced out, and they
@@ -10,7 +10,6 @@ else fails with a clear message; typing a place by hand always works."""
 from __future__ import annotations
 
 import json
-import math
 import threading
 import time
 from pathlib import Path
@@ -21,8 +20,6 @@ from .branding import APP_NAME
 
 UA = f"{APP_NAME.replace(' & ', 'And')}/0.4 (desktop job-search app; https://github.com/jeancardierg/lock-and-land)"
 PHOTON = "https://photon.komoot.io"
-OVERPASS = "https://overpass-api.de/api/interpreter"
-OVERPASS_URLS = [OVERPASS, OVERPASS, "https://overpass.kumi.systems/api/interpreter"]
 TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 DAY = 86400
 PLACE_TYPES = {"city", "town", "village", "municipality", "suburb", "borough", "hamlet", "county", "state",
@@ -83,11 +80,12 @@ def _cached(key: str, max_age: int, fetch):
 
 
 def _get(url: str, service: str, gap: float, **kw) -> requests.Response:
-    with _lock:  # one request at a time per service, spaced out
-        wait = _last.get(service, 0) + gap - time.time()
-        if wait > 0:
-            time.sleep(wait)
-        _last[service] = time.time()
+    with _lock:  # requests to one service are spaced out: book the next free slot, then wait OUTSIDE the lock,
+        slot = max(time.time(), _last.get(service, 0) + gap)  # so a wait for one service never holds up the others
+        _last[service] = slot  # (it used to sleep holding the lock: map tiles waited ~5 s behind a town lookup)
+    wait = slot - time.time()
+    if wait > 0:
+        time.sleep(wait)
     kw.setdefault("timeout", 20)
     r = requests.request(kw.pop("method", "GET"), url, headers={"User-Agent": UA}, **kw)
     r.raise_for_status()
@@ -145,52 +143,17 @@ def reverse(lat: float, lon: float) -> dict | None:
     return _cached(f"r:{lat},{lon}", 90 * DAY, fetch)
 
 
-def _km(lat1, lon1, lat2, lon2) -> float:
-    p = math.pi / 180
-    a = (math.sin((lat2 - lat1) * p / 2) ** 2 +
-         math.cos(lat1 * p) * math.cos(lat2 * p) * math.sin((lon2 - lon1) * p / 2) ** 2)
-    return 12742 * math.asin(math.sqrt(a))
-
-
 def towns(lat: float, lon: float, km: float) -> list[dict]:
-    """Cities and towns (and villages, for small areas) within km of a point, nearest first."""
-    lat, lon, km = round(float(lat), 3), round(float(lon), 3), max(1.0, min(float(km), 150.0))
-    kinds = "city|town|village" if km <= 25 else "city|town"
-    query = (f'[out:json][timeout:25];node["place"~"^({kinds})$"]["name"](around:{int(km * 1000)},{lat},{lon});'
-             "out body 400;")
-
-    def fetch():
-        r = None
-        for i, url in enumerate(OVERPASS_URLS):  # Overpass is often busy (429/502/504): retry, then a mirror
-            try:
-                r = _get(url, "overpass", 1.0 + 2 * i, method="POST", data={"data": query}, timeout=40)
-                break
-            except requests.RequestException:
-                if i == len(OVERPASS_URLS) - 1:
-                    raise
-        out = []
-        for el in r.json().get("elements") or []:
-            t = el.get("tags") or {}
-            name = t.get("name")
-            if not name or "lat" not in el:
-                continue
-            try:
-                pop = int(str(t.get("population") or "0").replace(".", "").replace(",", "").split()[0])
-            except ValueError:
-                pop = 0
-            alt = [t[k] for k in ALT_KEYS if t.get(k)]
-            alt = [x.strip() for a in alt for x in a.split(";") if x.strip() and x.strip() != name]
-            out.append({"name": name, "kind": t.get("place"), "population": pop, "alt": list(dict.fromkeys(alt)),
-                        "km": round(_km(lat, lon, el["lat"], el["lon"]), 1)})
-        out.sort(key=lambda x: x["km"])
-        return out[:300]
-    found = _cached(f"t:{lat},{lon},{int(km)}", 90 * DAY, fetch)
+    """Cities, towns and villages within km of a point, nearest first, from the town list shipped with the app
+    (towns.py). Instant and offline: no Overpass any more (its main server dropped connections and its mirror
+    answered "200 OK" with an error page, so the old lookup waited up to minutes and then failed)."""
+    from . import towns as town_list
+    try:
+        found = town_list.near(lat, lon, km)
+    except town_list.TownsUnavailable as e:
+        raise GeoError(str(e)) from e
     _remember_aliases(found)
     return found
-
-
-ALT_KEYS = ("name:es", "name:ca", "name:eu", "name:gl", "name:en", "short_name", "alt_name", "official_name",
-            "old_name")
 
 
 def _aliases_file() -> Path:
@@ -198,7 +161,7 @@ def _aliases_file() -> Path:
 
 
 def aliases() -> dict[str, list[str]]:
-    """Other names OpenStreetMap gave for towns found on the map (folded name -> names). No network."""
+    """Other names the town list gives for towns found on the map (folded name -> names). No network."""
     try:
         return json.loads(_aliases_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
