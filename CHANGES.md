@@ -52,6 +52,12 @@
     the file pickers say "Choose file" in the app's language; the recovery-key steps no longer mention a button
     that isn't there once the key is saved.
 
+- **"Add the towns in this circle" answers in under a second, offline too.** It asked the free public Overpass
+  map servers, which were down or overloaded: a 100 km circle sat on "Finding towns in the circle…" for about 7
+  minutes and then failed. The towns now come from a list that ships with the app (GeoNames, every place with 1,000+
+  people, city districts left out), so your home point no longer leaves your computer for this. A 100 km circle
+  around Ljubljana finds 117 towns in about 0.1 s (regression test in `tests/test_geo.py`).
+
 - **Fixes from the release-candidate test** (regression tests in `tests/test_qa_dec16_rc2.py`):
   - **The data folder is always a folder of its own.** Choosing a drive (like `F:\`), your user folder or a folder
     that already holds other files now uses a "Lock and Land" folder inside it, in the installer and in the app.

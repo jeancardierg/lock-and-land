@@ -1,6 +1,7 @@
 """Free maps and place search for Job criteria: answers are cached, offline falls back to the cache, and saving a
 map pick keeps the home point and radius."""
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -56,29 +57,60 @@ def test_search_is_cached_and_works_offline_from_cache(home, monkeypatch):
         geo.search("Madrid")
 
 
-def test_towns_nearest_first(home, monkeypatch):
-    def fake(method, url, headers=None, **kw):
-        assert method == "POST" and "around:20000,41.387,2.169" in kw["data"]["data"]
-        return Resp({"elements": [
-            {"lat": 41.54, "lon": 2.10, "tags": {"name": "Sabadell", "place": "city", "population": "216.520"}},
-            {"lat": 41.36, "lon": 2.10, "tags": {"name": "L'Hospitalet de Llobregat", "place": "city"}},
-            {"lat": 41.4, "lon": 2.2, "tags": {"place": "town"}}]})
-    monkeypatch.setattr(requests, "request", fake)
+def _no_network(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("towns must not use the network")
+    monkeypatch.setattr(requests, "request", boom)
+
+
+def test_towns_nearest_first_from_the_built_in_list(home, monkeypatch):
+    _no_network(monkeypatch)
     t = geo.towns(41.3874, 2.1686, 20)
-    assert [x["name"] for x in t] == ["L'Hospitalet de Llobregat", "Sabadell"] and t[1]["population"] == 216520
+    names = [x["name"] for x in t]
+    assert names[0] == "Barcelona" and "L'Hospitalet de Llobregat" in names and "Sabadell" in names
+    assert [x["km"] for x in t] == sorted(x["km"] for x in t) and all(x["km"] <= 20 for x in t)
+    assert not {"Eixample", "Gràcia", "el Raval"} & set(names)  # city districts aren't commuting towns
+    hosp = next(x for x in t if x["name"] == "L'Hospitalet de Llobregat")
+    assert hosp["population"] > 200000 and "l'Hospitalet" in hosp["alt"]
+    assert "l'Hospitalet" in geo.aliases()["l hospitalet de llobregat"]  # ads that shorten the name still match
 
 
-def test_towns_retries_when_overpass_is_busy(home, monkeypatch):
-    tries = []
+def test_towns_100_km_circle_answers_in_seconds_offline(home, monkeypatch):
+    """Dec 2026: a 100 km circle around Ljubljana sat on "Finding towns in the circle..." for 7 minutes, then said
+    the map service didn't answer (every public Overpass server was down or overloaded). The towns now come from
+    the list that ships with the app: no network, and well under the 3 s budget even on a slow CI machine."""
+    _no_network(monkeypatch)
+    t0 = time.perf_counter()
+    t = geo.towns(46.056, 14.506, 100)
+    took = time.perf_counter() - t0
+    names = [x["name"] for x in t]
+    assert took < 3, f"town search took {took:.1f} s"
+    assert names[0] == "Ljubljana" and {"Kranj", "Celje", "Novo Mesto"} <= set(names) and 50 < len(t) <= 300
+    assert all(x["population"] >= 3000 for x in t)  # big circles: towns and cities, not every village
+    assert any(x["population"] < 3000 for x in geo.towns(46.056, 14.506, 20))  # small circles keep villages
 
-    def flaky(method, url, headers=None, **kw):
-        tries.append(url)
-        if len(tries) < 3:
-            raise requests.HTTPError("502 Bad Gateway")
-        return Resp({"elements": [{"lat": 41.45, "lon": 2.24, "tags": {"name": "Badalona", "place": "city"}}]})
-    monkeypatch.setattr(requests, "request", flaky)
-    monkeypatch.setattr(geo.time, "sleep", lambda s: None)
-    assert [t["name"] for t in geo.towns(41.387, 2.169, 15)] == ["Badalona"] and "kumi" in tries[2]
+
+def test_towns_across_the_date_line(home, monkeypatch):
+    _no_network(monkeypatch)
+    assert "Suva" in [x["name"] for x in geo.towns(-18.14, 178.44, 30)]
+    assert geo.towns(0.0, -179.99, 50) == []  # open ocean
+
+
+def test_town_list_keeps_spellings_not_nicknames():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_towns", ROOT / "packaging" / "make_towns.py")
+    mt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mt)
+    line = "\t".join(["3", "Barcelona", "Barcelona", "BCN,Barcelone,Barcino,Ile-de-France,Барселона", "41.38879",
+                      "2.15899", "P", "PPLA", "ES", "", "56", "B", "", "", "1620343", "", "", "Europe/Madrid", "x"])
+    district = line.replace("Barcelona", "Eixample").replace("PPLA", "PPLX")
+    assert list(mt.rows([line, district])) == ["Barcelona\t41.389\t2.159\t1620343\tBarcelone"]
+
+
+def test_towns_missing_list_says_so(home, monkeypatch):
+    monkeypatch.setattr(geo, "Path", lambda *a: Path("/nonexistent/geo.py"))
+    with pytest.raises(geo.GeoError, match="town list"):
+        geo.towns(41.4, 2.2, 10)
 
 
 def test_tiles_cached_and_bounded(home, monkeypatch):

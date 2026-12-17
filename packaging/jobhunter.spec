@@ -13,6 +13,7 @@ datas = [
     (str(ROOT / "config.example.yaml"), "."),
     (str(ROOT / "jobhunter" / "review" / "static"), "jobhunter/review/static"),  # Leaflet map library, bundled
     (str(ROOT / "jobhunter" / "i18n" / "es.json"), "jobhunter/i18n"),  # Spanish for the whole app
+    (str(ROOT / "jobhunter" / "towns.tsv.gz"), "jobhunter"),  # offline town list for the map (GeoNames)
 ]
 # Every page the app serves. A glob, so a new page can't be left out of the build (report.html was, in 0.6.0)
 datas += [(str(p), "jobhunter/review") for p in sorted((ROOT / "jobhunter" / "review").glob("*.html"))]

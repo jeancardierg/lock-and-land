@@ -28,6 +28,9 @@ NATIVE = [
      "https://github.com/sqlcipher/sqlcipher/blob/master/LICENSE.md"),
     ("SQLite (inside SQLCipher)", "3", "Public domain", "https://www.sqlite.org/copyright.html"),
     ("OpenSSL (inside Python and cryptography)", "3", "Apache-2.0", "https://www.openssl.org/source/license.html"),
+    ("GeoNames cities1000 (town list for the map on Job criteria; city districts removed, trimmed)", "2020-03",
+     "CC-BY-4.0, GeoNames (https://www.geonames.org), via the cities-with-1000 npm package (MIT)",
+     "https://creativecommons.org/licenses/by/4.0/"),
     ("Leaflet (map on Job criteria)", "1.9.4", "BSD-2-Clause", "https://github.com/Leaflet/Leaflet/blob/main/LICENSE"),
     ("PyInstaller bootloader", "6", "GPL-2.0-or-later with the bootloader exception (no notice required, named "
      "for completeness)", "https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt"),

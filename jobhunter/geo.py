@@ -1,7 +1,8 @@
 """Free place search and maps for the Job criteria page. No keys, no accounts, no billing.
 
 - Place search and "what's here?": Photon (photon.komoot.io, OpenStreetMap data), made for search-as-you-type.
-- Towns within a radius of home: the Overpass API (OpenStreetMap).
+- Towns within a radius of home: a town list that ships with the app (towns.tsv.gz, GeoNames), so it answers in
+  well under a second, offline too, and the home point never leaves the computer.
 - Map tiles: OpenStreetMap's tile server, fetched through this app so each tile is downloaded once and kept.
 
 Every answer is cached in the data folder (cache/geo.json and cache/tiles/), requests are spaced out, and they
@@ -9,6 +10,7 @@ carry an app User-Agent, as those services' usage policies ask. Offline, cached 
 else fails with a clear message; typing a place by hand always works."""
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import threading
@@ -21,8 +23,6 @@ from .branding import APP_NAME
 
 UA = f"{APP_NAME.replace(' & ', 'And')}/0.4 (desktop job-search app; https://github.com/jeancardierg/lock-and-land)"
 PHOTON = "https://photon.komoot.io"
-OVERPASS = "https://overpass-api.de/api/interpreter"
-OVERPASS_URLS = [OVERPASS, OVERPASS, "https://overpass.kumi.systems/api/interpreter"]
 TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 DAY = 86400
 PLACE_TYPES = {"city", "town", "village", "municipality", "suburb", "borough", "hamlet", "county", "state",
@@ -153,44 +153,28 @@ def _km(lat1, lon1, lat2, lon2) -> float:
 
 
 def towns(lat: float, lon: float, km: float) -> list[dict]:
-    """Cities and towns (and villages, for small areas) within km of a point, nearest first."""
+    """Cities and towns (and villages, for small areas) within km of a point, nearest first. No network: before
+    Dec 2026 this asked the public Overpass servers, which took minutes and then failed when they were busy."""
     lat, lon, km = round(float(lat), 3), round(float(lon), 3), max(1.0, min(float(km), 150.0))
-    kinds = "city|town|village" if km <= 25 else "city|town"
-    query = (f'[out:json][timeout:25];node["place"~"^({kinds})$"]["name"](around:{int(km * 1000)},{lat},{lon});'
-             "out body 400;")
-
-    def fetch():
-        r = None
-        for i, url in enumerate(OVERPASS_URLS):  # Overpass is often busy (429/502/504): retry, then a mirror
-            try:
-                r = _get(url, "overpass", 1.0 + 2 * i, method="POST", data={"data": query}, timeout=40)
-                break
-            except requests.RequestException:
-                if i == len(OVERPASS_URLS) - 1:
-                    raise
-        out = []
-        for el in r.json().get("elements") or []:
-            t = el.get("tags") or {}
-            name = t.get("name")
-            if not name or "lat" not in el:
-                continue
-            try:
-                pop = int(str(t.get("population") or "0").replace(".", "").replace(",", "").split()[0])
-            except ValueError:
-                pop = 0
-            alt = [t[k] for k in ALT_KEYS if t.get(k)]
-            alt = [x.strip() for a in alt for x in a.split(";") if x.strip() and x.strip() != name]
-            out.append({"name": name, "kind": t.get("place"), "population": pop, "alt": list(dict.fromkeys(alt)),
-                        "km": round(_km(lat, lon, el["lat"], el["lon"]), 1)})
-        out.sort(key=lambda x: x["km"])
-        return out[:300]
-    found = _cached(f"t:{lat},{lon},{int(km)}", 90 * DAY, fetch)
-    _remember_aliases(found)
-    return found
-
-
-ALT_KEYS = ("name:es", "name:ca", "name:eu", "name:gl", "name:en", "short_name", "alt_name", "official_name",
-            "old_name")
+    min_pop = 1000 if km <= 25 else 3000  # big circles: towns and cities only, or villages crowd them out
+    dlat, dlon = km / 110.5, km / (111.3 * max(0.01, math.cos(math.radians(lat))))
+    out = []
+    try:  # read as a stream each time (about a second): kept in memory it would cost ~70 MB for a rare click
+        with gzip.open(Path(__file__).with_name("towns.tsv.gz"), "rt", encoding="utf-8") as f:
+            for line in f:
+                name, la, lo, pop, *alt = line.rstrip("\n").split("\t")
+                la, lo = float(la), float(lo)
+                if abs(la - lat) > dlat or abs((lo - lon + 180) % 360 - 180) > dlon or int(pop) < min_pop:
+                    continue
+                d = _km(lat, lon, la, lo)
+                if d <= km:
+                    out.append({"name": name, "population": int(pop), "alt": alt, "km": round(d, 1)})
+    except (OSError, ValueError, EOFError) as e:
+        raise GeoError("The town list is missing from this install. Type your towns by hand, or reinstall") from e
+    out.sort(key=lambda x: x["km"])
+    out = out[:300]
+    _remember_aliases(out)
+    return out
 
 
 def _aliases_file() -> Path:
