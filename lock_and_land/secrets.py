@@ -56,23 +56,28 @@ def get(name: str) -> str | None:
         return _cache[name]
     try:
         kr = _kr()
-        head = kr.get_password(SERVICE, name)
     except KeychainUnavailable:
         return None
+    from . import legacy
+    if legacy.keychain_pending():
+        # Before the move (legacy.move_keychain) an entry from before the rename is the real one: the database was
+        # encrypted with that key, and set() below keeps it current. A stray new-name entry never shadows it.
+        old = legacy.get_old_secret(kr, name)
+        if old is not None:
+            _cache[name] = old
+            return old
+    head = kr.get_password(SERVICE, name)
     if head and head.startswith("chunks:"):
         n = int(head.split(":", 1)[1])
         parts = [kr.get_password(SERVICE, f"{name}#{i}") or "" for i in range(n)]
         head = "".join(parts)
-    if head is None:  # saved before the rename and not moved yet (legacy.move_keychain)
-        from . import legacy
-        head = legacy.get_old_secret(kr, name)
     _cache[name] = head
     return head
 
 
 def set(name: str, value: str) -> None:  # noqa: A001 - mirrors keyring's API
     kr = _kr()
-    _delete(name, old_too=False)  # a copy from before the rename stays until the move (a rollback still finds it)
+    _delete(name, old_too=False)
     value = value or ""
     if len(value) <= CHUNK:
         kr.set_password(SERVICE, name, value)
@@ -81,6 +86,9 @@ def set(name: str, value: str) -> None:  # noqa: A001 - mirrors keyring's API
         for i, p in enumerate(parts):
             kr.set_password(SERVICE, f"{name}#{i}", p)
         kr.set_password(SERVICE, name, f"chunks:{len(parts)}")
+    from . import legacy
+    if legacy.keychain_pending() and legacy.get_old_secret(kr, name) is not None:
+        legacy.mirror_to_old(kr, name)  # before the move the old entry stays current too (a rollback reads it)
     _cache[name] = value
 
 

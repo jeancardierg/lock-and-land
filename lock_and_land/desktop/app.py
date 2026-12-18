@@ -292,18 +292,24 @@ class Tray:
             except Exception as e:
                 log.info("rename: saved sites: %s", e)
 
-            def db_check():
-                from lock_and_land import secrets, sqldb
+            def db_check():  # the database must open with the key as it now stands under the new name
+                from lock_and_land import sqldb
                 from lock_and_land.config import DATA
-                secrets.clear_cache()
                 db = db_file(DATA)
-                if db.exists():
-                    c = sqldb.connect(db, timeout=10)
+                if db.exists() and sqldb.enabled():
+                    import keyring
+                    key = legacy.get_new_secret(keyring, "DB_KEY")
+                    if not key:
+                        raise RuntimeError("no DB_KEY under the new name")
+                    c = sqldb.sqlite.connect(str(db), timeout=10)
                     try:
+                        sqldb._keyed(c, key)
                         c.execute("SELECT count(*) FROM sqlite_master").fetchone()
                     finally:
                         c.close()
-            legacy.move_keychain(names, db_check)
+            if legacy.move_keychain(names, db_check):
+                from lock_and_land import secrets
+                secrets.clear_cache()
         except Exception as e:
             log.warning("rename: keychain: %s", e)
 

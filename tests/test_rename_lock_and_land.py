@@ -276,14 +276,32 @@ def test_keychain_move_resumes_after_crash(pc, kc, monkeypatch):
     assert {kc[("lock-and-land", n)] for n in "ABC"} == {"a", "b", "c"} and not [k for k in kc if k[0] == OLD]
 
 
-def test_secrets_keep_the_old_copy_until_moved(kc):
+def test_secrets_keep_the_old_copy_until_moved(pc, kc):
     from lock_and_land import secrets
     kc[(OLD, "TELEGRAM_BOT_TOKEN")] = "old"
     assert secrets.get("TELEGRAM_BOT_TOKEN") == "old"
-    secrets.set("TELEGRAM_BOT_TOKEN", "new")  # e.g. a token refresh before the move: a rollback still has one
-    assert kc[("lock-and-land", "TELEGRAM_BOT_TOKEN")] == "new" and kc[(OLD, "TELEGRAM_BOT_TOKEN")] == "old"
+    secrets.set("TELEGRAM_BOT_TOKEN", "x" * 2000)  # e.g. a token refresh before the move: a rollback still has it
+    secrets.clear_cache()
+    assert secrets.get("TELEGRAM_BOT_TOKEN") == "x" * 2000
+    assert legacy.get_old_secret(keyring.get_keyring(), "TELEGRAM_BOT_TOKEN") == "x" * 2000
+    assert legacy.get_new_secret(keyring.get_keyring(), "TELEGRAM_BOT_TOKEN") == "x" * 2000
     secrets.delete("TELEGRAM_BOT_TOKEN")  # Forget / Delete everything: gone from both
-    assert not [k for k in kc if k[1] == "TELEGRAM_BOT_TOKEN"]
+    assert not [k for k in kc if k[1].startswith("TELEGRAM_BOT_TOKEN")]
+
+
+def test_stray_new_key_never_shadows_the_database_key(pc, kc):
+    """CI upgrade check, 18 Dec 2026: a DB_KEY already under the new name (left by an earlier fresh start) was read
+    instead of the key the old database is encrypted with, so the database would not open after the update."""
+    from lock_and_land import secrets
+    kc[(OLD, "DB_KEY")] = "real"
+    kc[("lock-and-land", "DB_KEY")] = "stray"
+    assert secrets.get("DB_KEY") == "real"
+    _folder_done()
+    checked = []
+    res = legacy.move_keychain(["DB_KEY"], lambda: checked.append(legacy.get_new_secret(keyring.get_keyring(), "DB_KEY")))
+    assert res["ok"] and checked == ["real"] and kc[("lock-and-land", "DB_KEY")] == "real"
+    secrets.clear_cache()
+    assert secrets.get("DB_KEY") == "real" and (OLD, "DB_KEY") not in kc
 
 
 # ---------------- queues, prefs, entries ----------------

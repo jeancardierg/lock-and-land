@@ -375,10 +375,31 @@ def _raw_entries(kr, service: str, name: str) -> dict[str, str]:
     return out
 
 
+def keychain_pending() -> bool:
+    """True until move_keychain() has finished (also on a new install, where there is simply nothing old)."""
+    return load_state().get("keychain") != "done"
+
+
+def _replace_raw(kr, service: str, name: str, entries: dict[str, str]) -> None:
+    from keyring.errors import PasswordDeleteError
+    for k in _raw_entries(kr, service, name):
+        try:
+            kr.delete_password(service, k)
+        except PasswordDeleteError:
+            pass
+    for k, v in entries.items():
+        kr.set_password(service, k, v)
+
+
+def mirror_to_old(kr, name: str) -> None:
+    """secrets.set() before the move: the old entry gets the new value too, so both always agree."""
+    _replace_raw(kr, OLD_SERVICE, name, _raw_entries(kr, NEW, name))
+
+
 def move_keychain(names: list[str], db_check=None) -> dict | None:
-    """Copy each entry from the old keychain service to the new one, read it back, check the database opens with
-    the copied key (db_check), then delete the old entries. Runs only after the data folder has moved. Repeats
-    safely: a name already set in the new service is kept as it is (it was saved after the update, so it is newer)."""
+    """Copy each entry from the old keychain service to the new one (the old one is the real one until now, see
+    secrets.get), read it back, check the database opens with the copied key (db_check), then delete the old
+    entries. Runs only after the data folder has moved. Repeats safely."""
     st = load_state()
     if st.get("folder") != "done" or st.get("keychain") == "done":
         return None
@@ -392,10 +413,8 @@ def move_keychain(names: list[str], db_check=None) -> dict | None:
             if e:
                 olds[n] = e
         for n, entries in olds.items():
-            if _raw_entries(keyring, NEW, n):
-                continue
-            for k, v in entries.items():
-                keyring.set_password(NEW, k, v)
+            if _raw_entries(keyring, NEW, n) != entries:
+                _replace_raw(keyring, NEW, n, entries)
             if _raw_entries(keyring, NEW, n) != entries:
                 raise RuntimeError(f"the copy of {n} in the keychain doesn't read back the same")
             res["copied"] += 1
@@ -421,6 +440,14 @@ def move_keychain(names: list[str], db_check=None) -> dict | None:
 def get_old_secret(kr, name: str) -> str | None:
     """Read fallback while the keychain move hasn't happened: the old service, chunks joined."""
     e = _raw_entries(kr, OLD_SERVICE, name)
+    head = e.get(name)
+    if head and head.startswith("chunks:"):
+        return "".join(e.get(f"{name}#{i}", "") for i in range(int(head.split(":", 1)[1])))
+    return head
+
+
+def get_new_secret(kr, name: str) -> str | None:
+    e = _raw_entries(kr, NEW, name)
     head = e.get(name)
     if head and head.startswith("chunks:"):
         return "".join(e.get(f"{name}#{i}", "") for i in range(int(head.split(":", 1)[1])))
