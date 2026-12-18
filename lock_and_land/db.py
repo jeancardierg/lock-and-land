@@ -5,6 +5,7 @@ import re
 import unicodedata
 from . import sqldb
 from . import sqldb as sqlite3  # Row / IntegrityError from the same driver as the connection
+from .legacy import db_file
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -100,7 +101,7 @@ def _iso_date(v: Any) -> str:
 
 class DB:
     def __init__(self, path: str | Path | None = None):
-        self.path = Path(path) if path else DATA / "lock-and-land.db"
+        self.path = Path(path) if path else db_file(DATA)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqldb.connect(self.path, check_same_thread=False, timeout=30)
         self.conn.row_factory = sqlite3.Row
@@ -118,7 +119,7 @@ class DB:
     def shared(cls, path: str | Path | None = None) -> "DB":
         """This thread's open DB for the file (workers and the review page reuse it instead of reopening the
         encrypted database for every tick and request)."""
-        p = str(Path(path) if path else DATA / "lock-and-land.db")
+        p = str(Path(path) if path else db_file(DATA))
         cache = getattr(_local, "dbs", None)
         if cache is None:
             cache = _local.dbs = {}

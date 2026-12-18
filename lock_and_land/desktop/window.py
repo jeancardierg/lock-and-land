@@ -306,7 +306,11 @@ def _read_prefs_file(f: Path) -> dict:
         p = json.loads(Path(f).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return p if isinstance(p, dict) else {}
+    if not isinstance(p, dict):
+        return {}
+    from lock_and_land import legacy
+    legacy.fix_prefs(p, drop=False)  # choices saved before the rename (legacy.py)
+    return p
 
 
 _PREFS_LOCK = threading.Lock()  # the tray, the IPC threads and the window's bridge threads all save prefs

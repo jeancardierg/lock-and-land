@@ -31,6 +31,8 @@ import time
 from pathlib import Path
 
 from . import updater
+from . import legacy
+from .legacy import db_file
 
 log = logging.getLogger(__name__)
 
@@ -407,7 +409,8 @@ def view_extra(cfg: dict) -> dict:
             "progress": dict(PROGRESS),
             "install_on_quit": bool(st.get("install_on_quit")) and bool(ready(cfg)),
             "updated": st.get("updated") or {}, "failed": st.get("failed") or {},
-            "installing": p.get("to") if p.get("status") == "installing" else ""}
+            "installing": p.get("to") if p.get("status") == "installing" else "",
+            "renamed": legacy.notice()}
 
 
 # ---------------- install ----------------
@@ -415,7 +418,7 @@ def view_extra(cfg: dict) -> dict:
 def _schema_version() -> int | None:
     from . import sqldb
     from .config import DATA
-    db = DATA / "lock-and-land.db"
+    db = db_file(DATA)
     if not db.exists():
         return None
     try:

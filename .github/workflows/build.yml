@@ -112,6 +112,33 @@ jobs:
       - name: SHA256 checksum
         shell: pwsh
         run: Get-ChildItem dist\LockAndLand-setup-*.exe | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Tee-Object dist\SHA256SUMS-windows.txt
+      # An install from before the rename (the public v0.6.5 installer, hash-checked) with a sample database, key and
+      # choices: the new installer and one start of the app must move all of it to the new names by themselves.
+      - name: Upgrade check (an install from before the rename moves over)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $py = ".build-venv\Scripts\python.exe"
+          $old = Join-Path $env:RUNNER_TEMP "LockAndLand-setup-0.6.5.exe"
+          Invoke-WebRequest https://github.com/jeancardierg/lock-and-land/releases/download/v0.6.5/LockAndLand-setup-0.6.5.exe -OutFile $old
+          $h = (Get-FileHash $old -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "9aa8f16e3b72e6610b7635809f8dd712be6683cddadd9891966e5765fc802aa1") { throw "v0.6.5 installer hash mismatch: $h" }
+          $p = Start-Process $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $p.WaitForExit()
+          if ($p.ExitCode) { throw "v0.6.5 setup exited with $($p.ExitCode)" }
+          & $py packaging\upgrade_test.py prepare; if ($LASTEXITCODE) { throw "prepare failed" }
+          $setup = (Get-ChildItem dist\LockAndLand-setup-*.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS' -PassThru; $p.WaitForExit()
+          if ($p.ExitCode) { throw "setup exited with $($p.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\lock-and-land\LockAndLand.exe" -ArgumentList "--tray" -PassThru
+          & $py packaging\upgrade_test.py wait; $waited = $LASTEXITCODE
+          Start-Sleep 3
+          if ($app.HasExited) { Write-Host "::error::the app exited during the upgrade check ($($app.ExitCode))" }
+          Stop-Process -Name LockAndLand -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          Get-Content "$env:LOCALAPPDATA\lock-and-land\data\lock-and-land.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if ($waited) { exit 1 }
+          & $py packaging\upgrade_test.py check; if ($LASTEXITCODE) { exit 1 }
+          if ($app.HasExited -and $app.ExitCode) { exit 1 }
       - name: Installer check (silent install, then a silent update that relaunches the app, as the updater runs it)
         shell: pwsh
         timeout-minutes: 5

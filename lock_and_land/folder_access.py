@@ -2,7 +2,7 @@
 
 - Linux and macOS: the folder is set to mode 700 (only your user) whenever it is group- or world-readable. A
   default umask of 022 would otherwise let other accounts on the same computer read your CV and letters.
-- Windows: a folder inside your user profile (the default, %LOCALAPPDATA%\lock-and-land) is already private. A folder
+- Windows: a folder inside your user profile (the default, %LOCALAPPDATA%\\lock-and-land) is already private. A folder
   you picked elsewhere (for example D:\\lock-and-land) inherits the drive's permissions, which on a second drive let
   every signed-in user read it, so it gets an owner-only list: you and SYSTEM, inheritance from the drive removed.
   Done once per folder (data/.private-acl remembers it); `icacls` ships with Windows and needs no admin rights.

@@ -16,6 +16,7 @@ from . import fields
 from .. import secrets
 from ..errors import describe
 from ..config import load_config
+from ..legacy import db_file
 from ..i18n import t as tr
 
 log = logging.getLogger(__name__)
@@ -532,7 +533,7 @@ def retire(body: dict = Body(...)) -> dict:
     path = body.get("path") or ""
     if path not in C.legacy_candidates() and path not in C.legacy_candidates_with_secrets():
         from pathlib import Path
-        if not (Path(path) / "data" / "lock-and-land.db").exists():
+        if not db_file(Path(path) / "data").exists():
             raise HTTPException(400, tr("Not an older Lock & Land folder"))
     return C.retire_legacy(path)
 

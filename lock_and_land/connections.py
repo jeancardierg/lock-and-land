@@ -17,6 +17,7 @@ import requests
 from . import secrets, sqldb, telegram_setup
 from .errors import describe
 from .config import DATA, HOME, ROOT, app_config_dir, env, load_config
+from .legacy import db_file
 
 log = logging.getLogger(__name__)
 _gmail_cache: dict = {"t": 0.0, "v": None}
@@ -747,7 +748,7 @@ def restore_key(text: str) -> dict:
     k = "".join(c for c in text.lower() if c in "0123456789abcdef")
     if len(k) != 64:
         raise ValueError("A recovery key has 64 hex characters")
-    db = DATA / "lock-and-land.db"
+    db = db_file(DATA)
     if db.exists() and not sqldb.is_plain(db):
         c = sqldb.sqlite.connect(str(db))
         c.execute(f"PRAGMA key = \"x'{k}'\"")
@@ -775,18 +776,18 @@ def encrypt_all() -> dict:
 # ---------------- importing an older install ----------------
 
 def legacy_candidates() -> list[str]:
-    """Older source installs (folders with config.yaml + data/lock-and-land.db), newest first."""
+    """Older source installs (folders with config.yaml + their database, legacy.OLD_SOURCE_FOLDERS), newest first."""
+    from .legacy import OLD_SOURCE_FOLDERS
     seen, out = set(), []
-    pats = ["*/jobhunter-v3", "*/jobhunter", "jobhunter-v3", "jobhunter", "*/*/jobhunter-v3"]
-    for pat in pats:
+    for pat in OLD_SOURCE_FOLDERS:
         for p in Path.home().glob(pat):
             try:
-                if (p / "data" / "lock-and-land.db").exists() and p.resolve() != HOME.resolve() and p not in seen:
+                if db_file(p / "data").exists() and p.resolve() != HOME.resolve() and p not in seen:
                     seen.add(p)
                     out.append(p)
             except OSError:
                 continue
-    out.sort(key=lambda p: (p / "data" / "lock-and-land.db").stat().st_mtime, reverse=True)
+    out.sort(key=lambda p: db_file(p / "data").stat().st_mtime, reverse=True)
     return [str(p) for p in out]
 
 
@@ -800,10 +801,10 @@ def import_install(src: str | Path, wipe_secrets: bool = False) -> dict:
     letters. Secrets from its .env / token.json / credentials.json go to the keychain. The old folder is left
     working unless wipe_secrets=True (then its secret files are overwritten and deleted). Queues are not copied."""
     src = Path(src)
-    if not (src / "data" / "lock-and-land.db").exists():
+    if not db_file(src / "data").exists():
         raise FileNotFoundError(f"No data/lock-and-land.db in {src}")
-    if (DATA / "lock-and-land.db").exists():
-        raise FileExistsError(f"{DATA / 'lock-and-land.db'} already exists; not overwriting it")
+    if db_file(DATA).exists():
+        raise FileExistsError(f"{db_file(DATA)} already exists; not overwriting it")
     HOME.mkdir(parents=True, exist_ok=True)
     (HOME / "data").mkdir(exist_ok=True)
     copied = []
@@ -812,11 +813,15 @@ def import_install(src: str | Path, wipe_secrets: bool = False) -> dict:
             shutil.copytree(src / d, HOME / d, ignore=shutil.ignore_patterns("Singleton*", "*.lock", "lockfile"))
             copied.append(d)
     for f in COPY_FILES:
-        if (src / f).exists() and not (HOME / f).exists():
+        if f == "data/lock-and-land.db" and not (src / f).exists():
+            s_f = db_file(src / "data")  # an older install's database file name
+        else:
+            s_f = src / f
+        if s_f.exists() and not (HOME / f).exists():
             if f.endswith(".db"):
-                _copy_db(src / f, HOME / f)
+                _copy_db(s_f, HOME / f)
             else:
-                shutil.copy2(src / f, HOME / f)
+                shutil.copy2(s_f, HOME / f)
             copied.append(f)
     sec = secrets.import_legacy(src / ".env", src / "data" / "token.json", src / "data" / "credentials.json",
                                 wipe_files=wipe_secrets)
@@ -1001,7 +1006,7 @@ def status(refresh: bool = False) -> dict:
             setup_needed.append(s["key"])
     if db["health"].get("ok") is False:
         setup_needed.insert(0, "db")
-    if not (DATA / "lock-and-land.db").exists() and legacy_candidates():
+    if not db_file(DATA).exists() and legacy_candidates():
         setup_needed.append("import")
     from . import master
     if not master.exists():
@@ -1019,7 +1024,7 @@ def status(refresh: bool = False) -> dict:
         "telegram": telegram_setup.state(tg), "notify": notify_prefs(cfg), "review_links": review_links_state(cfg),
         "updates": _updates_view(cfg), "listing": {"check": listing.enabled(cfg)},
         "database": db, "disk": disk_encryption(refresh=refresh), "ollama": ollama_state(cfg),
-        "legacy": legacy_candidates() if not (DATA / "lock-and-land.db").exists() else [],
+        "legacy": legacy_candidates() if not db_file(DATA).exists() else [],
         "legacy_secret_files": [p for p in legacy_candidates_with_secrets()],
         "setup_needed": setup_needed, "can_restart": RESTART_HOOK is not None, "cv_problem": cv_problem(cfg),
         "last_move": _last_move(), "recovery_saved": recovery_saved(), "criteria_done": criteria.done(cfg),

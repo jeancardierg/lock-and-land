@@ -8,6 +8,7 @@ import sys
 import time
 
 from .config import DATA, HOME, load_config
+from .legacy import db_file
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "migrate":
         from .config import DATA as D
         from .migrate import migrate
-        print(json.dumps(migrate(D / "lock-and-land.db"), indent=2))
+        print(json.dumps(migrate(db_file(D)), indent=2))
     elif args.cmd == "connections":
         from . import connections
         print(json.dumps(connections.status(refresh=True), indent=2, default=str))

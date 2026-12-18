@@ -35,10 +35,15 @@ def current_home() -> Path:
         except OSError:
             pass
         if sys.platform == "win32":
-            return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "lock-and-land"
-        if sys.platform == "darwin":
-            return Path.home() / "Library" / "Application Support" / "lock-and-land"
-        return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "lock-and-land"
+            d = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "lock-and-land"
+        elif sys.platform == "darwin":
+            d = Path.home() / "Library" / "Application Support" / "lock-and-land"
+        else:
+            d = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "lock-and-land"
+        if has_app_data(d):
+            return d
+        from .. import legacy
+        return legacy.old_home() or d  # an install from before the rename that hasn't moved yet
     return Path(__file__).resolve().parents[2]  # running from source: the source folder
 
 
@@ -62,7 +67,7 @@ def request(src: Path, dst: Path, mode: str) -> dict:
         raise ValueError("That is already the data folder")
     if mode == "move" and src in dst.parents and is_dedicated(src):
         raise ValueError("The new folder can't be inside the current data folder")
-    if mode == "move" and (dst / "data" / "lock-and-land.db").exists():
+    if mode == "move" and has_app_data(dst):
         raise ValueError("That folder already has Lock & Land data: choose 'Use that folder' instead, or pick an empty one")
     if mode == "use" and not (dst / "config.yaml").exists():
         raise ValueError("No Lock & Land data (config.yaml) in that folder: choose 'Move my data there' instead")

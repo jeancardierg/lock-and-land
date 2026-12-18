@@ -63,13 +63,16 @@ def get(name: str) -> str | None:
         n = int(head.split(":", 1)[1])
         parts = [kr.get_password(SERVICE, f"{name}#{i}") or "" for i in range(n)]
         head = "".join(parts)
+    if head is None:  # saved before the rename and not moved yet (legacy.move_keychain)
+        from . import legacy
+        head = legacy.get_old_secret(kr, name)
     _cache[name] = head
     return head
 
 
 def set(name: str, value: str) -> None:  # noqa: A001 - mirrors keyring's API
     kr = _kr()
-    delete(name)
+    _delete(name, old_too=False)  # a copy from before the rename stays until the move (a rollback still finds it)
     value = value or ""
     if len(value) <= CHUNK:
         kr.set_password(SERVICE, name, value)
@@ -82,6 +85,10 @@ def set(name: str, value: str) -> None:  # noqa: A001 - mirrors keyring's API
 
 
 def delete(name: str) -> None:
+    _delete(name)
+
+
+def _delete(name: str, old_too: bool = True) -> None:
     _cache.pop(name, None)
     try:
         kr = _kr()
@@ -100,6 +107,9 @@ def delete(name: str) -> None:
             kr.delete_password(SERVICE, name)
         except PasswordDeleteError:
             pass
+    if old_too:
+        from . import legacy
+        legacy.delete_old_secret(kr, name)  # a copy from before the rename must not come back
 
 
 def has(name: str) -> bool:

@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from lock_and_land.branding import APP_NAME
+from lock_and_land.legacy import db_file
 
 _PAUSE_LOCK = threading.Lock()  # tray clicks can overlap; the pause file is written or removed by one at a time
 
@@ -80,6 +81,16 @@ def main(argv: list[str] | None = None) -> int:
         if old is not None or not restarting:
             from lock_and_land.desktop import single
             held = old or single.acquire(move.current_home() / "data")
+            if held is not None and (getattr(sys, "frozen", False) or os.environ.get("LOCK_AND_LAND_APP")):
+                # nobody else uses it: an install from before the rename gets the new folder and file names
+                # (legacy.py). Windows can't rename a folder with a file open in it, so the lock is let go first.
+                held.release()
+                from lock_and_land import legacy
+                try:
+                    legacy.move_folder(move.current_home())
+                except Exception as e:  # never block a start on it: the app keeps the old names for now
+                    log.warning("rename: %s", e)
+                held = single.acquire(move.current_home() / "data")
             if held is not None:  # nobody else uses it: data at a drive root (older installs) moves to a subfolder
                 move.request_lift()
                 held.release()  # Tray.run takes the lock of the data folder it ends up using
@@ -235,7 +246,8 @@ class Tray:
                 return 0
         except Exception as e:
             log.exception("update start check: %s", e)
-        first_run = not (HOME / "data" / "lock-and-land.db").exists()
+        first_run = not db_file(HOME / "data").exists()
+        self._rename_leftovers()
         from lock_and_land.desktop.window import WindowManager
         self.win = WindowManager(DATA, enabled=(cfg.get("desktop") or {}).get("window", True) is not False)
         connections.RESTART_HOOK = self.restart
@@ -266,6 +278,34 @@ class Tray:
         elif not self.quiet:
             threading.Timer(1.0, lambda: self.win.open("/")).start()
         return self._tray()
+
+    def _rename_leftovers(self) -> None:
+        """legacy.py: the start-at-login and Claude Desktop entries (they name the program's path) and, once the
+        data folder has moved, the keychain entries (checked against the database before the old ones go)."""
+        from lock_and_land import connections, legacy
+        legacy.early()
+        try:
+            names = connections.keychain_names()
+            try:
+                from lock_and_land import accounts
+                names += [accounts.PREFIX + site for site in accounts.index()]
+            except Exception as e:
+                log.info("rename: saved sites: %s", e)
+
+            def db_check():
+                from lock_and_land import secrets, sqldb
+                from lock_and_land.config import DATA
+                secrets.clear_cache()
+                db = db_file(DATA)
+                if db.exists():
+                    c = sqldb.connect(db, timeout=10)
+                    try:
+                        c.execute("SELECT count(*) FROM sqlite_master").fetchone()
+                    finally:
+                        c.close()
+            legacy.move_keychain(names, db_check)
+        except Exception as e:
+            log.warning("rename: keychain: %s", e)
 
     def _start_server(self) -> None:
         """No web server: the window reaches the pages through a private pipe/socket (desktop/ipc.py)."""

@@ -1,3 +1,21 @@
+# v0.7.1: one name, Lock & Land, everywhere (Dec 2026)
+
+- **The app now uses its own name inside too.** The program is `LockAndLand.exe` in
+  `%LOCALAPPDATA%\Programs\lock-and-land`, the data folder is `lock-and-land` (`%LOCALAPPDATA%` on Windows,
+  `~/Library/Application Support` on macOS, `~/.local/share` on Linux), the keychain entries are under
+  `lock-and-land`, the database is `data/lock-and-land.db` and the start-at-login entry, the Mac app id
+  (`app.lock-and-land`) and the code itself (`lock_and_land`) follow. Nothing to do for you: update in
+  Configuration > Updates as usual.
+- **How your install moves over.** The update installs the new program and removes the old one. The first start runs
+  on your data exactly where it was, so if the update has to be undone, the version you had finds everything in
+  place. Once the update has proven healthy, the next start renames the data folder and the files in it (a folder
+  you picked yourself keeps its place and name), copies each keychain entry, reads it back and checks the database
+  opens with it before the old entry goes, carries waiting background tasks, your saved filters and window choices
+  over, and fixes the start-at-login and Claude Desktop entries. Each step can repeat, so a power cut halfway just
+  continues at the next start. Configuration > Updates says where your data folder is now. Old backups keep their
+  names and stay restorable. On a Mac, macOS may ask once to allow keychain access.
+- Regression tests: `tests/test_rename_lock_and_land.py` (and a build check that the old name never comes back).
+
 # v0.7.0: Linux, AI assistants and who-hires-you filters (Dec 2026)
 
 - **Fixed: the towns in your commute radius never filled in.** "Finding towns in the circle" asked a busy free map

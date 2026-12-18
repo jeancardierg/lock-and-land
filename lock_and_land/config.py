@@ -14,6 +14,8 @@ from typing import Any
 
 import yaml
 
+from .home_folder import has_app_data
+
 log = logging.getLogger(__name__)
 
 FROZEN = bool(getattr(sys, "frozen", False))  # running from the packaged desktop app (PyInstaller)
@@ -51,7 +53,10 @@ def _home() -> Path:
                 return Path(txt).expanduser()
         except OSError:
             pass
-        return default_home()
+        if has_app_data(default_home()):
+            return default_home()
+        from . import legacy
+        return legacy.old_home() or default_home()  # an install from before the rename that hasn't moved yet
     return ROOT
 
 

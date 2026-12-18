@@ -66,6 +66,17 @@ def _queue(name: str, file: str) -> Huey:
         _usable_queue(DATA / file)
     except Exception as e:  # never block start-up on the check itself
         log.warning("queue check %s: %s", file, e)
+    try:  # waiting tasks queued under the name from before the rename (legacy.py)
+        if (DATA / file).exists() and (DATA / file).stat().st_size:
+            from . import legacy
+            c = sqldb.connect(DATA / file, timeout=10)
+            try:
+                if legacy.fix_queue_names(c):
+                    log.info("queue %s: waiting tasks carried over to the new name", file)
+            finally:
+                c.close()
+    except Exception as e:
+        log.warning("queue rename %s: %s", file, e)
     return Huey(name, storage_class=EncryptedSqliteStorage, filename=str(DATA / file), utc=False)
 
 

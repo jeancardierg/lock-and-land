@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import sqldb
 from .config import DATA
+from .legacy import OLD_DB, backup_prefixes, db_file
 from .errors import one_line
 
 log = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ def backups() -> list[dict]:
     if not d.exists():
         return []
     out = []
-    for p in sorted(d.glob("lock-and-land-*.db"), reverse=True):
+    found = {p for pre in backup_prefixes() for p in d.glob(pre + "*.db")}  # older ones keep their old names
+    for p in sorted(found, key=lambda p: _stamp(p.name), reverse=True):
         out.append({"name": p.name, "bytes": p.stat().st_size,
                     "date": datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")})
     return out
@@ -80,7 +82,7 @@ _writing_lock = threading.Lock()
 
 
 def daily(force: bool = False, path: Path | None = None) -> dict:
-    path = Path(path or DATA / "lock-and-land.db")
+    path = Path(path or db_file(DATA))
     if not path.exists():
         return {"skipped": "no database yet"}
     if not force and not due():
@@ -127,7 +129,7 @@ def _prune_replaced() -> None:
     def stamp(f: Path) -> str:
         return f.name.split(".replaced-")[1][:15]  # YYYYMMDD-HHMMSS
 
-    files = list(DATA.glob("lock-and-land.db.replaced-*"))
+    files = list(DATA.glob("lock-and-land.db.replaced-*")) + list(DATA.glob(OLD_DB + ".replaced-*"))
     newest = max(map(stamp, files), default="")
     for f in files:
         if stamp(f) != newest:
@@ -137,8 +139,16 @@ def _prune_replaced() -> None:
                 log.info("could not delete %s: %s", f.name, e)
 
 
+def _stamp(name: str) -> str:
+    """YYYYMMDD[-HHMM].db, whichever name prefix the backup has (lock-and-land-, or the one from before the rename)."""
+    for pre in backup_prefixes():
+        if name.startswith(pre):
+            return name[len(pre):]
+    return name
+
+
 def _day(name: str) -> str:
-    return name[len("lock-and-land-"):len("lock-and-land-") + 8]   # lock-and-land-YYYYMMDD[-HHMM].db
+    return _stamp(name)[:8]   # lock-and-land-YYYYMMDD[-HHMM].db
 
 
 def to_rotate(names: list[str], needed: set[str] = frozenset(), today: str | None = None) -> list[str]:
@@ -146,7 +156,7 @@ def to_rotate(names: list[str], needed: set[str] = frozenset(), today: str | Non
     of each of the last KEEP days that have a backup (today counts as one), and the ones still `needed`."""
     today = today or datetime.now().strftime("%Y%m%d")
     keep, days, today_n = set(needed), [], 0
-    for n in sorted(names, reverse=True):
+    for n in sorted(names, key=_stamp, reverse=True):
         d = _day(n)
         if d == today and today_n < KEEP_TODAY:
             keep.add(n)
@@ -155,7 +165,7 @@ def to_rotate(names: list[str], needed: set[str] = frozenset(), today: str | Non
             days.append(d)
             if len(days) <= KEEP:
                 keep.add(n)
-    return [n for n in sorted(names, reverse=True) if n not in keep]
+    return [n for n in sorted(names, key=_stamp, reverse=True) if n not in keep]
 
 
 def _needed() -> set[str]:
@@ -210,7 +220,7 @@ def run_pending_restore() -> dict | None:
         return None
     name = p.read_text(encoding="utf-8").strip()
     src = _dir() / name
-    dst = DATA / "lock-and-land.db"
+    dst = db_file(DATA)
     if not src.exists():
         p.unlink(missing_ok=True)
         log.error("restore: %s is gone", name)

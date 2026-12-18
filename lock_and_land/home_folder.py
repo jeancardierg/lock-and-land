@@ -43,7 +43,8 @@ def is_root(p: Path) -> bool:
 
 def has_app_data(p: Path) -> bool:
     p = Path(p)
-    return (p / "config.yaml").is_file() or (p / "data" / "lock-and-land.db").is_file()
+    from .legacy import db_file
+    return (p / "config.yaml").is_file() or db_file(p / "data").is_file()
 
 
 def is_dedicated(p: str | Path) -> bool:

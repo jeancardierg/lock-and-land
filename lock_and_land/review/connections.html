@@ -411,6 +411,7 @@ function updHtml(u){
   if(why) return h+`<p class="muted"><small>${why}</small></p>`;
   const mb=n=>(n/1048576).toFixed(1)+' MB', pr=u.progress||{};
   if(u.updated&&u.updated.to===u.current&&Date.now()/1000-u.updated.at<7*86400) h+=`<p>${pill('ok','⟦Updated⟧')} ⟦Updated from⟧ ${esc(u.updated.from)} ⟦to⟧ <b>${esc(u.current)}</b>.</p>`;
+  if(u.renamed) h+=`<p>${pill('ok','⟦Moved⟧')} ⟦Moved to the new Lock &amp; Land folders and names. Data folder:⟧ <code>${esc(u.renamed)}</code></p>`;
   if(u.failed&&u.failed.version) h+=`<p class="warn"><small>${u.failed.rolled_back?'⟦The update to⟧ '+esc(u.failed.version)+' ⟦did not start properly, so the version you had was put back.⟧':u.failed.manual?'⟦The update to⟧ '+esc(u.failed.version)+' ⟦is not starting properly. Reinstall the version you had from the download page; your data is kept.⟧':'⟦The update to⟧ '+esc(u.failed.version)+' ⟦did not install. Nothing changed.⟧'}</small></p>`;
   if(u.available){
     let act='';

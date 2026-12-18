@@ -1340,5 +1340,7 @@
  "within 25 km": "a menos de 25 km",
  "within 50 km": "a menos de 50 km",
  "within my radius (${P.home_km} km)": "dentro de mi radio (${P.home_km} km)",
- "${j.km} km from home": "a ${j.km} km de casa"
+ "${j.km} km from home": "a ${j.km} km de casa",
+ "Moved": "Trasladado",
+ "Moved to the new Lock &amp; Land folders and names. Data folder:": "Trasladado a las nuevas carpetas y nombres de Lock &amp; Land. Carpeta de datos:"
 }

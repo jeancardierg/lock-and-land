@@ -195,7 +195,8 @@ def _app_setup(cfg: dict) -> dict:
         pass
     try:
         from .config import DATA
-        db = DATA / "lock-and-land.db"
+        from .legacy import db_file
+        db = db_file(DATA)
         out["database_mb"] = round(db.stat().st_size / 1024 / 1024, 1) if db.exists() else 0
     except Exception:
         pass

@@ -1,7 +1,9 @@
 ﻿; Inno Setup script: per-user install, no admin rights. Built by packaging\build_windows.ps1.
 #ifndef AppVersion
-  #define AppVersion "0.7.0"
+  #define AppVersion "0.7.1"
 #endif
+; legacy: the internal name from before 0.7.1 (lock_and_land/legacy.py). Remove with it in 0.7.3.
+#define OldName "jobhunter"
 
 [Setup]
 AppId={{6E1F3B2A-9C4D-4F7E-8A51-2B7C0D9E4F31}
@@ -10,6 +12,8 @@ AppVerName=Lock & Land {#AppVersion}
 AppVersion={#AppVersion}
 AppPublisher=Lock & Land (personal)
 DefaultDirName={localappdata}\Programs\lock-and-land
+; an update from before the rename installs into the new folder too (the old one is removed below)
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
@@ -55,9 +59,11 @@ Source: "..\dist\lock-and-land\*"; DestDir: "{app}"; Flags: ignoreversion recurs
 Source: "..\build\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
+; the program folder from before the rename (your data folder is elsewhere and is moved by the app itself)
+Type: filesandordirs; Name: "{localappdata}\Programs\{#OldName}"
 ; shortcuts from before the rename
-Type: files; Name: "{userprograms}\lock_and_land.lnk"
-Type: files; Name: "{userdesktop}\lock_and_land.lnk"
+Type: files; Name: "{userprograms}\{#OldName}.lnk"
+Type: files; Name: "{userdesktop}\{#OldName}.lnk"
 
 [Icons]
 Name: "{userprograms}\Lock & Land"; Filename: "{app}\LockAndLand.exe"
@@ -85,6 +91,23 @@ begin
   Result := ExpandConstant('{userappdata}\lock-and-land\home.txt');
 end;
 
+{ legacy: where an install from before the rename keeps its pointer. The new pointer starts out naming the same
+  data folder; the app moves that folder to the new name itself, once the update has proven healthy. }
+function OldPointerFile(): String;
+begin
+  Result := ExpandConstant('{userappdata}\{#OldName}\home.txt');
+end;
+
+{ legacy: the old program must not keep running from the folder that is about to be removed. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{cmd}'), '/C taskkill /IM {#OldName}.exe /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{cmd}'), '/C taskkill /IM lockandland-mcp.exe /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
 procedure InitializeWizard();
 var
   Existing: AnsiString;
@@ -92,7 +115,11 @@ var
 begin
   Def := ExpandConstant('{localappdata}\lock-and-land');
   if LoadStringFromFile(PointerFile(), Existing) then
-    Def := Trim(String(Existing));
+    Def := Trim(String(Existing))
+  else if LoadStringFromFile(OldPointerFile(), Existing) then
+    Def := Trim(String(Existing))
+  else if DirExists(ExpandConstant('{localappdata}\{#OldName}')) then
+    Def := ExpandConstant('{localappdata}\{#OldName}');
   DataPage := CreateInputDirPage(wpSelectDir, CustomMessage('DataTitle'), CustomMessage('DataQuestion'),
     CustomMessage('DataHint'), False, '');
   DataPage.Add('');
@@ -101,7 +128,8 @@ end;
 
 function HasAppData(Dir: String): Boolean;
 begin
-  Result := FileExists(AddBackslash(Dir) + 'config.yaml') or FileExists(AddBackslash(Dir) + 'data\lock-and-land.db');
+  Result := FileExists(AddBackslash(Dir) + 'config.yaml') or FileExists(AddBackslash(Dir) + 'data\lock-and-land.db')
+    or FileExists(AddBackslash(Dir) + 'data\{#OldName}.db');
 end;
 
 function DirHasFiles(Dir: String): Boolean;
