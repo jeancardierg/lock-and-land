@@ -8,11 +8,11 @@ one process. There is no web server and no network port.
 |---|---|
 | App window | pywebview (WebView2 on Windows, WebKit on macOS, the system's WebKitGTK on Linux). Its pages call the app's routes in-process through a private named pipe (Windows) or Unix socket (macOS, Linux), protected by a random key in the data folder. Nothing listens on TCP. |
 | Schedule | Built in: fetch every 3 h, letters every 2 min, recruiter mail every 30 min, sign-in check every 6 h. An overdue fetch runs a minute after start. Tray > Pause stops it. |
-| Start at login | HKCU Run key (Windows), LaunchAgent `app.jobhunter.tray` (macOS), `~/.config/autostart/jobhunter.desktop` pointing at the AppImage file (Linux). Tray > Start at login. |
-| Linux AppImage | Python and every Python package are inside; GTK, WebKitGTK, AppIndicator (tray, via PyGObject) and the keychain (Secret Service) are the desktop's own (packaging/jobhunter.spec drops PyInstaller's GTK copies). It runs from a temporary mount, so a restart, start at login and the updater start the AppImage file (`$APPIMAGE`, jobhunter/hostenv.py), and system programs don't get the bundle's `LD_LIBRARY_PATH`. The updater copies the new AppImage next to the old one and swaps the two at quit; the old one stays as a hidden `.previous` for a rollback. |
+| Start at login | HKCU Run key (Windows), LaunchAgent `app.lock-and-land.tray` (macOS), `~/.config/autostart/lock-and-land.desktop` pointing at the AppImage file (Linux). Tray > Start at login. |
+| Linux AppImage | Python and every Python package are inside; GTK, WebKitGTK, AppIndicator (tray, via PyGObject) and the keychain (Secret Service) are the desktop's own (packaging/lock-and-land.spec drops PyInstaller's GTK copies). It runs from a temporary mount, so a restart, start at login and the updater start the AppImage file (`$APPIMAGE`, lock_and_land/hostenv.py), and system programs don't get the bundle's `LD_LIBRARY_PATH`. The updater copies the new AppImage next to the old one and swaps the two at quit; the old one stays as a hidden `.previous` for a rollback. |
 | Closing and quitting | The window's X asks: **Minimise to tray** (keeps working in the background) or **Quit**, with Remember my choice (change it in Tray > When I close the window). Quit asks whether to close Ollama too (only if it is running), stops background work at once, and shows a 10 s **Stopping** countdown with **Quit now** if something is still running; then it force-closes. An email being sent always finishes first. Half-done jobs go back to their queue. |
 | Sign-ins and settings | The Configuration page. An amber tray icon means something needs you. |
-| CLI | `jobhunter.exe doctor`, `jobhunter.exe gmail-auth --force`, `jobhunter.exe import <folder>` ... (same commands as `python -m jobhunter`) |
+| CLI | `LockAndLand.exe doctor`, `LockAndLand.exe gmail-auth --force`, `LockAndLand.exe import <folder>` ... (same commands as `python -m lock_and_land`) |
 
 The only network traffic is outgoing: job sources, Gmail and Telegram if you set them up, and Ollama on your own
 computer (`localhost:11434` by default). Gmail OAuth (the advanced option) opens a one-off sign-in page in your
@@ -21,8 +21,8 @@ browser, which is gone as soon as Google sends you back.
 ## Where things live
 | What | Where |
 |---|---|
-| Secrets (Gmail app password or OAuth token, job-source keys, Telegram token, database key) | Windows Credential Manager / macOS Keychain / Secret Service on Linux (GNOME Keyring, KWallet), service `jobhunter` |
-| Settings, CVs, facts, letters, logs | The data folder: `%LOCALAPPDATA%\jobhunter` on Windows (movable on Configuration > Data folder), `~/Library/Application Support/jobhunter` on macOS, `~/.local/share/jobhunter` on Linux |
+| Secrets (Gmail app password or OAuth token, job-source keys, Telegram token, database key) | Windows Credential Manager / macOS Keychain / Secret Service on Linux (GNOME Keyring, KWallet), service `lock-and-land` |
+| Settings, CVs, facts, letters, logs | The data folder: `%LOCALAPPDATA%\lock-and-land` on Windows (movable on Configuration > Data folder), `~/Library/Application Support/lock-and-land` on macOS, `~/.local/share/lock-and-land` on Linux |
 | Databases (jobs, vectors, queues, backups) | The data folder, encrypted with SQLCipher 4 (AES-256), key in the keychain |
 
 **Recovery key:** Configuration > Database encryption > Show recovery key. Put it in a password manager. Without it a

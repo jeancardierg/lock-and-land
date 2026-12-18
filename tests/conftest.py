@@ -6,13 +6,13 @@ import tempfile
 from pathlib import Path
 
 _fixtures = Path(__file__).resolve().parent / "fixtures"
-_home = Path(tempfile.mkdtemp(prefix="jobhunter-test-home-"))
+_home = Path(tempfile.mkdtemp(prefix="lock-and-land-test-home-"))
 # Tests always use the fictional sample profile and CVs in tests/fixtures (Alex Example), never your own files,
 # so they give the same result on every machine and in CI. config.example.yaml is the config.
 for d in ("cv", "facts"):
     shutil.copytree(_fixtures / d, _home / d)
-os.environ["JOBHUNTER_HOME"] = str(_home)
-os.environ.setdefault("JOBHUNTER_LANG", "en")  # tests check English text whatever the computer's language
+os.environ["LOCK_AND_LAND_HOME"] = str(_home)
+os.environ.setdefault("LOCK_AND_LAND_LANG", "en")  # tests check English text whatever the computer's language
 
 import keyring  # noqa: E402
 from keyring.backend import KeyringBackend  # noqa: E402
@@ -44,8 +44,8 @@ keyring.set_keyring(MemoryKeyring())
 # Tests never reach the internet (compliance audit 12 Dec 2026, finding 14): a test that forgets to fake a job site,
 # map tiles or an update check fails here instead of quietly sending a request from CI or the developer's PC.
 # Only connections to this computer's own loopback addresses (and local sockets) pass.
-# JOBHUNTER_TEST_NETWORK=1 lifts it for a deliberate live check.
-if os.environ.get("JOBHUNTER_TEST_NETWORK") != "1":
+# LOCK_AND_LAND_TEST_NETWORK=1 lifts it for a deliberate live check.
+if os.environ.get("LOCK_AND_LAND_TEST_NETWORK") != "1":
     import ipaddress  # noqa: E402
     import socket  # noqa: E402
 

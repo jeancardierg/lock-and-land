@@ -6,30 +6,30 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from jobhunter import accounts, secrets
+from lock_and_land import accounts, secrets
 
 ROOT = Path(__file__).resolve().parents[1]
-H = {"X-Jobhunter": "1"}
+H = {"X-Lock-And-Land": "1"}
 SITE = "acme.wd3.myworkdayjobs.com"
 
 
 def test_no_form_filling_code_or_playwright_left():
-    assert importlib.util.find_spec("jobhunter.browser") is None
-    from jobhunter import tasks
+    assert importlib.util.find_spec("lock_and_land.browser") is None
+    from lock_and_land import tasks
     assert set(tasks.QUEUES) == {"main", "gpu"}
     for f in ("requirements.txt", "requirements-app.txt"):
         assert "playwright" not in (ROOT / f).read_text(encoding="utf-8").lower()
-    assert "collect_data_files(\"playwright\")" not in (ROOT / "packaging" / "jobhunter.spec").read_text(encoding="utf-8")
-    from jobhunter.review.app import app
+    assert "collect_data_files(\"playwright\")" not in (ROOT / "packaging" / "lock-and-land.spec").read_text(encoding="utf-8")
+    from lock_and_land.review.app import app
     paths = {getattr(r, "path", "") for r in app.routes}
     assert not [p for p in paths if "/account/" in p or p.endswith("/refill") or "/connections/browser" in p]
-    page = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    page = (ROOT / "lock_and_land" / "review" / "index.html").read_text(encoding="utf-8")
     assert "Approve &amp; fire" not in page and "account/create" not in page
 
 
 @pytest.fixture
 def saved(monkeypatch):
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     secrets.set(accounts.PREFIX + SITE, "Old-Pass-123")
     secrets.set(accounts.INDEX, json.dumps({SITE: {"email": "me@example.com", "company": "Acme",
                                                    "status": "created", "added": "2026-11-23"}}))
@@ -40,7 +40,7 @@ def saved(monkeypatch):
 
 
 def test_saved_passwords_are_shown_all_at_once_after_the_popup_then_forgotten(saved):
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
     rows = c.get("/api/accounts", headers=H).json()["accounts"]
     assert rows == [{"site": SITE, "email": "me@example.com", "company": "Acme", "status": "created",
@@ -61,18 +61,18 @@ def test_saved_passwords_are_shown_all_at_once_after_the_popup_then_forgotten(sa
 
 
 def test_password_panel_copies_as_secret_and_nothing_saves_new_passwords():
-    page = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
-    assert "copyText(ACCTS[k].password,true)" in page and "window.jhCopy(t,secret)" in page
+    page = (ROOT / "lock_and_land" / "review" / "index.html").read_text(encoding="utf-8")
+    assert "copyText(ACCTS[k].password,true)" in page and "window.llCopy(t,secret)" in page
     assert "Show all saved site passwords" in page and "I have saved them: forget them" in page
     # the empty Waiting tab still shows the panel (it used to be reachable only with jobs waiting)
     assert 'Nothing is waiting for you.</div>⟧\'+\'<div id="accts"></div>\';loadAccounts()' in page
-    for f in (ROOT / "jobhunter").rglob("*.py"):
+    for f in (ROOT / "lock_and_land").rglob("*.py"):
         src = f.read_text(encoding="utf-8")
         assert "secrets.set(PREFIX" not in src and "secrets.set(accounts.PREFIX" not in src, f
 
 
 def test_handoff_text_adds_only_answered_questions():
-    from jobhunter.review.app import handoff_text
+    from lock_and_land.review.app import handoff_text
     assert handoff_text("Dear team", []) == "Dear team"
     out = handoff_text("Dear team", [{"question": "Notice period?", "answer": "One month"},
                                      {"question": "Salary?", "answer": "", "needs_jean": True}])

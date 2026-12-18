@@ -3,15 +3,15 @@ from datetime import datetime
 
 import pytest
 
-from jobhunter import connections as C
-from jobhunter import notify
+from lock_and_land import connections as C
+from lock_and_land import notify
 
 
 @pytest.fixture
 def sent(monkeypatch):
     out = []
     monkeypatch.setattr(notify, "_deliver", lambda cfg, ch, t, b, path="/": out.append((ch, t, b)) or True)
-    from jobhunter.config import DATA
+    from lock_and_land.config import DATA
     for f in (notify.QUEUE, notify.STATE):
         (DATA / f).unlink(missing_ok=True)
     yield out
@@ -69,9 +69,9 @@ def test_quiet_hours_hold_then_release(sent, monkeypatch):
 
 def test_save_settings_api(sent):
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     body = {"events": {"recruiter": {"desktop": "hourly", "telegram": "off"}}, "strong_score": 85,
             "digest_time": "07:30", "quiet_hours": {"enabled": True, "start": "23:00", "end": "07:00"}}
     r = c.post("/api/connections/notify", json=body, headers=h)
@@ -91,8 +91,8 @@ def test_save_settings_api(sent):
 
 
 def test_tick_announces_once_and_not_on_first_run(sent, monkeypatch):
-    from jobhunter import tasks
-    from jobhunter.db import DB, now
+    from lock_and_land import tasks
+    from lock_and_land.db import DB, now
     import tempfile, os
     db = DB(os.path.join(tempfile.mkdtemp(), "t.db"))
     monkeypatch.setattr(tasks, "_ctx", lambda: (cfg(strong_score=80), db))

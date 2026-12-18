@@ -1,5 +1,5 @@
 """AI assistants (Claude Desktop and other MCP clients): what the tools return, what they never return, proposals
-that wait for you, the lockandland-mcp helper's protocol, and the Claude Desktop settings file."""
+that wait for you, the lock-and-land-mcp helper's protocol, and the Claude Desktop settings file."""
 from __future__ import annotations
 
 import io
@@ -7,19 +7,19 @@ import json
 
 import pytest
 
-from jobhunter import assistant as A
-from jobhunter import assistant_clients as clients
-from jobhunter import assistant_spec as spec
-from jobhunter import mcp_stdio
+from lock_and_land import assistant as A
+from lock_and_land import assistant_clients as clients
+from lock_and_land import assistant_spec as spec
+from lock_and_land import mcp_stdio
 
 from .test_phase2 import cfg_for_tests, client, db, fake, job, ready  # noqa: F401
 
 
 @pytest.fixture
 def api(client):  # noqa: F811
-    """The routes as the app window calls them (local Host, X-Jobhunter header)."""
+    """The routes as the app window calls them (local Host, X-Lock-And-Land header)."""
     from fastapi.testclient import TestClient
-    return TestClient(client[1].app, base_url="http://localhost", headers={"X-Jobhunter": "1"}), client[1]
+    return TestClient(client[1].app, base_url="http://localhost", headers={"X-Lock-And-Land": "1"}), client[1]
 
 
 @pytest.fixture
@@ -171,7 +171,7 @@ def test_pending_proposals_are_capped(on, db, fake, tmp_path, monkeypatch):  # n
 def test_tool_route_returns_refusals_as_errors(on, api):  # noqa: F811
     c, _ = api
     r = c.post("/api/assistant/tools/get_job", json={"args": {"job_id": 424242}},
-               headers={"X-Lockandland-Client": "Cursor<script>"})
+               headers={"X-Lock-And-Land-Client": "Cursor<script>"})
     assert r.status_code == 200 and "no job" in r.json()["error"]
     assert A.recent_calls()[0]["client"] == "Cursorscript"
     assert c.post("/api/assistant/tools/app_status", json={}).json()["result"]["app"] == "Lock & Land"
@@ -179,7 +179,7 @@ def test_tool_route_returns_refusals_as_errors(on, api):  # noqa: F811
 
 def test_switching_on_asks_natively(on, api, monkeypatch):  # noqa: F811
     c, _ = api
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     on["assistant"] = {"enabled": False}
     monkeypatch.setattr(confirm, "ask", lambda q, d="": False)
     assert c.post("/api/assistant/settings", json={"enabled": True}).status_code == 403
@@ -243,8 +243,8 @@ def test_helper_reaches_the_app_through_the_pipe(tmp_path, on, monkeypatch):
     import sys
     if sys.platform == "win32":
         pytest.skip("named-pipe variant runs on Windows builds")
-    from jobhunter.desktop import ipc
-    from jobhunter.review.app import app
+    from lock_and_land.desktop import ipc
+    from lock_and_land.review.app import app
     srv = ipc.Server(tmp_path, app)
     try:
         relay = mcp_stdio.Relay()
@@ -259,7 +259,7 @@ def test_helper_reaches_the_app_through_the_pipe(tmp_path, on, monkeypatch):
 def test_helper_imports_stay_light():
     import subprocess
     import sys
-    code = ("import sys, jobhunter.mcp_stdio; heavy=[m for m in ('fastapi','sqlcipher3','numpy','jobhunter.db') "
+    code = ("import sys, lock_and_land.mcp_stdio; heavy=[m for m in ('fastapi','sqlcipher3','numpy','lock-and-land.db') "
             "if m in sys.modules]; print(heavy)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert out.stdout.strip() == "[]", out.stderr
@@ -276,7 +276,7 @@ def test_connect_keeps_other_servers_and_backs_up(tmp_path, monkeypatch):
     data = json.loads(f.read_text(encoding="utf-8"))
     assert data["theme"] == "dark" and data["mcpServers"]["other"] == {"command": "x"}
     e = data["mcpServers"]["lock-and-land"]
-    assert e["env"]["JOBHUNTER_HOME"] and out["backups"]
+    assert e["env"]["LOCK_AND_LAND_HOME"] and out["backups"]
     assert clients.status()["connected"] is True
     clients.disconnect()
     data = json.loads(f.read_text(encoding="utf-8"))

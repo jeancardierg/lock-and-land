@@ -188,8 +188,8 @@ assistant asks for a key instead of signing in, make an **Access key** on the sa
 
 | What | Where |
 |---|---|
-| Passwords and keys (Gmail app password, Telegram token, source keys, database key) | Windows Credential Manager, macOS Keychain or the Linux keychain (Secret Service: GNOME Keyring, KWallet), service `jobhunter` |
-| Settings (`config.yaml`), CV, facts profile, letters, tailored CVs (`applications/`), logs | The data folder: `%LOCALAPPDATA%\jobhunter` on Windows (you can move it on Configuration → Data folder), `~/Library/Application Support/jobhunter` on macOS, `~/.local/share/jobhunter` on Linux |
+| Passwords and keys (Gmail app password, Telegram token, source keys, database key) | Windows Credential Manager, macOS Keychain or the Linux keychain (Secret Service: GNOME Keyring, KWallet), service `lock-and-land` |
+| Settings (`config.yaml`), CV, facts profile, letters, tailored CVs (`applications/`), logs | The data folder: `%LOCALAPPDATA%\lock-and-land` on Windows (you can move it on Configuration → Data folder), `~/Library/Application Support/lock-and-land` on macOS, `~/.local/share/lock-and-land` on Linux |
 | Jobs database | The data folder, encrypted with SQLCipher (AES-256) |
 
 None of this leaves your computer unless you send it: emails go out only after you approve them, Report a problem sends only what you preview, and update checks just download a file from GitHub without sending anything about you. Don't put the data folder in a public or shared sync folder.

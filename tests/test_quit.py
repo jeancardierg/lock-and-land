@@ -7,7 +7,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from jobhunter import shutdown
+from lock_and_land import shutdown
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +17,7 @@ def _reset():
     yield
     shutdown.STOP.clear()
     shutdown._running.clear()
-    from jobhunter import connections as C
+    from lock_and_land import connections as C
     C.QUIT_HOOK = C.QUIT_STATUS = C.QUIT_NOW_HOOK = None
 
 
@@ -48,14 +48,14 @@ def test_countdown_rules():
 
 
 def test_stop_flag_counts_as_pause_everywhere():
-    from jobhunter import llm, pipeline, tasks
+    from lock_and_land import llm, pipeline, tasks
     assert not tasks.paused() and not pipeline._paused() and not llm._paused()
     shutdown.STOP.set()
     assert tasks.paused() and pipeline._paused() and llm._paused()
 
 
 def test_letter_stream_stops_when_quitting():
-    from jobhunter import llm
+    from lock_and_land import llm
 
     class Resp:
         def iter_lines(self):
@@ -75,7 +75,7 @@ def test_letter_stream_stops_when_quitting():
 
 
 def test_fetch_stops_without_waiting_for_slow_boards(monkeypatch):
-    from jobhunter import sources
+    from lock_and_land import sources
     gate = threading.Event()
 
     def slow(cfg):
@@ -98,7 +98,7 @@ def test_fetch_stops_without_waiting_for_slow_boards(monkeypatch):
 
 def test_running_tasks_are_tracked():
     from huey import MemoryHuey
-    from jobhunter import tasks
+    from lock_and_land import tasks
     q = MemoryHuey("t", immediate=True)
     tasks._track_running(q)
     seen = []
@@ -123,8 +123,8 @@ class FakeWin:
 
 
 def _tray(monkeypatch, grace=0.6):
-    from jobhunter import hardware
-    from jobhunter.desktop.app import Tray
+    from lock_and_land import hardware
+    from lock_and_land.desktop.app import Tray
     tr = Tray()
     tr.GRACE, tr.SHOW_AFTER = grace, 0.2
     tr.win = FakeWin()
@@ -155,7 +155,7 @@ def test_quit_force_closes_after_the_countdown(monkeypatch):
 
 
 def test_quit_now_and_email_send(monkeypatch):
-    from jobhunter import connections as C
+    from lock_and_land import connections as C
     tr, exits, _ = _tray(monkeypatch, grace=30)
     shutdown.task_started("gpu:1", "gpu_tick")
     done = threading.Event()
@@ -181,8 +181,8 @@ def test_quit_now_and_email_send(monkeypatch):
 
 
 def test_ollama_question_and_close(monkeypatch):
-    from jobhunter import hardware
-    from jobhunter.desktop import confirm
+    from lock_and_land import hardware
+    from lock_and_land.desktop import confirm
     tr, exits, released = _tray(monkeypatch)
     asked = []
     monkeypatch.setattr(hardware, "ollama_running", lambda host, timeout=1.5: True)
@@ -192,8 +192,8 @@ def test_ollama_question_and_close(monkeypatch):
 
 
 def test_no_ollama_question_when_it_isnt_running(monkeypatch):
-    from jobhunter import hardware
-    from jobhunter.desktop import confirm
+    from lock_and_land import hardware
+    from lock_and_land.desktop import confirm
     tr, exits, released = _tray(monkeypatch)
     monkeypatch.setattr(hardware, "ollama_running", lambda host, timeout=1.5: False)
     monkeypatch.setattr(confirm, "choose", lambda *a, **k: pytest.fail("asked"))
@@ -202,8 +202,8 @@ def test_no_ollama_question_when_it_isnt_running(monkeypatch):
 
 
 def test_stopping_page_and_api():
-    from jobhunter import connections as C
-    from jobhunter.review.app import app
+    from lock_and_land import connections as C
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://127.0.0.1")
     assert c.get("/api/app/stopping").json() == {"quitting": False}
     page = c.get("/stopping").text
@@ -212,15 +212,15 @@ def test_stopping_page_and_api():
     C.QUIT_HOOK = lambda: called.append("quit")
     C.QUIT_NOW_HOOK = lambda: called.append("now")
     C.QUIT_STATUS = lambda: {"remaining": 7, "sending": 0}
-    assert c.post("/api/app/quit", headers={"X-Jobhunter": "1"}).json() == {"ok": True}
-    assert c.post("/api/app/quit-now", headers={"X-Jobhunter": "1"}).json() == {"ok": True}
+    assert c.post("/api/app/quit", headers={"X-Lock-And-Land": "1"}).json() == {"ok": True}
+    assert c.post("/api/app/quit-now", headers={"X-Lock-And-Land": "1"}).json() == {"ok": True}
     assert c.get("/api/app/stopping").json() == {"quitting": True, "remaining": 7, "sending": 0}
     time.sleep(0.1)
     assert sorted(called) == ["now", "quit"]
 
 
 def test_stopping_page_in_spanish():
-    from jobhunter.review.pages import render
+    from lock_and_land.review.pages import render
     html = render("stopping.html", "es")
     assert "Salir ya" in html and "Deteniendo Lock &amp; Land" in html
 
@@ -246,7 +246,7 @@ def _wait(pred):
 
 
 def test_window_x_asks_then_remembers(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     b = window.Bridge(tmp_path)
     b._win = FakeWebview()
     assert b._on_closing() is False  # stays open and asks
@@ -259,7 +259,7 @@ def test_window_x_asks_then_remembers(tmp_path):
 
 
 def test_window_x_without_remember_and_fallbacks(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     b = window.Bridge(tmp_path)
     b._win = FakeWebview()
     assert b.close_choice("tray", False) and window.close_action(tmp_path) is None
@@ -274,7 +274,7 @@ def test_window_x_without_remember_and_fallbacks(tmp_path):
 
 
 def test_window_x_quit_when_the_app_is_gone(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     b = window.Bridge(tmp_path)
     b._win = FakeWebview()
     assert b.close_choice("quit", True) and window.close_action(tmp_path) == "quit"
@@ -282,21 +282,21 @@ def test_window_x_quit_when_the_app_is_gone(tmp_path):
 
 
 def test_close_prompt_in_spanish():
-    from jobhunter.desktop.window import close_prompt_js
+    from lock_and_land.desktop.window import close_prompt_js
     js = close_prompt_js("es")
     assert "Recordar mi elecci" in js and "Minimizar a la bandeja" in js and "Salir" in js
 
 
 def test_backup_never_left_half_written(tmp_path, monkeypatch):
-    from jobhunter import backup, sqldb
+    from lock_and_land import backup, sqldb
     monkeypatch.setattr(backup, "_dir", lambda: tmp_path / "backups")
-    db = tmp_path / "jobhunter.db"
+    db = tmp_path / "lock-and-land.db"
     c = sqldb.connect(db)
     c.execute("create table t(x)")
     c.commit()
     c.close()
     (tmp_path / "backups").mkdir()
-    (tmp_path / "backups" / "jobhunter-20260101-0000.db.part").write_bytes(b"cut off")
+    (tmp_path / "backups" / "lock-and-land-20260101-0000.db.part").write_bytes(b"cut off")
     out = backup.daily(force=True, path=db)
     names = sorted(p.name for p in (tmp_path / "backups").iterdir())
     assert out["backup"] in names and not any(n.endswith(".part") for n in names)

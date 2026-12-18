@@ -1,7 +1,7 @@
 """Ads shorten and translate town names; your commute area should still recognise them."""
 import json
 
-from jobhunter import geo, places, rules
+from lock_and_land import geo, places, rules
 
 CFG = {"rules": {"home_cities": ["barcelona", "l'hospitalet de llobregat", "sant cugat del vallès", "girona",
                                  "esplugues de llobregat", "santa coloma de gramenet", "el prat de llobregat"]}}

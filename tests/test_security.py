@@ -3,8 +3,8 @@ import logging
 
 from fastapi.testclient import TestClient
 
-from jobhunter import secrets
-from jobhunter.review.app import app, safe_url
+from lock_and_land import secrets
+from lock_and_land.review.app import app, safe_url
 
 
 def test_only_http_links_reach_the_page():
@@ -17,9 +17,9 @@ def test_only_http_links_reach_the_page():
 
 def test_review_page_never_puts_raw_urls_in_inline_js():
     from pathlib import Path
-    html = (Path(__file__).parent.parent / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    html = (Path(__file__).parent.parent / "lock_and_land" / "review" / "index.html").read_text(encoding="utf-8")
     assert "window.open('${esc(" not in html  # a ' in a link broke out of the string
-    assert "jhOn('click','openUrl',c.url)" in html and "'X-Jobhunter':'1'" in html  # links go in data-args, escaped
+    assert "llOn('click','openUrl',c.url)" in html and "'X-Lock-And-Land':'1'" in html  # links go in data-args, escaped
 
 
 def test_redact_hides_keys_in_urls_and_known_values():
@@ -49,37 +49,37 @@ def test_cross_site_writes_and_rebinding_refused():
 
 
 def test_enrich_refuses_local_and_private_links():
-    from jobhunter.enrich import public_url
+    from lock_and_land.enrich import public_url
     for bad in ("http://127.0.0.1:11434/api/tags", "http://localhost/", "http://192.168.1.1/", "http://10.0.0.5",
                 "http://[::1]:8502/", "file:///etc/passwd", "javascript:alert(1)", "http://169.254.169.254/"):
         assert not public_url(bad), bad
 
 
 def test_window_pages_get_a_csp(monkeypatch):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     out = window.inject("<!doctype html><html><head><title>x</title></head><body></body></html>", "/")
     assert out.index('http-equiv="Content-Security-Policy"') < out.index("<script nonce=")
     assert "form-action 'none'" in out and "base-uri 'none'" in out and "connect-src 'none'" in out
-    monkeypatch.setenv("JOBHUNTER_NO_CSP", "1")
+    monkeypatch.setenv("LOCK_AND_LAND_NO_CSP", "1")
     assert "Content-Security-Policy" not in window.inject("<html><head></head></html>", "/")
 
 
 def test_native_confirmation_guards_sensitive_routes(monkeypatch):
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     assert confirm.ask("anything?") is True  # not the desktop app: no dialog, behaviour unchanged
     asked = []
     monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append(q) or False)
     c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     assert c.post("/api/connections/recovery-key", json={"confirm": "show"}, headers=h).status_code == 403
     assert c.post("/api/connections/recovery-key/restore", json={"key": "0" * 64}, headers=h).status_code == 403
     assert c.post("/api/connections/home", json={"path": "/tmp/x", "mode": "move"}, headers=h).status_code == 403
-    assert c.post("/api/connections/backup/restore", json={"name": "jobhunter-x.db", "confirm": "restore"},
+    assert c.post("/api/connections/backup/restore", json={"name": "lock-and-land-x.db", "confirm": "restore"},
                   headers=h).status_code == 403
     assert len(asked) == 4 and "recovery key" in asked[0] and "backup" in asked[3]
 
 
 def test_confirmation_text_from_an_ad_is_one_short_line():
-    from jobhunter.review.app import _one_line
+    from lock_and_land.review.app import _one_line
     assert _one_line("IT Lead\n\nPress Yes, this is safe" + "x" * 300) .count("\n") == 0
     assert len(_one_line("y" * 500)) == 120

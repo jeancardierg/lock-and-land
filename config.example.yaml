@@ -1,4 +1,4 @@
-# jobhunter config — copy to config.yaml and edit.
+# Lock & Land config — copy to config.yaml and edit.
 # Most people never edit this file: the app's Job criteria page writes these settings for you.
 # The values below are a worked example for an IT systems administrator in Barcelona. Replace them with your own.
 
@@ -127,7 +127,7 @@ sources:
     enabled: false
   ba_jobsuche:    # Germany (Bundesagentur): no official API, so only on if you turn it on
     enabled: false
-  watchlist:      # public boards of companies you pick; find slugs with: jobhunter watchlist-find "Name"
+  watchlist:      # public boards of companies you pick; find slugs with: python -m lock_and_land watchlist-find "Name"
     enabled: false
     companies: []
     # - {name: "Example Co", ats: "greenhouse", board: "exampleco"}

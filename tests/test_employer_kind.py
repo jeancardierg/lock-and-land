@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from jobhunter import employer_kind as ek
-from jobhunter import fit, pipeline
-from jobhunter.i18n.display import tx
-from jobhunter.schemas import JobFacts, Salary
+from lock_and_land import employer_kind as ek
+from lock_and_land import fit, pipeline
+from lock_and_land.i18n.display import tx
+from lock_and_land.schemas import JobFacts, Salary
 
 from .fixtures.employer_kinds import ADS
 from .test_phase2 import EXTRACTED, cfg_for_tests, client, db, fake, job  # noqa: F401
@@ -80,9 +80,9 @@ def test_source_hints_and_ai():
 
 
 def test_type_hints_from_job_sites():
-    from jobhunter.sources.base import type_hints
-    from jobhunter.sources.jobtech import _hints
-    from jobhunter.sources.nav import engagement_hints
+    from lock_and_land.sources.base import type_hints
+    from lock_and_land.sources.jobtech import _hints
+    from lock_and_land.sources.nav import engagement_hints
     assert type_hints("Contract", "Himalayas") == {"freelance": [2, "Himalayas: contract"]}
     assert type_hints(["Full-Time", "Freelance"], "Jobicy") == {"freelance": [3, "Jobicy: freelance"]}
     assert type_hints("full_time", "Remotive") == {}
@@ -94,7 +94,7 @@ def test_type_hints_from_job_sites():
 
 
 def test_ba_jobsuche_temp_agency_hint(monkeypatch):
-    from jobhunter.sources import ba_jobsuche
+    from lock_and_land.sources import ba_jobsuche
     a = {"stellenangebotsTitel": "Admin", "firma": "Nordwerk GmbH", "referenznummer": "1",
          "datumErsteVeroeffentlichung": "2026-12-09"}
     b = dict(a, firma="Flex Personal GmbH", referenznummer="2")
@@ -237,25 +237,25 @@ def test_older_jobs_are_tagged_once_without_ai(db, tmp_path):  # noqa: F811
 
 def test_all_jobs_shows_badges_and_corrections_work(client, db, fake, tmp_path, monkeypatch):  # noqa: F811
     c, rv = client
-    from jobhunter.review import connections
+    from lock_and_land.review import connections
     calls = []
     monkeypatch.setattr(connections, "reapply_employer_settings", lambda company=None: calls.append(company))
     db.upsert_job(job(**ETT_AD))
     jid = db.jobs()[0]["id"]
     pipeline.tag_kinds(db, cfg_for_tests(tmp_path))
-    row = c.get("/api/jobs", headers={"X-Jobhunter": "1"}).json()["jobs"][0]
+    row = c.get("/api/jobs", headers={"X-Lock-And-Land": "1"}).json()["jobs"][0]
     assert row["kinds"][0]["tag"] == "ett" and row["kinds"][0]["why"].startswith("ETT: company name")
     r = c.post(f"/api/jobs/{jid}/kind", json={"employer": "none", "freelance": True, "scope": "job"},
-               headers={"X-Jobhunter": "1"})
+               headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 200 and [k["tag"] for k in r.json()["kinds"]] == ["freelance"] and calls == [""]
     kind = json.loads(db.job(jid)["kind_json"])
     assert kind["user"] == {"employer": "none", "freelance": True} and kind["employer"] is None
-    assert c.post(f"/api/jobs/{jid}/kind", json={"employer": "boss"}, headers={"X-Jobhunter": "1"}).status_code == 400
+    assert c.post(f"/api/jobs/{jid}/kind", json={"employer": "boss"}, headers={"X-Lock-And-Land": "1"}).status_code == 400
 
 
 def test_criteria_page_saves_employer_settings(tmp_path):
-    from jobhunter import criteria
-    from jobhunter.config import load_config
+    from lock_and_land import criteria
+    from lock_and_land.config import load_config
     path = tmp_path / "config.yaml"
     criteria.apply({"roles": "Sysadmin", "employer_types": {"ett": "hide", "consultancy": "down", "bad": "hide",
                                                              "freelance": "nuke"},
@@ -273,7 +273,7 @@ def test_criteria_page_saves_employer_settings(tmp_path):
 @pytest.mark.parametrize("page", ["index.html", "setup.html"])
 def test_pages_carry_the_new_controls(page):
     from pathlib import Path
-    s = (Path(__file__).resolve().parents[1] / "jobhunter" / "review" / page).read_text(encoding="utf-8")
+    s = (Path(__file__).resolve().parents[1] / "lock_and_land" / "review" / page).read_text(encoding="utf-8")
     if page == "index.html":
         assert "kindOk(j)" in s and "/api/jobs/${id}/kind" in s and "kindForm,kindSave" in s
     else:
@@ -281,7 +281,7 @@ def test_pages_carry_the_new_controls(page):
 
 
 def test_apply_kinds_leaves_a_job_that_moved_meanwhile(db, fake, tmp_path, monkeypatch):  # noqa: F811
-    from jobhunter.states import IllegalTransition
+    from lock_and_land.states import IllegalTransition
     db.upsert_job(job(**ETT_AD))
     db.upsert_job(job(external_id="2", title="Other", **{k: v for k, v in ETT_AD.items()}))
     cfg = cfg_for_tests(tmp_path)

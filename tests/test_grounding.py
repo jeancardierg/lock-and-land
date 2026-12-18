@@ -1,11 +1,11 @@
 """Phase 1: validator golden cases (taken from real v0.2 drafts), retrieval, writer loop, screening."""
 import pytest
 
-from jobhunter import grounding, lexicon, llm, master, validate
-from jobhunter.config import load_config
-from jobhunter.schemas import JobFacts, Sentence
-from jobhunter.screening import Screener
-from jobhunter.vectors import Store
+from lock_and_land import grounding, lexicon, llm, master, validate
+from lock_and_land.config import load_config
+from lock_and_land.schemas import JobFacts, Sentence
+from lock_and_land.screening import Screener
+from lock_and_land.vectors import Store
 
 from .fakellm import Script, fake_embed
 
@@ -202,7 +202,7 @@ def test_lexicon_numbers_ignore_product_versions():
 
 
 def test_inline_fact_ids_are_moved_out_of_the_text():
-    from jobhunter.schemas import Letter
+    from lock_and_land.schemas import Letter
     lt = Letter(p1=[S("claim", "I rolled out Intune for about 90 devices (F-INTUNE-01).")],
                 p2=[S("claim", "I owned the Okta tenant [F-OKTA-04, F-AI-01] and renewals.", "F-OKTA-04")],
                 p3=[S("logistics", "Available next week.")])

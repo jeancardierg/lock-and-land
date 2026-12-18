@@ -4,8 +4,8 @@ import logging
 import pytest
 import requests
 
-from jobhunter import telegram_setup as T
-from jobhunter import notify, secrets
+from lock_and_land import telegram_setup as T
+from lock_and_land import notify, secrets
 
 TOKEN = "123456789:AAHsecretsecretsecretsecretsecret12"
 
@@ -75,7 +75,7 @@ def test_connect_finds_chat_turns_on_and_says_hello(tg):
     assert ("sendMessage", {"chat_id": "42", "text": calls[-1][1]["text"], "disable_web_page_preview": True}) == calls[-1]
     assert T.test()["ok"]
     # alerts from tasks go out now
-    from jobhunter.config import load_config
+    from lock_and_land.config import load_config
     notify.send(load_config(), "Lock & Land: your turn", "1 application(s) are waiting for you.")
     assert calls[-1][0] == "sendMessage" and "your turn" in calls[-1][1]["text"]
 
@@ -97,7 +97,7 @@ def test_only_the_chat_that_sends_the_code_is_accepted(tg):
     assert not T.connect()["ok"] and not T.state()["chat_set"]
     replies["getUpdates"] = Resp(200, {"ok": True, "result": [_msg(5, 42, code)] + stranger})
     assert T.connect()["ok"]
-    from jobhunter.config import load_config
+    from lock_and_land.config import load_config
     assert notify.tg_settings(load_config())["chat_id"] == "42"
     # an expired code isn't checked any more: the press shows a new one
     _code()
@@ -108,8 +108,8 @@ def test_only_the_chat_that_sends_the_code_is_accepted(tg):
 
 
 def test_a_different_chat_needs_the_native_yes(tg, monkeypatch):
-    from jobhunter.config import load_config
-    from jobhunter.desktop import confirm
+    from lock_and_land.config import load_config
+    from lock_and_land.desktop import confirm
     _, replies = tg
     T._set_telegram(chat_id="42", enabled=True)
     monkeypatch.setattr(confirm, "ask", lambda q, d="": False)
@@ -126,9 +126,9 @@ def test_a_different_chat_needs_the_native_yes(tg, monkeypatch):
 
 def test_changing_the_token_needs_the_native_yes(tg, monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter.desktop import confirm
-    from jobhunter.review.app import app
-    c, h = TestClient(app, base_url="http://localhost"), {"X-Jobhunter": "1"}
+    from lock_and_land.desktop import confirm
+    from lock_and_land.review.app import app
+    c, h = TestClient(app, base_url="http://localhost"), {"X-Lock-And-Land": "1"}
     new = "987654321:BBHothertokenothertokenothertoken1"
     asked = []
     monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append(q) or False)
@@ -151,7 +151,7 @@ def test_bad_token_and_network_errors_never_log_token(tg, caplog):
     replies["sendMessage"] = requests.exceptions.ConnectionError(
         f"HTTPSConnectionPool(host='api.telegram.org'): Max retries exceeded with url: /bot{TOKEN}/sendMessage")
     caplog.set_level(logging.INFO)
-    from jobhunter.config import load_config
+    from lock_and_land.config import load_config
     assert notify.telegram(load_config(), "x") is False
     replies["sendMessage"] = requests.exceptions.ProxyError(f"Unable to connect to proxy /bot{TOKEN}/sendMessage")
     assert notify.telegram(load_config(), "x") is False
@@ -162,9 +162,9 @@ def test_bad_token_and_network_errors_never_log_token(tg, caplog):
 
 def test_api_routes(tg):
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     r = c.post("/api/connections/secret", json={"name": "TELEGRAM_BOT_TOKEN", "value": "bot" + TOKEN}, headers=h)
     assert r.status_code == 200 and r.json()["test"]["ok"] and secrets.get("TELEGRAM_BOT_TOKEN") == TOKEN
     assert TOKEN not in r.text

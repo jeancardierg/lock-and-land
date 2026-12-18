@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_no_vision_model_or_images_parameter_left():
-    from jobhunter import llm
+    from lock_and_land import llm
     assert "vision" not in llm.DEFAULT_MODELS and "vision" not in llm.TASK_OPTIONS
     assert "images" not in inspect.signature(llm.chat).parameters
     assert "images" not in inspect.signature(llm.structured).parameters
@@ -18,7 +18,7 @@ def test_no_vision_model_or_images_parameter_left():
 
 
 def test_old_run_command_is_gone(capsys):
-    from jobhunter import __main__ as cli, pipeline
+    from lock_and_land import __main__ as cli, pipeline
     assert not hasattr(pipeline, "run") and not hasattr(pipeline, "run_in_progress") and not hasattr(pipeline, "LOCK")
     with pytest.raises(SystemExit):
         cli.main(["run"])
@@ -26,9 +26,9 @@ def test_old_run_command_is_gone(capsys):
 
 
 def test_tyomarkkinatori_is_marked_not_yet_tested():
-    from jobhunter import connections
+    from lock_and_land import connections
     assert [k for k, m in connections.SOURCES.items() if m.get("untested")] == ["tyomarkkinatori"]
-    page = (ROOT / "jobhunter" / "review" / "connections.html").read_text(encoding="utf-8")
+    page = (ROOT / "lock_and_land" / "review" / "connections.html").read_text(encoding="utf-8")
     assert "${s.untested?' <small class=\"muted\">⟦not yet tested⟧</small>':''}" in page
 
 
@@ -66,7 +66,7 @@ class _FakeWin:
 
 @pytest.mark.parametrize("secret", [False, True])
 def test_windows_copy_keeps_passwords_out_of_clipboard_history(monkeypatch, secret):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     fake = _FakeWin()
     monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **k: fake, raising=False)
     assert window._win_copy("Pässword-1", secret) is True
@@ -80,11 +80,11 @@ def test_windows_copy_keeps_passwords_out_of_clipboard_history(monkeypatch, secr
 
 
 def test_bridge_passes_the_secret_flag_on_windows(monkeypatch):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     seen = []
     monkeypatch.setattr(window.sys, "platform", "win32")
     monkeypatch.setattr(window, "_win_copy", lambda t, s=False: seen.append((t, s)) or True)
     b = window.Bridge(ROOT)
     assert b.copy("letter") and b.copy("pw", True)
     assert seen == [("letter", False), ("pw", True)]
-    assert "window.jhCopy=async(t,secret)=>" in window.SHIM and "secret?a.copy(s,true):a.copy(s)" in window.SHIM
+    assert "window.llCopy=async(t,secret)=>" in window.SHIM and "secret?a.copy(s,true):a.copy(s)" in window.SHIM

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PALETTE = ROOT / "jobhunter" / "review" / "static" / "theme" / "palette.js"
+PALETTE = ROOT / "lock_and_land" / "review" / "static" / "theme" / "palette.js"
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(not NODE, reason="node not installed: palette checks skipped")
 
@@ -70,11 +70,11 @@ def test_page_uses_palette_safely():
     off while anything fails."""
     theme = (PALETTE.parent / "theme.js").read_text(encoding="utf-8")
     assert "P.check(t).length" in theme and "removeProperty" in theme
-    page = (ROOT / "jobhunter" / "review" / "connections.html").read_text(encoding="utf-8")
+    page = (ROOT / "lock_and_land" / "review" / "connections.html").read_text(encoding="utf-8")
     assert 'id="apslot"' in page and "iss.length||same?'disabled'" in page
 
 
 def test_palette_js_is_pasted_before_theme_js():
-    from jobhunter.review.pages import theme_block
+    from lock_and_land.review.pages import theme_block
     b = theme_block()
-    assert b.index("root.JHPalette=API") < b.index("window.jhSetPalette")
+    assert b.index("root.LLPalette=API") < b.index("window.llSetPalette")

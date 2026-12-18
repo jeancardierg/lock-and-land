@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from jobhunter import connections as C
-from jobhunter import criteria, mailimap, secrets
+from lock_and_land import connections as C
+from lock_and_land import criteria, mailimap, secrets
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,7 +39,7 @@ def test_app_password_is_checked_before_it_is_saved(cfgfile, monkeypatch):
 
 
 def test_app_password_needs_the_native_yes(cfgfile, monkeypatch):
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     monkeypatch.setattr(mailimap, "test_login", lambda u, p: None)
     asked = []
     monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append(d) or False)
@@ -101,7 +101,7 @@ def test_job_board_key_test(monkeypatch, code, ok):
 def test_saving_a_key_reports_the_test(monkeypatch, tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from jobhunter.review import connections as R
+    from lock_and_land.review import connections as R
     cfg = tmp_path / "config.yaml"
     cfg.write_text("sources: {}\n", encoding="utf-8")
     monkeypatch.setattr(criteria, "config_path", lambda: cfg)
@@ -109,10 +109,10 @@ def test_saving_a_key_reports_the_test(monkeypatch, tmp_path):
     app = FastAPI()
     app.include_router(R.router)
     c = TestClient(app, base_url="http://localhost")
-    r = c.post("/api/connections/secret", json={"name": "FINDWORK_API_KEY", "value": "abc"}, headers={"X-Jobhunter": "1"})
+    r = c.post("/api/connections/secret", json={"name": "FINDWORK_API_KEY", "value": "abc"}, headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 200 and r.json()["test"] == {"ok": False, "detail": "nope"}
     r = c.post("/api/connections/gmail/app-password", json={"email": "x@gmail.com", "password": "short"},
-               headers={"X-Jobhunter": "1"})
+               headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 400 and "16 letters" in r.json()["detail"]
     secrets.delete("FINDWORK_API_KEY")
 
@@ -125,7 +125,7 @@ def test_recovery_key_saved_flag(monkeypatch, tmp_path):
 
 
 def test_new_person_never_inherits_the_example_details(tmp_path, monkeypatch):
-    from jobhunter import profile_setup
+    from lock_and_land import profile_setup
     shutil.copy2(ROOT / "config.example.yaml", tmp_path / "config.yaml")
     monkeypatch.setattr(profile_setup, "path", lambda: tmp_path / "facts" / "master_profile.json")
     monkeypatch.setattr(criteria, "HOME", tmp_path)
@@ -136,7 +136,7 @@ def test_new_person_never_inherits_the_example_details(tmp_path, monkeypatch):
 
 
 def test_connections_page_speaks_plainly():
-    html = (ROOT / "jobhunter" / "review" / "connections.html").read_text(encoding="utf-8")
+    html = (ROOT / "lock_and_land" / "review" / "connections.html").read_text(encoding="utf-8")
     for must in ("Getting started", "myaccount.google.com/apppasswords", "Download Ollama", "I've saved it",
                  "How to get the free key", "Advanced (you can ignore this)"):
         assert must in html

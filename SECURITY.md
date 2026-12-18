@@ -29,7 +29,7 @@ Never include real secrets in a report: no recovery keys, app passwords, tokens,
   Windows a folder outside your profile gets an owner-only permission list). **Export backup** writes one encrypted
   file that opens only with your recovery key. Sensitive actions (recovery key shown, backup exported or restored,
   data folder changed, email application sent, assistant approved, everything deleted) leave a `security:` line
-  in `jobhunter.log`, without secrets or addresses.
+  in `lock-and-land.log`, without secrets or addresses.
 - **Builds.** GitHub Actions steps are pinned to exact commits, every build publishes SHA256 checksums, and CodeQL
   scans the code on every change. Each release carries a software bill of materials (`sbom-<version>.cdx.json`)
   and GitHub build provenance: check a download with `gh attestation verify <file> --repo jeancardierg/lock-and-land`.
@@ -56,7 +56,7 @@ Never include real secrets in a report: no recovery keys, app passwords, tokens,
 ## If something goes wrong on our side
 
 - **The release signing key leaks or is lost.** Remove it from the `release` environment, publish a release signed
-  with the spare key (kept offline) in which `jobhunter/updater.py` PUBLIC_KEYS no longer lists the old key, and
+  with the spare key (kept offline) in which `lock_and_land/updater.py` PUBLIC_KEYS no longer lists the old key, and
   write an advisory. Installs keep trusting only manifests signed by a listed key, and every manifest expires after
   30 days, so a stolen key stops working once users update.
 - **The GitHub account or a release is tampered with.** Delete the release, rotate the account's credentials, check
@@ -73,7 +73,7 @@ Only the latest release gets fixes.
 ## How update checks are verified
 
 Lock & Land checks `releases/latest/download/release-manifest.json` on the public repo once a day (code:
-`jobhunter/updater.py`). The manifest lists each installer's name, size and SHA256 and is signed with an Ed25519
+`lock_and_land/updater.py`). The manifest lists each installer's name, size and SHA256 and is signed with an Ed25519
 key; the app only trusts it if `release-manifest.json.sig` matches one of the public keys built into the app.
 The private key lives in a GitHub Actions secret of the protected `release` environment, so it can only sign after
 the maintainer approves the release; a spare key is kept offline for rotation. Requests go only to github.com and

@@ -13,8 +13,8 @@ from unittest import mock
 import pytest
 import requests
 
-from jobhunter import backup, grounding, llm, notify, pipeline, sqldb
-from jobhunter.db import DB
+from lock_and_land import backup, grounding, llm, notify, pipeline, sqldb
+from lock_and_land.db import DB
 
 from . import test_phase2 as t2
 from .fakellm import Script, fake_embed
@@ -31,7 +31,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(llm, "reachable", lambda c: True)
     monkeypatch.setattr(pipeline.scoring.llm, "ollama_json",
                         lambda c, s, p, **kw: {"score": 85, "reasons": ["Intune match"]})
-    monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
+    monkeypatch.setattr("lock_and_land.vectors.DATA", tmp_path, raising=False)
     monkeypatch.setattr(pipeline, "_paused", lambda: False)
     pipeline._fails.clear()
     yield sc
@@ -197,8 +197,8 @@ def test_interrupted_letter_is_recovered_after_restart(tmp_path):
 # ---------------------------------------------------------------- H-BG-3: first-start migration race
 
 def test_concurrent_first_open_does_not_fail(tmp_path, monkeypatch):
-    from jobhunter import migrate
-    p = tmp_path / "jobhunter.db"
+    from lock_and_land import migrate
+    p = tmp_path / "lock-and-land.db"
     gate = threading.Barrier(2, timeout=5)
     orig = migrate.STEPS[2]
 
@@ -229,7 +229,7 @@ def test_migrations_upgrade_a_v02_database(tmp_path):
     import sqlite3
     p = tmp_path / "old.db"
     c = sqlite3.connect(p)
-    from jobhunter.db import SCHEMA
+    from lock_and_land.db import SCHEMA
     c.executescript(SCHEMA)
     c.execute("INSERT INTO jobs (source, external_id, dedup_key, title, fetched_at, status) "
               "VALUES ('x','1','a|b','A','2025-01-01','drafted')")
@@ -238,7 +238,7 @@ def test_migrations_upgrade_a_v02_database(tmp_path):
     db = DB(p)
     row = db.conn.execute("SELECT state FROM jobs").fetchone()
     assert row[0] == "scored"  # v0.2 drafts are redrafted
-    from jobhunter import migrate
+    from lock_and_land import migrate
     assert db.conn.execute("PRAGMA user_version").fetchone()[0] == migrate.TARGET == 5
     assert "kind_json" in {r[1] for r in db.conn.execute("PRAGMA table_info(jobs)")}  # v4: employer/contract type
 
@@ -251,7 +251,7 @@ def _ncfg(**n):
 
 @pytest.fixture
 def ndata(tmp_path, monkeypatch):
-    monkeypatch.setattr("jobhunter.config.DATA", tmp_path)
+    monkeypatch.setattr("lock_and_land.config.DATA", tmp_path)
     return tmp_path
 
 
@@ -314,7 +314,7 @@ def test_telegram_errors_never_raise_or_leak_the_token(monkeypatch):
 # ---------------------------------------------------------------- sources: one bad board never stops the others
 
 def test_one_source_raising_does_not_stop_the_others(monkeypatch):
-    from jobhunter import sources
+    from lock_and_land import sources
     good = lambda cfg: iter([{"source": "good", "external_id": "1", "title": "Endpoint Engineer"}])  # noqa: E731
 
     def bad(cfg):
@@ -328,7 +328,7 @@ def test_one_source_raising_does_not_stop_the_others(monkeypatch):
 
 
 def test_get_json_retries_429_and_malformed_json(monkeypatch):
-    from jobhunter.sources import base
+    from lock_and_land.sources import base
     seq = []
 
     def resp(code, body, headers=None):
@@ -349,13 +349,13 @@ def test_get_json_retries_429_and_malformed_json(monkeypatch):
 
 def test_backup_rotation_and_stale_part(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    db = DB(tmp_path / "jobhunter.db")
+    db = DB(tmp_path / "lock-and-land.db")
     db.upsert_job(t2.job())
     d = tmp_path / "backups"
     d.mkdir()
     for i in range(9):
-        (d / f"jobhunter-202611{10 + i:02d}-0941.db").write_bytes(b"x")
-    (d / "jobhunter-20261203-0941.db.part").write_bytes(b"half")  # app killed mid-backup
+        (d / f"lock-and-land-202611{10 + i:02d}-0941.db").write_bytes(b"x")
+    (d / "lock-and-land-20261203-0941.db.part").write_bytes(b"half")  # app killed mid-backup
     out = backup.daily(force=True)
     assert out["health"]["ok"] is True
     names = sorted(p.name for p in d.iterdir())
@@ -365,7 +365,7 @@ def test_backup_rotation_and_stale_part(tmp_path, monkeypatch):
 
 def test_backup_reports_a_corrupt_database(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    (tmp_path / "jobhunter.db").write_bytes(b"SQLite format 3\x00" + b"\x00" * 200)
+    (tmp_path / "lock-and-land.db").write_bytes(b"SQLite format 3\x00" + b"\x00" * 200)
     out = backup.daily(force=True)
     assert out["health"]["ok"] is False and not backup.backups()
 
@@ -400,7 +400,7 @@ def _dripping_server(seconds: float):
 
 def test_trickling_board_gives_up_after_the_timeout(monkeypatch):
     import time
-    from jobhunter.sources import base
+    from lock_and_land.sources import base
     s = _dripping_server(4)
     real_get = requests.get
     monkeypatch.setattr(base.requests, "get", lambda *a, **k: real_get(*a, **{**k, "timeout": 1}))  # 30 s -> 1 s
@@ -417,7 +417,7 @@ def test_trickling_board_gives_up_after_the_timeout(monkeypatch):
 # ---------------------------------------------------------------- H-BG-7: filtered jobs announced as strong matches
 
 def test_filtered_job_is_not_announced_as_a_strong_match(fake, tmp_path, monkeypatch):
-    from jobhunter import tasks
+    from lock_and_land import tasks
     db = DB(tmp_path / "t.db")
     cfg = t2.cfg_for_tests(tmp_path)
     cfg["preferences"] = {"work_mode": "remote_only"}   # setup wizard: "remote only"
@@ -428,7 +428,7 @@ def test_filtered_job_is_not_announced_as_a_strong_match(fake, tmp_path, monkeyp
     pipeline.score(db, cfg, jid)
     job = db.job(jid)
     assert job["state"] == "filtered" and job["score"] >= notify.prefs(cfg)["strong_score"], dict(job)
-    monkeypatch.setattr("jobhunter.config.DATA", tmp_path)
+    monkeypatch.setattr("lock_and_land.config.DATA", tmp_path)
     monkeypatch.setattr(tasks, "_ctx", lambda: (cfg, db))
     sent = []
     monkeypatch.setattr(notify, "send", lambda c, title, body, path="/", event=None: sent.append((event, body)))
@@ -442,7 +442,7 @@ def test_filtered_job_is_not_announced_as_a_strong_match(fake, tmp_path, monkeyp
 
 def test_failed_restore_keeps_the_current_database(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    db = DB(tmp_path / "jobhunter.db")
+    db = DB(tmp_path / "lock-and-land.db")
     db.upsert_job(t2.job())
     backup.daily(force=True)
     db.conn.close()
@@ -456,7 +456,7 @@ def test_failed_restore_keeps_the_current_database(tmp_path, monkeypatch):
         backup.run_pending_restore()
     except OSError:
         pass                                  # desktop/app.py logs it and starts anyway
-    assert (tmp_path / "jobhunter.db").exists(), "jobhunter.db is gone: the next DB() creates an empty one"
+    assert (tmp_path / "lock-and-land.db").exists(), "lock-and-land.db is gone: the next DB() creates an empty one"
 
 
 # ---------------------------------------------------------------- H-BG-9: batched Telegram message cut at 1000 chars
@@ -478,7 +478,7 @@ def test_batched_telegram_message_is_not_cut_at_1000(ndata, monkeypatch):
 # ---------------------------------------------------------------- db: concurrent writers (workers + page)
 
 def test_concurrent_writers_do_not_lock_each_other_out(tmp_path):
-    p = tmp_path / "jobhunter.db"
+    p = tmp_path / "lock-and-land.db"
     db = DB(p)
     for i in range(3):
         db.upsert_job(t2.job(external_id=str(i), company=f"C{i}"))
@@ -507,8 +507,8 @@ def test_concurrent_writers_do_not_lock_each_other_out(tmp_path):
 # ---------------------------------------------------------------- H-BG-10: a failed fetch still counts as "fetched today"
 
 def test_offline_fetch_does_not_lock_the_board_for_a_day(tmp_path, monkeypatch):
-    from jobhunter.sources import himalayas
-    monkeypatch.setattr("jobhunter.config.DATA", tmp_path)
+    from lock_and_land.sources import himalayas
+    monkeypatch.setattr("lock_and_land.config.DATA", tmp_path)
     cfg = {"sources": {"himalayas": {"enabled": True}}, "search": {"queries": ["endpoint engineer"],
                                                                      "title_any": ["endpoint"]},
            "profile": {"country": "ES"}}

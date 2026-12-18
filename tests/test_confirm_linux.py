@@ -3,12 +3,12 @@ import subprocess
 
 import pytest
 
-from jobhunter.desktop import confirm
+from lock_and_land.desktop import confirm
 
 
 @pytest.fixture
 def linux_desktop(monkeypatch):
-    monkeypatch.setenv("JOBHUNTER_DESKTOP", "1")
+    monkeypatch.setenv("LOCK_AND_LAND_DESKTOP", "1")
     monkeypatch.setattr(confirm.sys, "platform", "linux")
 
 

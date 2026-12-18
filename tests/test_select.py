@@ -2,8 +2,8 @@
 import pytest
 import yaml
 
-from jobhunter import regions
-from jobhunter.sources import base, careerjet, jooble, select
+from lock_and_land import regions
+from lock_and_land.sources import base, careerjet, jooble, select
 
 
 def cfg(country="", reloc=(), mode="remote_or_hybrid", langs=("English",), regions_=(), sources=None, **extra):
@@ -112,7 +112,7 @@ def test_careerjet_plan_uses_locales():
 
 
 def test_toggle_marks_your_choice_and_reset_clears_it(tmp_path, monkeypatch):
-    from jobhunter import connections as C, criteria
+    from lock_and_land import connections as C, criteria
     p = tmp_path / "config.yaml"
     p.write_text(yaml.safe_dump({"profile": {"country": "ES"}, "sources": {"jobtech": {"enabled": True}}}))
     monkeypatch.setattr(criteria, "config_path", lambda: p)
@@ -128,7 +128,7 @@ def test_toggle_marks_your_choice_and_reset_clears_it(tmp_path, monkeypatch):
 
 
 def test_wizard_saves_country_and_relocation(tmp_path):
-    from jobhunter import criteria
+    from lock_and_land import criteria
     p = tmp_path / "config.yaml"
     p.write_text(yaml.safe_dump({"profile": {"name": "X"}, "sources": {"himalayas": {"country": "Spain"}}}))
     criteria.apply({"roles": "nurse", "home_city": "Lyon", "country": "France",

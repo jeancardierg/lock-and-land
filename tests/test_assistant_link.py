@@ -1,4 +1,4 @@
-"""Assistant link for ChatGPT and Grok (jobhunter/assistant_link.py): off by default, 127.0.0.1 only, the Host check,
+"""Assistant link for ChatGPT and Grok (lock_and_land/assistant_link.py): off by default, 127.0.0.1 only, the Host check,
 OAuth with dynamic registration, a pairing code and PKCE, rotating refresh tokens, an access key, and MCP tool calls
 that go through the app's own routes."""
 import base64
@@ -11,8 +11,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
-from jobhunter import assistant as A
-from jobhunter import assistant_link as L
+from lock_and_land import assistant as A
+from lock_and_land import assistant_link as L
 
 PUBLIC = "https://lock-test.trycloudflare.com"
 REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect"
@@ -28,7 +28,7 @@ def _free_port() -> int:
 
 @pytest.fixture
 def link(tmp_path, monkeypatch):
-    from jobhunter.connections import _edit_config
+    from lock_and_land.connections import _edit_config
     monkeypatch.setattr(L, "_store", L.Store(tmp_path / "oauth.json"))
     port = _free_port()
 
@@ -222,7 +222,7 @@ def test_access_key_for_assistants_that_take_a_key(link):
 
 def test_tokens_are_bound_to_the_public_address(link):
     _, tok = _connect(link)
-    from jobhunter.connections import _edit_config
+    from lock_and_land.connections import _edit_config
 
     def fn(raw):
         raw["assistant_link"]["public_url"] = "https://another.trycloudflare.com"
@@ -236,11 +236,11 @@ def test_tokens_are_bound_to_the_public_address(link):
 def test_configuration_routes(link, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from jobhunter.desktop import confirm
-    from jobhunter.review.app import app
+    from lock_and_land.desktop import confirm
+    from lock_and_land.review.app import app
     asked = []
     monkeypatch.setattr(confirm, "ask", lambda *a, **k: asked.append(a) or True)
-    c = TestClient(app, base_url="http://localhost", headers={"X-Jobhunter": "1"})
+    c = TestClient(app, base_url="http://localhost", headers={"X-Lock-And-Land": "1"})
     st = c.get("/api/assistant").json()["remote"]
     assert st["enabled"] and st["mcp_url"] == PUBLIC + "/mcp" and st["pair"] == {}
     assert c.post("/api/assistant/remote", json={"public_url": "http://bad.example"}).status_code == 400
@@ -279,7 +279,7 @@ def test_refresh_with_the_wrong_assistant_keeps_the_real_one_signed_in(tmp_path)
 
 def test_tool_calls_reach_only_the_assistant_tools(link, monkeypatch):
     """Review 10 Dec 2026, finding 4: the relay calls assistant.call() itself, never the app's web routes."""
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
     monkeypatch.setattr(ipc.AsgiDispatcher, "request", lambda *a, **k: pytest.fail("went through the web routes"))
     seen = []
     monkeypatch.setattr(A, "call", lambda name, args, client: seen.append(name) or {"ok": True})

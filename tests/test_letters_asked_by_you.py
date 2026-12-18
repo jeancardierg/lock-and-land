@@ -2,8 +2,8 @@
 the local AI is interrupted (Pause, quitting, Ollama crash), even when the job scores below the draft threshold."""
 import pytest
 
-from jobhunter import llm, pipeline
-from jobhunter.db import DB
+from lock_and_land import llm, pipeline
+from lock_and_land.db import DB
 
 CFG = {"thresholds": {"draft_score": 70}}
 

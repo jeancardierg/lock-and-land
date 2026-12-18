@@ -2,12 +2,12 @@
 still needs, however often "Back up now" is pressed."""
 import json
 
-from jobhunter import backup
-from jobhunter.db import DB
+from lock_and_land import backup
+from lock_and_land.db import DB
 
 
 def n(day, hhmm="0941"):
-    return f"jobhunter-{day}-{hhmm}.db"
+    return f"lock-and-land-{day}-{hhmm}.db"
 
 
 def test_many_presses_today_keep_the_older_days():
@@ -32,9 +32,9 @@ def test_needed_backups_are_never_rotated():
 
 def test_pre_update_backup_survives_daily_rotation(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    from jobhunter import updater_install
+    from lock_and_land import updater_install
     monkeypatch.setattr(updater_install, "updates_dir", lambda: tmp_path / "updates")
-    db = DB(tmp_path / "jobhunter.db")
+    db = DB(tmp_path / "lock-and-land.db")
     d = tmp_path / "backups"
     d.mkdir()
     pre = n("20261101")
@@ -51,7 +51,7 @@ def test_pre_update_backup_survives_daily_rotation(tmp_path, monkeypatch):
 
 def test_staged_restore_backup_survives_rotation(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    DB(tmp_path / "jobhunter.db")
+    DB(tmp_path / "lock-and-land.db")
     d = tmp_path / "backups"
     d.mkdir()
     for day in range(1, 10):

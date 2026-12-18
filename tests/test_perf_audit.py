@@ -4,8 +4,8 @@ from unittest import mock
 
 import requests
 
-from jobhunter import connections, grounding, llm, pipeline, scoring
-from jobhunter.db import DB
+from lock_and_land import connections, grounding, llm, pipeline, scoring
+from lock_and_land.db import DB
 
 NOENRICH = {"enrich": {"enabled": False}}
 
@@ -136,7 +136,7 @@ def test_batch_writes_all_letters_then_checks_them(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "missing_models", lambda c: [])
     monkeypatch.setattr(llm, "reachable", lambda c: True)
     monkeypatch.setattr(scoring.llm, "ollama_json", lambda c, s, p, **kw: {"score": 85, "reasons": ["Intune"]})
-    monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
+    monkeypatch.setattr("lock_and_land.vectors.DATA", tmp_path, raising=False)
     cfg = t2.cfg_for_tests(tmp_path)
     cfg["grounding"] = {"words": [0, 999], "entailment": True}
     db = DB(tmp_path / "two.db")
@@ -159,8 +159,8 @@ def test_batch_writes_all_letters_then_checks_them(tmp_path, monkeypatch):
 def test_full_text_fetch_runs_on_main_queue_not_gpu(tmp_path, monkeypatch):
     """enrich_batch fetches the full ad; prepare then uses it without any network call, and waits for it meanwhile."""
     import json
-    from jobhunter import enrich, grounding as g
-    from jobhunter.schemas import JobFacts
+    from lock_and_land import enrich, grounding as g
+    from lock_and_land.schemas import JobFacts
     db = DB(tmp_path / "e.db")
     jid = _queued(db, 1)[0]
     cfg = {"search": {}}
@@ -178,7 +178,7 @@ def test_full_text_fetch_runs_on_main_queue_not_gpu(tmp_path, monkeypatch):
 
 
 def test_get_json_honours_retry_after(monkeypatch):
-    from jobhunter.sources import base
+    from lock_and_land.sources import base
     waits = []
     monkeypatch.setattr(base.time, "sleep", waits.append)
 
@@ -200,7 +200,7 @@ def test_get_json_honours_retry_after(monkeypatch):
 def test_sources_fetch_in_parallel_and_one_failure_is_isolated(monkeypatch):
     import threading
     import time
-    from jobhunter import sources
+    from lock_and_land import sources
     seen = set()
 
     def slow(name):
@@ -252,7 +252,7 @@ def test_out_of_memory_falls_back_to_a_smaller_installed_model(monkeypatch):
 
 
 def test_score_uses_verified_facts_not_the_raw_cv(monkeypatch):
-    from jobhunter import master
+    from lock_and_land import master
     prof = master.get()
     text = scoring.candidate_text(prof, prof.facts[:3])
     assert prof.facts[0].text in text and "Verified tools" in text
@@ -262,15 +262,15 @@ def test_score_uses_verified_facts_not_the_raw_cv(monkeypatch):
 def test_daily_backup_rotation_check_and_staged_restore(tmp_path, monkeypatch):
     import os
     import time
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    db = DB(tmp_path / "jobhunter.db")
+    db = DB(tmp_path / "lock-and-land.db")
     _queued(db, 2)
     out = backup.daily()
     assert out["health"]["ok"] is True and len(backup.backups()) == 1
     assert backup.daily()["skipped"]  # once a day
     for i in range(9):  # rotation keeps the newest KEEP
-        p = tmp_path / "backups" / f"jobhunter-2026010{i}-0000.db"
+        p = tmp_path / "backups" / f"lock-and-land-2026010{i}-0000.db"
         p.write_bytes((tmp_path / "backups" / backup.backups()[0]["name"]).read_bytes())
         os.utime(p, (time.time() - 86400 * (10 - i),) * 2)
     backup.daily(force=True)
@@ -282,21 +282,21 @@ def test_daily_backup_rotation_check_and_staged_restore(tmp_path, monkeypatch):
     backup.request_restore(name)
     r = backup.run_pending_restore()
     assert r["restored"] == name and (tmp_path / r["kept"]).exists()  # the replaced file is kept, never deleted
-    assert len(DB(tmp_path / "jobhunter.db").jobs()) == 2
+    assert len(DB(tmp_path / "lock-and-land.db").jobs()) == 2
     assert backup.run_pending_restore() is None
 
 
 def test_corrupt_database_is_reported_and_not_backed_up(tmp_path, monkeypatch):
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    (tmp_path / "jobhunter.db").write_bytes(b"SQLite format 3\x00" + b"\x00" * 300)
+    (tmp_path / "lock-and-land.db").write_bytes(b"SQLite format 3\x00" + b"\x00" * 300)
     out = backup.daily(force=True)
     assert out["health"]["ok"] is False and backup.backups() == []
 
 
 def test_cv_fill_runs_in_background(monkeypatch):
     import time
-    from jobhunter import connections as C, cv_criteria
+    from lock_and_land import connections as C, cv_criteria
     monkeypatch.setattr(cv_criteria, "extract", lambda t, c=None: {"values": {"roles": ["x"]}, "missing": []})
     C.cv_fill_start("cv text " * 20, {})
     for _ in range(50):
@@ -308,7 +308,7 @@ def test_cv_fill_runs_in_background(monkeypatch):
 
 
 def test_db_shared_reuses_connection_and_migrates_once(tmp_path, monkeypatch):
-    import jobhunter.migrate as mig
+    import lock_and_land.migrate as mig
     p = tmp_path / "s.db"
     a = DB.shared(p)
     assert DB.shared(p) is a
@@ -357,7 +357,7 @@ def test_writer_streams_and_pause_stops_it_mid_letter(monkeypatch):
 
 
 def test_paused_letter_goes_back_to_scored(tmp_path, monkeypatch):
-    from jobhunter import grounding as g
+    from lock_and_land import grounding as g
     db = DB(tmp_path / "pz.db")
     jid = _queued(db, 1)[0]
     for st in ("extracted", "scored"):
@@ -369,7 +369,7 @@ def test_paused_letter_goes_back_to_scored(tmp_path, monkeypatch):
 
 
 def test_idle_tick_releases_the_writer_once(monkeypatch):
-    from jobhunter import tasks
+    from lock_and_land import tasks
     calls = []
     monkeypatch.setattr(llm, "unload", lambda cfg, task: calls.append(task) or True)
     tasks._idle["released"] = False
@@ -389,7 +389,7 @@ def test_count_in_state(tmp_path):
 
 
 def test_unreadable_queue_file_is_set_aside(tmp_path):
-    from jobhunter import tasks
+    from lock_and_land import tasks
     q = tmp_path / "queue_x.db"
     q.write_bytes(b"SQLite format 3\x00" + b"\xff" * 500)
     tasks._usable_queue(q)
@@ -404,7 +404,7 @@ def test_cv_pdf_is_read_once_per_version_not_once_per_card(tmp_path, monkeypatch
     """The review queue builds a card per letter and each checks the CV PDF: reading it every time made
     'Review the letter' slow with many letters ready."""
     import pypdf
-    from jobhunter import config
+    from lock_and_land import config
     pdf = tmp_path / "cv.pdf"
     pdf.write_bytes(b"%PDF-1.4 fake")
     reads = []

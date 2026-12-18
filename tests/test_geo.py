@@ -8,7 +8,7 @@ import pytest
 import requests
 import yaml
 
-from jobhunter import criteria, geo
+from lock_and_land import criteria, geo
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -76,7 +76,7 @@ def test_tiles_cached_and_bounded(home, monkeypatch):
 
 def test_routes_and_static(monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
     assert c.get("/static/leaflet/leaflet.js").status_code == 200
     assert c.get("/static/%2e%2e/connections.py").status_code == 404

@@ -2,9 +2,9 @@
 the letter tick asks the database only for the jobs it will draft; fail counters survive a restart."""
 import pytest
 
-from jobhunter import notify, pipeline, sources, tasks
-from jobhunter.config import DATA
-from jobhunter.db import DB
+from lock_and_land import notify, pipeline, sources, tasks
+from lock_and_land.config import DATA
+from lock_and_land.db import DB
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +36,7 @@ def test_site_failing_three_times_alerts_once_and_resets(monkeypatch):
 
 
 def test_job_sites_card_shows_the_failing_mark(monkeypatch):
-    from jobhunter import connections
+    from lock_and_land import connections
     for _ in range(3):
         sources.record_source_results({"themuse": "failed: timeout"})
     s = {x["key"]: x for x in connections.status()["sources"]}
@@ -105,7 +105,7 @@ def test_problem_alerts_are_not_repeated_after_a_restart(monkeypatch):
     sent = []
     monkeypatch.setattr(notify, "send", lambda *a, **k: sent.append(a))
     monkeypatch.setattr(tasks, "load_config", lambda: {})
-    from jobhunter import connections
+    from lock_and_land import connections
     monkeypatch.setattr(connections, "needs_attention", lambda: ["gmail"])
     tasks.auth_check.call_local()
     tasks._notified.clear()                        # the app restarts

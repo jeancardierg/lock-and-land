@@ -11,20 +11,20 @@ self-assessed. This page is the checklist that keeps the app aligned. Re-check i
 
 | Area | Where it lives |
 |---|---|
-| Data stays local, database encrypted (SQLCipher AES-256), secrets in the OS keychain | `jobhunter/sqldb.py`, `jobhunter/secrets.py` |
-| Data folder private to the user (700, or an owner-only ACL on Windows outside the profile) | `jobhunter/folder_access.py` |
-| Backup export encrypted with a key derived from the database key (AES-256-GCM) | `jobhunter/backup.py` |
+| Data stays local, database encrypted (SQLCipher AES-256), secrets in the OS keychain | `lock_and_land/sqldb.py`, `lock_and_land/secrets.py` |
+| Data folder private to the user (700, or an owner-only ACL on Windows outside the profile) | `lock_and_land/folder_access.py` |
+| Backup export encrypted with a key derived from the database key (AES-256-GCM) | `lock_and_land/backup.py` |
 | Disk encryption shown in Configuration (BitLocker, FileVault, LUKS) | `connections.disk_encryption_now` |
 | Delete everything (data folder, keychain entries, start at login) | `connections.erase_everything` |
-| Security event lines (`security: ...` in jobhunter.log) | `jobhunter/audit.py`, `desktop/confirm.require` |
+| Security event lines (`security: ...` in lock-and-land.log) | `lock_and_land/audit.py`, `desktop/confirm.require` |
 | Feedback reports kept 180 days, then trashed by the Apps Script | `packaging/feedback/apps-script.gs` (`purgeOldReports`) |
 | Privacy notice with controller, legal basis, recipients, transfers, retention | `PRIVACY.md`, `PRIVACIDAD.md` |
 | Vulnerability policy, severity scale, fix times, breach and key-compromise steps | `SECURITY.md` |
-| Third-party licence notices in every installer | `packaging/third_party_notices.py`, `packaging/jobhunter.spec` |
+| Third-party licence notices in every installer | `packaging/third_party_notices.py`, `packaging/lock-and-land.spec` |
 | SBOM (CycloneDX) and build provenance on every release | `packaging/sbom.py`, `.github/workflows/build.yml` |
 | Static analysis (CodeQL), dependency alerts (Dependabot), pip-audit | `.github/workflows/codeql.yml`, `.github/dependabot.yml` |
 | Tests never reach the internet | `tests/conftest.py` (outside hosts blocked) |
-| No longer listed checks: only the ad's own site, through the SSRF-guarded fetcher (public addresses, each redirect checked, size and time caps), 1 request per site every 5 s, every mark change in `job_events` with actor and reason, switch in Configuration | `jobhunter/listing.py`, `enrich._get`, `tests/test_no_longer_listed.py` |
+| No longer listed checks: only the ad's own site, through the SSRF-guarded fetcher (public addresses, each redirect checked, size and time caps), 1 request per site every 5 s, every mark change in `job_events` with actor and reason, switch in Configuration | `lock_and_land/listing.py`, `enrich._get`, `tests/test_no_longer_listed.py` |
 
 ## Settings only the maintainer can check (GitHub and Google)
 

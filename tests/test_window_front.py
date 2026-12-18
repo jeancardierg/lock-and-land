@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from jobhunter.desktop import window
+from lock_and_land.desktop import window
 
 
 class FakeWin:

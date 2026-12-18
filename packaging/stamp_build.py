@@ -1,4 +1,4 @@
-"""Write jobhunter/_build.py with the commit being built, so Configuration > Updates can show it (QA R3).
+"""Write lock_and_land/_build.py with the commit being built, so Configuration > Updates can show it (QA R3).
 
 Uses GITHUB_SHA in CI, else `git rev-parse HEAD`; writes an empty commit when neither is there."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "jobhunter" / "_build.py"
+OUT = Path(__file__).resolve().parent.parent / "lock_and_land" / "_build.py"
 
 
 def commit() -> str:

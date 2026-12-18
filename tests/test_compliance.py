@@ -16,7 +16,7 @@ import pytest
 import requests
 import yaml
 
-from jobhunter import audit, connections, folder_access, secrets
+from lock_and_land import audit, connections, folder_access, secrets
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVACY = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
@@ -86,9 +86,9 @@ def test_3_notices_list_every_bundled_package_with_a_licence(tmp_path):
 
 
 def test_3_every_installer_bundles_the_notices():
-    spec = (ROOT / "packaging" / "jobhunter.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "packaging" / "lock-and-land.spec").read_text(encoding="utf-8")
     assert "third_party_notices.py" in spec and "THIRD-PARTY-NOTICES.txt" in spec and '"LICENSE"' in spec
-    assert "THIRD-PARTY-NOTICES.txt" in (ROOT / "packaging" / "jobhunter.iss").read_text(encoding="utf-8")
+    assert "THIRD-PARTY-NOTICES.txt" in (ROOT / "packaging" / "lock-and-land.iss").read_text(encoding="utf-8")
 
 
 # ---------------- 4: the data folder is private to its owner ----------------
@@ -103,7 +103,7 @@ def _mkdir_with_umask(path, mask):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
 def test_4_posix_data_folder_becomes_owner_only(tmp_path):
-    home = tmp_path / "jh"
+    home = tmp_path / "ll"
     _mkdir_with_umask(home, 0o022)   # what a default umask makes: group- and world-readable
     assert stat.S_IMODE(home.stat().st_mode) & 0o077
     assert folder_access.restrict(home) == "changed"
@@ -127,7 +127,7 @@ def test_4_windows_folder_outside_the_profile_gets_an_owner_only_acl(tmp_path, m
     monkeypatch.setattr(folder_access.subprocess, "run",
                         lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "profile"))
-    outside = tmp_path / "D" / "jobhunter"
+    outside = tmp_path / "D" / "lock-and-land"
     outside.mkdir(parents=True)
     assert folder_access.restrict(outside) == "changed"
     assert calls[0][:4] == ["icacls", str(outside), "/inheritance:r", "/grant:r"]
@@ -135,7 +135,7 @@ def test_4_windows_folder_outside_the_profile_gets_an_owner_only_acl(tmp_path, m
     grants = [c for c in calls[0] if ":(" in c]
     assert grants == ["*S-1-5-21-1-2-3-1001:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"]  # nobody else (no Users group)
     assert folder_access.restrict(outside) == "ok" and len(calls) == 1  # remembered: once per folder
-    inside = tmp_path / "profile" / "AppData" / "Local" / "jobhunter"
+    inside = tmp_path / "profile" / "AppData" / "Local" / "lock-and-land"
     inside.mkdir(parents=True)
     assert folder_access.restrict(inside) == "ok" and len(calls) == 1  # the profile is already private
 
@@ -215,7 +215,7 @@ def test_8_security_policy_has_severity_fix_times_advisory_and_incident_steps():
 # ---------------- 9: the docs name all three systems ----------------
 
 def test_9_privacy_and_security_cover_linux():
-    assert "~/.local/share/jobhunter" in PRIVACY and "~/.local/share/jobhunter" in PRIVACIDAD
+    assert "~/.local/share/lock-and-land" in PRIVACY and "~/.local/share/lock-and-land" in PRIVACIDAD
     assert "Secret Service" in PRIVACY and "Secret Service" in PRIVACIDAD and "Secret Service" in SECURITY
     assert "Unix socket (macOS and Linux)" in SECURITY
     assert "Claude above" not in PRIVACY and "Claude, más abajo" not in PRIVACIDAD   # pointed at a row below
@@ -255,7 +255,7 @@ def test_10_linux_check_says_not_checked_rather_than_warning(monkeypatch, tmp_pa
 # ---------------- 11: security event lines ----------------
 
 def test_11_security_lines_hide_addresses_and_stay_short(caplog):
-    with caplog.at_level(logging.INFO, logger="jobhunter.security"):
+    with caplog.at_level(logging.INFO, logger="lock_and_land.security"):
         line = audit.event("email application sent", "to hiring@example.org\nnext")
     assert line == "security: email application sent (to [email] next)"
     assert "security: email application sent" in caplog.text and "example.org" not in caplog.text
@@ -263,8 +263,8 @@ def test_11_security_lines_hide_addresses_and_stay_short(caplog):
 
 def test_11_every_native_confirm_is_logged(caplog, monkeypatch):
     from fastapi import HTTPException
-    from jobhunter.desktop import confirm
-    with caplog.at_level(logging.INFO, logger="jobhunter.security"):
+    from lock_and_land.desktop import confirm
+    with caplog.at_level(logging.INFO, logger="lock_and_land.security"):
         monkeypatch.setattr(confirm, "ask", lambda q, d="": True)
         confirm.require("Show the database recovery key on screen?")
         monkeypatch.setattr(confirm, "ask", lambda q, d="": False)
@@ -275,15 +275,15 @@ def test_11_every_native_confirm_is_logged(caplog, monkeypatch):
 
 
 def test_11_sensitive_actions_log_a_security_line(caplog, monkeypatch, tmp_path):
-    from jobhunter import sqldb
+    from lock_and_land import sqldb
     monkeypatch.setattr(sqldb, "db_key", lambda create=True: "ab" * 32)
     monkeypatch.setattr(connections, "app_config_dir", lambda: tmp_path / "cfg")
-    with caplog.at_level(logging.INFO, logger="jobhunter.security"):
+    with caplog.at_level(logging.INFO, logger="lock_and_land.security"):
         connections.recovery_key()
         connections.set_home(tmp_path / "newhome")
     assert "security: recovery key shown on screen" in caplog.text
     assert "security: data folder changed" in caplog.text
-    src = {f: (ROOT / "jobhunter" / f).read_text(encoding="utf-8") for f in
+    src = {f: (ROOT / "lock_and_land" / f).read_text(encoding="utf-8") for f in
            ("backup.py", "assistant_link.py", "review/app.py", "connections.py")}
     for f, event in (("backup.py", "backup exported"), ("backup.py", "backup imported"),
                      ("backup.py", "database restored from a backup"), ("assistant_link.py", "assistant link approved"),
@@ -318,7 +318,7 @@ def test_12_delete_everything_removes_folder_keychain_and_pointer(tmp_path, monk
     monkeypatch.setattr(connections, "HOME", home)
     monkeypatch.setattr(connections, "QUIT_HOOK", None)
     monkeypatch.setattr(connections, "app_config_dir", lambda: cfg)
-    from jobhunter.desktop import autostart
+    from lock_and_land.desktop import autostart
     off = []
     monkeypatch.setattr(autostart, "disable", lambda: off.append(1))
     for n in ("DB_KEY", "TELEGRAM_BOT_TOKEN", "JOOBLE_API_KEY_DE", "ATS_ACCOUNTS"):
@@ -342,14 +342,14 @@ def test_12_delete_everything_refuses_anything_but_a_data_folder(tmp_path, monke
 
 
 def test_12_desktop_app_deletes_the_folder_after_it_exits(tmp_path, monkeypatch, own_keychain):
-    home = tmp_path / "jh"
+    home = tmp_path / "ll"
     (home / "data").mkdir(parents=True)
     spawned, quit_called = [], []
     monkeypatch.setattr(connections, "HOME", home)
     monkeypatch.setattr(connections, "app_config_dir", lambda: tmp_path / "cfg")
     monkeypatch.setattr(connections, "QUIT_HOOK", lambda **kw: quit_called.append(kw))
     monkeypatch.setattr(connections.subprocess, "Popen", lambda cmd, **kw: spawned.append(cmd))
-    from jobhunter.desktop import autostart
+    from lock_and_land.desktop import autostart
     monkeypatch.setattr(autostart, "disable", lambda: None)
     monkeypatch.setattr(connections.threading, "Timer", lambda s, f: type("T", (), {"start": lambda self: f()})())
     out = connections.erase_everything()
@@ -360,13 +360,13 @@ def test_12_desktop_app_deletes_the_folder_after_it_exits(tmp_path, monkeypatch,
 
 def test_12_erase_endpoint_needs_both_confirms(monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter.desktop import confirm
-    from jobhunter.review.app import app
+    from lock_and_land.desktop import confirm
+    from lock_and_land.review.app import app
     called = []
     monkeypatch.setattr(connections, "erase_everything", lambda: called.append(1) or {"ok": True})
     monkeypatch.setattr(connections, "_erase_targets", lambda h: [h])  # a deletable data folder (RC2 pre-check)
     c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     assert c.post("/api/connections/erase", json={}, headers=h).status_code == 400
     monkeypatch.setattr(confirm, "ask", lambda q, d="": False)
     assert c.post("/api/connections/erase", json={"confirm": "erase"}, headers=h).status_code == 403
@@ -387,7 +387,7 @@ def test_13_to_19_compliance_notes_keep_the_checklist_and_the_paid_launch_list()
 # ---------------- 14: tests never reach the internet ----------------
 
 def test_14_tests_cannot_reach_the_internet():
-    if os.environ.get("JOBHUNTER_TEST_NETWORK") == "1":
+    if os.environ.get("LOCK_AND_LAND_TEST_NETWORK") == "1":
         pytest.skip("live network allowed on purpose")
     import socket
     s = socket.socket()

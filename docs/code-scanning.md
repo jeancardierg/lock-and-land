@@ -7,12 +7,12 @@ for each are given below, so that a later review can check them again.
 
 ## Background: where "user-provided" values come from
 
-CodeQL counts any value that arrives through the app's own page routes (`jobhunter/review/*.py`) as coming from a
+CodeQL counts any value that arrives through the app's own page routes (`lock_and_land/review/*.py`) as coming from a
 user. Those routes:
 
 - are served to the app's own window in-process, and are never listened on a network port;
 - refuse any request whose Host is not local and any cross-site write (`_same_origin_only` in `review/app.py`), and
-  the Configuration routes also require a local peer and the `X-Jobhunter` header (`review/connections.py`);
+  the Configuration routes also require a local peer and the `X-Lock-And-Land` header (`review/connections.py`);
 - ask a native Yes/No (`desktop/confirm.py`, which fails closed) before every risky step: moving the data folder,
   restoring a backup, restoring the recovery key, Delete everything.
 

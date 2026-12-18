@@ -13,23 +13,23 @@ import pytest
 from tests.test_regress_ui import add_job, app_env, call, window  # noqa: F401  (fixtures, helpers)
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEW = ROOT / "jobhunter" / "review"
+REVIEW = ROOT / "lock_and_land" / "review"
 
 
 # ---------------------------------------------------------------- R1: one header, with the stats, on every page
 
 @pytest.mark.parametrize("page", ["index.html", "setup.html", "report.html", "connections.html"])
 def test_r1_every_page_header_has_the_stats_line_before_the_buttons(page):
-    from jobhunter.review import pages
+    from lock_and_land.review import pages
     html = pages.render(page, "en")
     head = html[html.index("<header"):html.index("</header>")]
     assert 'id="stat"' in head, page
-    assert head.index('id="stat"') < head.index('id="jh-theme"'), page  # ES and theme go right of the stats
+    assert head.index('id="stat"') < head.index('id="ll-theme"'), page  # ES and theme go right of the stats
     assert 'id="home"' not in head and "margin-left:auto" not in head  # no data folder, no pushed-apart buttons
 
 
 def test_r1_other_pages_link_the_waiting_tab_by_id():
-    from jobhunter.review import pages
+    from lock_and_land.review import pages
     html = pages.render("setup.html", "en")
     assert '<a id="t-waiting" href="/#waiting"' in html and '<a id="t-recruiters"' in html
 
@@ -50,7 +50,7 @@ def test_r1_browser_header_matches_the_review_page(window, path):
       await page.setViewportSize({ width: 1266, height: 853 });
       await until(() => document.querySelector('#stat') && document.querySelector('#stat').textContent.length > 0);
       return await page.evaluate(() => { const r = e => e.getBoundingClientRect();
-        const stat = document.querySelector('#stat'), lang = document.querySelector('#jh-lang'), h1 = document.querySelector('header h1');
+        const stat = document.querySelector('#stat'), lang = document.querySelector('#ll-lang'), h1 = document.querySelector('header h1');
         return { stat: stat.textContent, wait: document.querySelector('#t-waiting').textContent,
                  langRight: r(lang).left > r(stat).left && r(lang).left > window.innerWidth / 2, h1: r(h1).right } });""")
     assert "to review" in out["stat"] and "sent today" in out["stat"], out
@@ -71,7 +71,7 @@ LONG = " ".join(["word"] * 170)
 
 
 def test_r2_old_doubted_or_short_letters_are_rewritten_once(app_env, tmp_path):
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     db, cfg = app_env["db"], {"grounding": {"words": [150, 240]}}
     doubted = _letter_job(db, 1, LONG, ["sentence 4: checker doubts it: autonomously led incident response"])
     short = _letter_job(db, 2, " ".join(["word"] * 110), [])
@@ -85,7 +85,7 @@ def test_r2_old_doubted_or_short_letters_are_rewritten_once(app_env, tmp_path):
 
 
 def test_r2_rewrites_a_few_per_tick(app_env, tmp_path):
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     db, cfg = app_env["db"], {}
     for n in range(1, 6):
         _letter_job(db, n, "short", [])
@@ -97,7 +97,7 @@ def test_r2_rewrites_a_few_per_tick(app_env, tmp_path):
 
 
 def test_r2_a_failed_rewrite_keeps_the_letter_you_had(app_env, monkeypatch):
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     db = app_env["db"]
     jid = _letter_job(db, 1, "short", [])
     old = db.application(jid)["id"]
@@ -114,7 +114,7 @@ def test_r2_a_failed_rewrite_keeps_the_letter_you_had(app_env, monkeypatch):
 
 
 def test_r2_tick_runs_the_letter_recheck():
-    src = (ROOT / "jobhunter" / "tasks.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "tasks.py").read_text(encoding="utf-8")
     assert "pipeline.recheck_letters(db, cfg)" in src
 
 
@@ -137,10 +137,10 @@ def test_r3_build_stamp_is_read_back(tmp_path, monkeypatch):
 def test_r3_updates_status_and_page_show_the_commit(monkeypatch):
     import sys
     import types
-    from jobhunter import updater
-    monkeypatch.setitem(sys.modules, "jobhunter._build", types.SimpleNamespace(COMMIT="2c9439d"))
+    from lock_and_land import updater
+    monkeypatch.setitem(sys.modules, "lock_and_land._build", types.SimpleNamespace(COMMIT="2c9439d"))
     assert updater.build_commit() == "2c9439d"
-    assert '"commit": build_commit()' in (ROOT / "jobhunter" / "updater.py").read_text(encoding="utf-8")
+    assert '"commit": build_commit()' in (ROOT / "lock_and_land" / "updater.py").read_text(encoding="utf-8")
     assert "u.commit" in (REVIEW / "connections.html").read_text(encoding="utf-8")
     for f in ("build_windows.ps1", "build_mac.sh", "build_linux.sh"):
         assert "stamp_build.py" in (ROOT / "packaging" / f).read_text(encoding="utf-8"), f
@@ -149,7 +149,7 @@ def test_r3_updates_status_and_page_show_the_commit(monkeypatch):
 # ---------------------------------------------------------------- R4: the open card's notes translate first
 
 def test_r4_notes_on_screen_go_in_a_small_first_batch():
-    from jobhunter.i18n import ai_text
+    from lock_and_land.i18n import ai_text
     w = ai_text._Worker()
     w.thread = type("T", (), {"is_alive": lambda self: True})()  # no real thread in the test
     w.add([f"background {i}" for i in range(30)], "es", urgent=False)
@@ -161,7 +161,7 @@ def test_r4_notes_on_screen_go_in_a_small_first_batch():
 
 
 def test_r4_prewarm_queues_behind_the_page():
-    src = (ROOT / "jobhunter" / "i18n" / "ai_text.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "i18n" / "ai_text.py").read_text(encoding="utf-8")
     assert "localize(db, notes, code, urgent=False)" in src
     assert "load(true)},3000)" in (REVIEW / "index.html").read_text(encoding="utf-8")
 
@@ -182,7 +182,7 @@ class _Ev:
 
 
 def test_r5_window_remembers_maximised(tmp_path):
-    from jobhunter.desktop import window as w
+    from lock_and_land.desktop import window as w
     win = type("W", (), {})()
     win.events = type("E", (), {"maximized": _Ev(), "restored": _Ev()})()
     w.remember_maximized(win, tmp_path)
@@ -190,12 +190,12 @@ def test_r5_window_remembers_maximised(tmp_path):
     assert w.opens_maximized(w.read_prefs(tmp_path))
     win.events.restored.fire()
     assert not w.opens_maximized(w.read_prefs(tmp_path))
-    assert "maximized=opens_maximized(prefs)" in (ROOT / "jobhunter" / "desktop" / "window.py").read_text(encoding="utf-8")
+    assert "maximized=opens_maximized(prefs)" in (ROOT / "lock_and_land" / "desktop" / "window.py").read_text(encoding="utf-8")
 
 
 def test_r5_title_bar_follows_light_and_dark():
     import ctypes
-    from jobhunter.desktop import window as w
+    from lock_and_land.desktop import window as w
     got = []
 
     class Dwm:
@@ -212,7 +212,7 @@ def test_r5_title_bar_follows_light_and_dark():
 
 
 def test_r5_theme_choice_repaints_the_title_bar(tmp_path):
-    from jobhunter.desktop import window as w
+    from lock_and_land.desktop import window as w
     b = w.Bridge(tmp_path)
     hit = []
     b._title_bar = lambda: hit.append(1)
@@ -222,11 +222,11 @@ def test_r5_theme_choice_repaints_the_title_bar(tmp_path):
 
 
 def test_r5_browser_file_picker_follows_the_language(window):
-    window.env["prefs"].write_text(json.dumps({"jh_lang": "es"}), encoding="utf-8")
+    window.env["prefs"].write_text(json.dumps({"ll_lang": "es"}), encoding="utf-8")
     out = window.run("/report", """
       await until(() => document.querySelector('#what'));
       await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'probe'; document.body.appendChild(i) });
-      await until(() => document.querySelector('.jh-pick'));
+      await until(() => document.querySelector('.ll-pick'));
       return await page.evaluate(() => ({ btn: document.querySelector('#probe').previousElementSibling.textContent,
         name: document.querySelector('#probe').nextElementSibling.textContent }));""")
     assert out["btn"] == "Elegir archivo" and out["name"] == "Ningún archivo elegido", out
@@ -264,7 +264,7 @@ def test_r6_install_line_empties_the_folder_and_stops_on_a_failed_download():
 def test_rc_pause_toggle_retries_a_file_windows_has_open(tmp_path, monkeypatch):
     """Release-candidate run 49762590525: overlapping Pause clicks on Windows raised PermissionError(13, 'Access is
     denied') because one click removed the pause file while another was writing it."""
-    from jobhunter.desktop import app
+    from lock_and_land.desktop import app
     f = tmp_path / "paused"
     real = Path.write_text
     left = {"n": 2}
@@ -281,7 +281,7 @@ def test_rc_pause_toggle_retries_a_file_windows_has_open(tmp_path, monkeypatch):
 
 def test_rc_pause_toggles_never_overlap(tmp_path):
     import threading
-    from jobhunter.desktop import app
+    from lock_and_land.desktop import app
     f, inside, worst = tmp_path / "paused", [0], [0]
 
     def is_paused():

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from jobhunter.sources import select, tyomarkkinatori as tmt
+from lock_and_land.sources import select, tyomarkkinatori as tmt
 
 
 def posting(i, title, published="2026-11-25T10:00:00Z"):
@@ -43,7 +43,7 @@ def test_needs_credentials():
 
 
 def test_search_and_parse(monkeypatch):
-    from jobhunter import secrets
+    from lock_and_land import secrets
     secrets.set("TMT_API_KEY", "subscription-key-123")
     sent = {}
 

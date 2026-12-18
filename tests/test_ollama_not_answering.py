@@ -6,8 +6,8 @@ all four models listed as Downloaded right under it.
 """
 import requests
 
-from jobhunter import connections as C
-from jobhunter import llm
+from lock_and_land import connections as C
+from lock_and_land import llm
 
 
 def _reset():

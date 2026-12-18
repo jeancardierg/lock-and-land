@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunter import secrets, sqldb
+from lock_and_land import secrets, sqldb
 
 
 def test_secrets_roundtrip_and_chunking():
@@ -23,7 +23,7 @@ def test_secrets_roundtrip_and_chunking():
 
 
 def test_env_reads_keychain(monkeypatch):
-    from jobhunter.config import env
+    from lock_and_land.config import env
     monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
     secrets.set("ADZUNA_APP_ID", "abc")
     assert env("ADZUNA_APP_ID") == "abc"
@@ -53,7 +53,7 @@ needs_cipher = pytest.mark.skipif(not sqldb.enabled(), reason="sqlcipher3 not in
 
 @needs_cipher
 def test_db_files_are_encrypted(tmp_path):
-    from jobhunter.db import DB
+    from lock_and_land.db import DB
     db = DB(tmp_path / "j.db")
     db.upsert_job({"source": "t", "external_id": "1", "title": "Sysadmin", "company": "Acme"})
     db.conn.close()
@@ -95,7 +95,7 @@ def test_wrong_key_is_a_clear_error(tmp_path):
 
 @needs_cipher
 def test_backup_is_encrypted(tmp_path):
-    from jobhunter.migrate import backup
+    from lock_and_land.migrate import backup
     p = tmp_path / "b.db"
     c = sqldb.connect(p)
     c.execute("create table t(x)")
@@ -110,7 +110,7 @@ def test_backup_is_encrypted(tmp_path):
 @needs_cipher
 def test_queue_storage_encrypted(tmp_path):
     from huey import Huey
-    from jobhunter.tasks import EncryptedSqliteStorage
+    from lock_and_land.tasks import EncryptedSqliteStorage
     h = Huey("t", storage_class=EncryptedSqliteStorage, filename=str(tmp_path / "q.db"))
 
     @h.task()
@@ -123,15 +123,15 @@ def test_queue_storage_encrypted(tmp_path):
 
 def _client():
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     return TestClient(app, base_url="http://localhost")
 
 
 def test_connections_api_local_only_and_header(monkeypatch):
-    from jobhunter import connections
+    from lock_and_land import connections
     monkeypatch.setattr(connections, "disk_encryption", lambda *a, **k: {"tool": "x", "on": True, "detail": "on"})
     monkeypatch.setattr(connections, "ollama_state", lambda cfg: {"state": "ok", "missing": [], "host": "h", "pull": {}})
-    monkeypatch.setattr("jobhunter.gmail.check", lambda: {"state": "missing", "email": None, "detail": ""})
+    monkeypatch.setattr("lock_and_land.gmail.check", lambda: {"state": "missing", "email": None, "detail": ""})
     c = _client()
     st = c.get("/api/connections?refresh=1").json()
     assert {s["key"] for s in st["sources"]} >= {"adzuna", "remotive", "linkedin_alerts"}
@@ -139,13 +139,13 @@ def test_connections_api_local_only_and_header(monkeypatch):
     # no secret values anywhere in the status
     secrets.set("TELEGRAM_BOT_TOKEN", "tg-secret-value")
     assert "tg-secret-value" not in c.get("/api/connections").text
-    # writes need the X-Jobhunter header (blocks cross-site form posts)
+    # writes need the X-Lock-And-Land header (blocks cross-site form posts)
     r = c.post("/api/connections/secret", json={"name": "TELEGRAM_BOT_TOKEN", "value": "x"})
     assert r.status_code == 403
-    r = c.post("/api/connections/secret", json={"name": "DB_KEY", "value": "x"}, headers={"X-Jobhunter": "1"})
+    r = c.post("/api/connections/secret", json={"name": "DB_KEY", "value": "x"}, headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 400  # DB_KEY can't be set this way
     r = c.post("/api/connections/secret", json={"name": "TELEGRAM_BOT_TOKEN", "value": "new"},
-               headers={"X-Jobhunter": "1"})
+               headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 200 and secrets.get("TELEGRAM_BOT_TOKEN") == "new"
     # a foreign Host header (DNS rebinding) is refused
     assert c.get("/api/connections", headers={"host": "evil.example"}).status_code == 403
@@ -156,15 +156,15 @@ def test_connections_api_local_only_and_header(monkeypatch):
 
 
 def test_no_browser_setting_left():
-    from jobhunter import config as cf
-    from jobhunter import connections as C
+    from lock_and_land import config as cf
+    from lock_and_land import connections as C
     assert not hasattr(cf, "browser_profile") and not hasattr(C, "set_browser")
     assert "browser:" not in (Path(__file__).resolve().parents[1] / "config.example.yaml").read_text(encoding="utf-8")
 
 
 def test_gmail_client_validation():
     c = _client()
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     assert c.post("/api/connections/gmail/client", json={"json": '{"web": {}}'}, headers=h).status_code == 400
     ok = json.dumps({"installed": {"client_id": "id", "client_secret": "s", "auth_uri": "a", "token_uri": "t"}})
     assert c.post("/api/connections/gmail/client", json={"json": ok}, headers=h).status_code == 200
@@ -174,14 +174,14 @@ def test_gmail_client_validation():
 
 @needs_cipher
 def test_import_install(tmp_path, monkeypatch):
-    from jobhunter import connections
+    from lock_and_land import connections
     old, new = tmp_path / "old", tmp_path / "new"
     (old / "data").mkdir(parents=True)
     (old / "cv").mkdir()
     (old / "cv" / "cv_main.md").write_text("cv")
     (old / "config.yaml").write_text("profile: {}\n")
     (old / ".env").write_text("ADZUNA_APP_ID=imported-id\n")
-    c = sqlite3.connect(old / "data" / "jobhunter.db")
+    c = sqlite3.connect(old / "data" / "lock-and-land.db")
     c.execute("pragma journal_mode=wal")
     c.execute("create table jobs(id, title)")
     c.execute("insert into jobs values (1, 'IT Lead')")
@@ -191,10 +191,10 @@ def test_import_install(tmp_path, monkeypatch):
     secrets.delete("ADZUNA_APP_ID")
     out = connections.import_install(old)
     c.close()
-    assert "data/jobhunter.db" in out["copied"] and "ADZUNA_APP_ID" in out["secrets"]["imported"]
+    assert "data/lock-and-land.db" in out["copied"] and "ADZUNA_APP_ID" in out["secrets"]["imported"]
     assert (old / ".env").exists()  # old install keeps working until retired
-    assert not sqldb.is_plain(new / "data" / "jobhunter.db")
-    assert sqldb.connect(new / "data" / "jobhunter.db").execute("select title from jobs").fetchone()[0] == "IT Lead"
+    assert not sqldb.is_plain(new / "data" / "lock-and-land.db")
+    assert sqldb.connect(new / "data" / "lock-and-land.db").execute("select title from jobs").fetchone()[0] == "IT Lead"
     with pytest.raises(FileExistsError):
         connections.import_install(old)
     assert connections.retire_legacy(old)["wiped"] and not (old / ".env").exists()
@@ -202,7 +202,7 @@ def test_import_install(tmp_path, monkeypatch):
 
 
 def test_recovery_key_roundtrip(tmp_path, monkeypatch):
-    from jobhunter import connections
+    from lock_and_land import connections
     if not secrets.get("DB_KEY"):
         secrets.set("DB_KEY", "ab" * 32)
     k = connections.recovery_key()
@@ -214,14 +214,14 @@ def test_recovery_key_roundtrip(tmp_path, monkeypatch):
 
 
 def test_autostart_command_and_icon(tmp_path):
-    from jobhunter.desktop import autostart, icon
-    assert autostart._command()[-1] in ("jobhunter.desktop",) or autostart._command()
+    from lock_and_land.desktop import autostart, icon
+    assert autostart._command()[-1] in ("lock_and_land.desktop",) or autostart._command()
     icon.write_assets(tmp_path)
-    assert (tmp_path / "jobhunter.ico").exists() and (tmp_path / "jobhunter.iconset" / "icon_16x16.png").exists()
+    assert (tmp_path / "lock-and-land.ico").exists() and (tmp_path / "lock-and-land.iconset" / "icon_16x16.png").exists()
 
 
 def test_cli_dispatch_passes_commands_through(monkeypatch):
-    from jobhunter.desktop import app
+    from lock_and_land.desktop import app
     seen = {}
     monkeypatch.setattr(app, "_cli", lambda argv: seen.setdefault("argv", argv) and 0)
     app.main(["doctor"])
@@ -229,7 +229,7 @@ def test_cli_dispatch_passes_commands_through(monkeypatch):
 
 
 def test_adzuna_budget_and_block(tmp_path, monkeypatch):
-    from jobhunter.sources import adzuna
+    from lock_and_land.sources import adzuna
     monkeypatch.setattr(adzuna, "DATA", tmp_path)
     monkeypatch.setenv("ADZUNA_APP_ID", "i")
     monkeypatch.setenv("ADZUNA_APP_KEY", "k")

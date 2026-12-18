@@ -1,4 +1,4 @@
-"""Update install, phase 2 (jobhunter/updater_install.py): download only what the signed manifest says, install only
+"""Update install, phase 2 (lock_and_land/updater_install.py): download only what the signed manifest says, install only
 after checks and a backup, count the new version's starts, roll back after two bad starts, clean up after a good one.
 No network and no real installer: a fake session serves files and spawn() is recorded."""
 import hashlib
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from jobhunter import backup, shutdown, updater
-from jobhunter import updater_install as U
+from lock_and_land import backup, shutdown, updater
+from lock_and_land import updater_install as U
 from tests.test_updater import PUB, Resp, Session, manifest, sig
 
 NEW = b"new installer bytes " * 100
@@ -47,13 +47,13 @@ def setup(monkeypatch):
     import shutil
     monkeypatch.setattr(updater, "PUBLIC_KEYS", [PUB])
     monkeypatch.setattr(updater, "__version__", "0.5.4")
-    monkeypatch.setenv("JOBHUNTER_INSTALL_KIND", "installer")
+    monkeypatch.setenv("LOCK_AND_LAND_INSTALL_KIND", "installer")
     monkeypatch.setattr(updater, "platform_key", lambda: "windows-x64")
     monkeypatch.setattr(U, "supported", lambda: True)
     monkeypatch.setattr(U, "is_windows", lambda: True)  # these tests follow the Windows path; macOS has its own below
     spawned = []
     monkeypatch.setattr(U, "spawn", lambda cmd: spawned.append(cmd))
-    monkeypatch.setattr(backup, "daily", lambda force=False, path=None: {"health": {"ok": True}, "backup": "jobhunter-x.db"})
+    monkeypatch.setattr(backup, "daily", lambda force=False, path=None: {"health": {"ok": True}, "backup": "lock-and-land-x.db"})
     monkeypatch.setattr(U, "_schema_version", lambda: 7)
     shutil.rmtree(U.updates_dir(), ignore_errors=True)
     updater._state_path().unlink(missing_ok=True)
@@ -145,7 +145,7 @@ def test_two_bad_starts_then_rollback(monkeypatch, setup):
     monkeypatch.setattr(U, "_schema_version", lambda: 8)  # the new version migrated the database
     assert U.startup(CFG, session=Session(routes())) == "exit"
     assert setup[-1][0].endswith("LockAndLand-setup-0.5.4.exe") and "/RELAUNCH=1" in setup[-1]
-    assert restored == ["jobhunter-x.db"]
+    assert restored == ["lock-and-land-x.db"]
     assert updater.load_state()["skipped"] == "0.9.0" and U.load_pending()["status"] == "rolled_back"
     monkeypatch.setattr(updater, "__version__", "0.5.4")  # the old version is back
     assert U.startup(CFG) == "" and U.load_pending() is None
@@ -253,7 +253,7 @@ def test_tray_install_and_install_on_quit(monkeypatch, setup):
 
 
 def test_api_install_needs_the_desktop_app():
-    from jobhunter import connections as C
+    from lock_and_land import connections as C
     old = C.INSTALL_HOOK
     C.INSTALL_HOOK = None
     try:
@@ -265,7 +265,7 @@ def test_api_install_needs_the_desktop_app():
 
 
 def test_installer_relaunches_only_when_asked():
-    iss = (Path(__file__).resolve().parents[1] / "packaging" / "jobhunter.iss").read_text(encoding="utf-8-sig")
+    iss = (Path(__file__).resolve().parents[1] / "packaging" / "lock-and-land.iss").read_text(encoding="utf-8-sig")
     assert 'Check: WantRelaunch' in iss and "{param:RELAUNCH|0}" in iss
     json.dumps(U.view_extra(CFG))  # the page can always serialise it
 
@@ -276,7 +276,7 @@ def _bundle(path: Path, version: str, marker: str) -> Path:
     import plistlib
     (path / "Contents" / "MacOS").mkdir(parents=True)
     (path / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": version}))
-    (path / "Contents" / "MacOS" / "jobhunter").write_text(marker)
+    (path / "Contents" / "MacOS" / "LockAndLand").write_text(marker)
     return path
 
 
@@ -286,7 +286,7 @@ def mac(monkeypatch, tmp_path):
     import shutil as sh
     monkeypatch.setattr(U, "is_windows", lambda: False)
     app = _bundle(tmp_path / "Applications" / "Lock & Land.app", "0.5.4", "old")
-    monkeypatch.setenv("JOBHUNTER_MAC_APP", str(app))
+    monkeypatch.setenv("LOCK_AND_LAND_MAC_APP", str(app))
     calls, dmg_version = [], {"v": "0.9.0"}
 
     def run(cmd, timeout=300):
@@ -305,7 +305,7 @@ def test_mac_prepare_stages_the_new_app_and_swaps_at_exit(mac, setup):
     U.download(CFG, session=offered())
     cmd = U.prepare(CFG)
     staged = app.parent / ".Lock & Land.app.new"
-    assert (staged / "Contents" / "MacOS" / "jobhunter").read_text() == "new"
+    assert (staged / "Contents" / "MacOS" / "LockAndLand").read_text() == "new"
     assert calls == ["hdiutil", "ditto", "hdiutil", "codesign", "xattr"]  # quarantine cleared only after the checks
     assert cmd[:2] == ["/bin/sh", "-c"] and str(app) in cmd and str(staged) in cmd
     p = U.load_pending()
@@ -339,19 +339,19 @@ def test_swap_script_really_swaps(tmp_path):
     cmd = U.mac_swap_cmd(str(app), str(new), str(prev), opener="true")
     cmd[4] = gone_pid
     subprocess.run(cmd, check=True, timeout=30)
-    assert (app / "Contents/MacOS/jobhunter").read_text() == "new"
-    assert (prev / "Contents/MacOS/jobhunter").read_text() == "old" and not new.exists()
+    assert (app / "Contents/MacOS/LockAndLand").read_text() == "new"
+    assert (prev / "Contents/MacOS/LockAndLand").read_text() == "old" and not new.exists()
     # rollback: the previous app goes back, the bad one is set aside
     failed = tmp_path / ".Lock & Land.app.failed"
     cmd = U.mac_swap_cmd(str(app), str(prev), str(failed), opener="true")
     cmd[4] = gone_pid
     subprocess.run(cmd, check=True, timeout=30)
-    assert (app / "Contents/MacOS/jobhunter").read_text() == "old"
+    assert (app / "Contents/MacOS/LockAndLand").read_text() == "old"
     # a missing new app: the installed one stays where it is
     cmd = U.mac_swap_cmd(str(app), str(tmp_path / "missing.app"), str(tmp_path / "x"), opener="true")
     cmd[4] = gone_pid
     assert subprocess.run(cmd, timeout=30).returncode == 1
-    assert (app / "Contents/MacOS/jobhunter").read_text() == "old"
+    assert (app / "Contents/MacOS/LockAndLand").read_text() == "old"
 
 
 def test_mac_rollback_and_healthy_cleanup(mac, monkeypatch, setup):

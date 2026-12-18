@@ -1,4 +1,4 @@
-"""All jobs filters are saved between visits (window prefs, key jh_filters). These cover the gaps found on 12 Dec 2026:
+"""All jobs filters are saved between visits (window prefs, key ll_filters). These cover the gaps found on 12 Dec 2026:
 a saved source that no longer has jobs kept filtering while the dropdown said "All sources", and a tag chip added by
 a newer version started switched off for people who had saved filters. Runs in a real Chromium like the app window
 (see test_regress_ui); skips when node + Playwright are missing."""
@@ -12,13 +12,13 @@ ALL = """await page.click('#t-all'); await until(() => document.querySelector('#
 
 
 def _saved(window) -> dict:
-    return json.loads(window.prefs.get("jh_filters") or "{}")
+    return json.loads(window.prefs.get("ll_filters") or "{}")
 
 
 def test_saved_source_with_no_jobs_left_stops_filtering(window):
     for n in range(1, 4):
         add_job(window.env["db"], n, "scored")
-    window.prefs["jh_filters"] = json.dumps({"src": "gone-board"})   # saved earlier, that board has no jobs now
+    window.prefs["ll_filters"] = json.dumps({"src": "gone-board"})   # saved earlier, that board has no jobs now
     out = window.run("/", ALL + """
       return { rows: await page.$$eval('#jl .jr', r => r.length), shown: await page.$eval('#fsrc', s => s.value),
                src: await page.evaluate(() => F.src) };""")
@@ -30,7 +30,7 @@ def test_saved_source_with_no_jobs_left_stops_filtering(window):
 def test_saved_source_that_still_has_jobs_is_kept(window):
     for n in range(1, 3):
         add_job(window.env["db"], n, "scored")
-    window.prefs["jh_filters"] = json.dumps({"src": "uitest"})
+    window.prefs["ll_filters"] = json.dumps({"src": "uitest"})
     out = window.run("/", ALL + """return { shown: await page.$eval('#fsrc', s => s.value) };""")
     assert out["shown"] == "uitest", out
 
@@ -38,7 +38,7 @@ def test_saved_source_that_still_has_jobs_is_kept(window):
 def test_tag_chip_added_by_a_newer_version_starts_on(window):
     add_job(window.env["db"], 1, "scored")
     # saved by a version that had no fixed_term chip; the user had switched ETT off
-    window.prefs["jh_filters"] = json.dumps({"kinds": ["consultancy", "recruiter", "freelance", "none"],
+    window.prefs["ll_filters"] = json.dumps({"kinds": ["consultancy", "recruiter", "freelance", "none"],
                                              "seen": {"kinds": ["ett", "consultancy", "recruiter", "freelance", "none"]}})
     out = window.run("/", ALL + """return { kinds: await page.evaluate(() => F.kinds),
       on: await page.$$eval('.chipf[data-k].on', c => c.map(x => x.dataset.k)) };""")
@@ -58,7 +58,7 @@ def test_tag_chip_switched_off_after_it_appeared_stays_off(window):
 
 def test_damaged_saved_values_fall_back_to_defaults(window):
     add_job(window.env["db"], 1, "scored")
-    window.prefs["jh_filters"] = json.dumps({"group": "nope", "sort": "nope", "kinds": "x", "modes": ["remote", "hybrid", "onsite", "unknown", "bogus"]})
+    window.prefs["ll_filters"] = json.dumps({"group": "nope", "sort": "nope", "kinds": "x", "modes": ["remote", "hybrid", "onsite", "unknown", "bogus"]})
     out = window.run("/", ALL + """return await page.evaluate(() => ({ group: F.group, sort: F.sort, kinds: F.kinds, modes: F.modes }));""")
     assert out["group"] == "active" and out["sort"] == "best", out
     assert "ett" in out["kinds"] and out["modes"] == ["remote", "hybrid", "onsite", "unknown"], out

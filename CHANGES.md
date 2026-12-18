@@ -141,7 +141,7 @@
 - **New: ask Claude about your jobs.** Configuration > AI assistants connects Claude Desktop (and other local MCP
   apps such as Codex CLI, Cursor or LM Studio) to Lock & Land. Claude can search your jobs, read an ad and its letter,
   see your review queue, tracker and criteria. It works on this computer through a small helper,
-  `lockandland-mcp`, with no network port. Off until you switch it on; CV facts only if you tick that too.
+  `lock-and-land-mcp`, with no network port. Off until you switch it on; CV facts only if you tick that too.
 - **New: ChatGPT and Grok.** Configuration > AI assistants > ChatGPT and Grok lets them use the same tools through a
   free tunnel you run (cloudflared or ngrok); Lock & Land itself listens on this computer only. Each assistant is
   approved once in your browser with a 6-digit pairing code that only the Lock & Land window shows (OAuth with PKCE;
@@ -348,10 +348,10 @@
 
 - **Job criteria** has two new fields: **Country you live in** (filled from your home city or your CV) and
   **Countries you'd move to**. With your work mode and languages they decide which job sites are searched
-  (`jobhunter/sources/select.py`). Every site stays in the app; this only switches them on or off.
+  (`lock_and_land/sources/select.py`). Every site stays in the app; this only switches them on or off.
 - Remote boards (Himalayas, Remotive, Jobicy, We Work Remotely, Working Nomads, RemoteOK, HN) keep only jobs open to
   where you live: your country, its regions (EU, Europe, EMEA, CET, LATAM, North America, APAC...) and "worldwide".
-  This replaces the fixed Spain/EU list. Countries and regions live in `jobhunter/regions.py` (about 90 countries).
+  This replaces the fixed Spain/EU list. Countries and regions live in `lock_and_land/regions.py` (about 90 countries).
 - **Jooble** uses your country's Jooble site and your home city; a country you'd move to is searched too when its own
   key is saved as `JOOBLE_API_KEY_<code>` (for example `JOOBLE_API_KEY_DE`). **Careerjet** uses your country's locale
   (es_ES, de_DE, pt_BR, en_CA...) and searches up to 4 relocation countries as a whole.
@@ -478,9 +478,9 @@
 
 - The riskiest actions now ask in an operating-system dialog that page script can't click: showing or restoring the
   recovery key, sending an application by email, and moving the data folder. Outside the desktop app
-  (`jobhunter review`, tests) nothing changes.
+  (`python -m lock_and_land review`, tests) nothing changes.
 - Every page in the app window carries a Content Security Policy: no remote scripts, frames, plugins, form posts or
-  `<base>` tricks. `JOBHUNTER_NO_CSP=1` turns it off if a WebView version ever objects.
+  `<base>` tricks. `LOCK_AND_LAND_NO_CSP=1` turns it off if a WebView version ever objects.
 - Earlier the same day (PR #5): job links are safe in the review page, `javascript:` links don't run, the dev server
   refuses cross-site requests, API keys are kept out of the log (which now rotates), ad links to local or home-network
   addresses aren't fetched, and CI is pinned with SHA256 checksums for each build.
@@ -494,7 +494,7 @@
   warns on weak hardware with a fallback (3B models, or Ollama on a stronger computer), and offers a bigger letter
   model when it would run partly on the CPU. "Use these settings" writes `llm.models` + `llm.num_ctx` (backup kept)
   and downloads what's missing with progress. "Start Ollama" button when it's installed but not running.
-- New `llm.num_ctx.<task>` (per-task context); `python -m jobhunter doctor` reports whether the models suit the machine.
+- New `llm.num_ctx.<task>` (per-task context); `python -m lock_and_land doctor` reports whether the models suit the machine.
 - First run: "choose the local AI models" appears in Setup needed until a suggestion has been applied.
 
 # v0.3 (21 Nov 2026): grounded letters, review gateway, form pre-fill

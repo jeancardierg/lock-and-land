@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import json
 
-from jobhunter import fit, master, pipeline
-from jobhunter.schemas import JobFacts, Salary
+from lock_and_land import fit, master, pipeline
+from lock_and_land.schemas import JobFacts, Salary
 
 from .test_phase2 import EXTRACTED, cfg_for_tests, client, db, fake, job, ready  # noqa: F401
 
@@ -88,7 +88,7 @@ def test_all_jobs_list_and_actions(client, db, fake, tmp_path):  # noqa: F811
 
 
 def test_signature_uses_profile_name(db, fake, tmp_path, monkeypatch):  # noqa: F811
-    from jobhunter import __main__ as cli
+    from lock_and_land import __main__ as cli
     jid = ready(db, fake, tmp_path)
     app = db.application(jid)
     name = master.get().identity["name"]

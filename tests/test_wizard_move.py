@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from jobhunter import criteria
-from jobhunter.desktop import move
+from lock_and_land import criteria
+from lock_and_land.desktop import move
 
 
 def test_criteria_roundtrip(tmp_path):
@@ -52,12 +52,12 @@ def test_move_copies_and_switches(tmp_path, cfgdir):
     src, dst = tmp_path / "old", tmp_path / "new"
     (src / "data").mkdir(parents=True)
     (src / "config.yaml").write_text("a: 1", encoding="utf-8")
-    (src / "data" / "jobhunter.db").write_bytes(b"x" * 1000)
+    (src / "data" / "lock-and-land.db").write_bytes(b"x" * 1000)
     (src / "data" / "workers.heartbeat").write_text("1")
     move.request(src, dst, "move")
     res = move.run_pending()
     assert res["ok"], res
-    assert (dst / "data" / "jobhunter.db").read_bytes() == b"x" * 1000
+    assert (dst / "data" / "lock-and-land.db").read_bytes() == b"x" * 1000
     assert not (dst / "data" / "workers.heartbeat").exists()
     assert (cfgdir / "home.txt").read_text() == str(dst.resolve())
     assert not src.exists() and Path(res["old_folder_kept_as"]).exists()
@@ -76,7 +76,7 @@ def test_move_refuses_bad_targets(tmp_path, cfgdir):
         move.request(src, tmp_path / "empty", "use")
     other = tmp_path / "other"
     (other / "data").mkdir(parents=True)
-    (other / "data" / "jobhunter.db").write_bytes(b"1")
+    (other / "data" / "lock-and-land.db").write_bytes(b"1")
     with pytest.raises(ValueError):
         move.request(src, other, "move")
     (other / "config.yaml").write_text("b: 2")
@@ -87,14 +87,14 @@ def test_move_refuses_bad_targets(tmp_path, cfgdir):
 
 def test_setup_and_home_routes(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter import connections as C
-    from jobhunter.review.app import app
+    from lock_and_land import connections as C
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
     assert c.get("/setup").status_code == 200
     v = c.get("/api/setup").json()
     assert "roles" in v and "work_modes" in v
-    assert c.post("/api/setup", json={"roles": ""}).status_code == 403  # no X-Jobhunter header
+    assert c.post("/api/setup", json={"roles": ""}).status_code == 403  # no X-Lock-And-Land header
     seen = {}
     monkeypatch.setattr(C, "change_home", lambda p, m: seen.update(p=p, m=m) or {"ok": True})
-    r = c.post("/api/connections/home", json={"path": str(tmp_path), "mode": "use"}, headers={"X-Jobhunter": "1"})
+    r = c.post("/api/connections/home", json={"path": str(tmp_path), "mode": "use"}, headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 200 and seen == {"p": str(tmp_path), "m": "use"}

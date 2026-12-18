@@ -9,15 +9,15 @@ import pytest
 import requests
 from fastapi.testclient import TestClient
 
-from jobhunter import secrets
-from jobhunter.errors import UserError, describe, one_line, user_text
+from lock_and_land import secrets
+from lock_and_land.errors import UserError, describe, one_line, user_text
 
 KEY = "adzunaSECRETkey0123456789"
-H = {"X-Jobhunter": "1"}
+H = {"X-Lock-And-Land": "1"}
 
 
 def _client():
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     return TestClient(app, base_url="http://localhost")
 
 
@@ -39,7 +39,7 @@ def _connection_error_with_key(*a, **k):
 
 @pytest.mark.parametrize("fail", [_http_error_with_key, _connection_error_with_key])
 def test_adzuna_test_error_never_shows_key(monkeypatch, fail):
-    from jobhunter import connections
+    from lock_and_land import connections
     monkeypatch.setattr(connections.requests, "get", fail)
     c = _client()
     try:
@@ -72,7 +72,7 @@ def _catch(fn):
 
 
 def test_status_page_errors_never_show_exception_text(monkeypatch):
-    from jobhunter import connections, llm
+    from lock_and_land import connections, llm
     monkeypatch.setattr(llm, "installed", lambda cfg: (_ for _ in ()).throw(RuntimeError(f"boom {KEY}")))
     connections._ollama_cache.clear()
     assert KEY not in str(connections._ollama_check({}))
@@ -85,12 +85,12 @@ def test_status_page_errors_never_show_exception_text(monkeypatch):
 
 
 def test_pdf_and_backup_problems_never_show_exception_text(tmp_path, monkeypatch):
-    from jobhunter import backup, config
+    from lock_and_land import backup, config
     bad = tmp_path / "CV.pdf"
     bad.write_bytes(b"not a pdf " + KEY.encode())
     msg = config._pdf_problem(str(bad), 1, 2)
     assert msg.startswith("Could not read CV.pdf (") and KEY not in msg
-    db = tmp_path / "jobhunter.db"
+    db = tmp_path / "lock-and-land.db"
     db.write_bytes(b"x")
     monkeypatch.setattr(backup.sqldb, "connect", lambda *a, **k: (_ for _ in ()).throw(RuntimeError(f"db {KEY}")))
     monkeypatch.setattr(backup, "_write_health", lambda ok, detail: {"ok": ok, "detail": detail})
@@ -99,7 +99,7 @@ def test_pdf_and_backup_problems_never_show_exception_text(tmp_path, monkeypatch
 
 
 def test_telegram_proxy_and_tls_errors_never_show_exception_text(monkeypatch):
-    from jobhunter import notify
+    from lock_and_land import notify
     token = "123456:ABCdefGhIJKlmNoPQRsTUVwxyZ"
     for exc in (requests.exceptions.ProxyError, requests.exceptions.SSLError):
         monkeypatch.setattr(notify.requests, "post", lambda *a, _e=exc, **k: (_ for _ in ()).throw(
@@ -109,8 +109,8 @@ def test_telegram_proxy_and_tls_errors_never_show_exception_text(monkeypatch):
 
 
 def test_own_refusals_keep_their_words():
-    from jobhunter.assistant import ToolError
-    from jobhunter.gmail import SendBlocked
+    from lock_and_land.assistant import ToolError
+    from lock_and_land.gmail import SendBlocked
     assert user_text(ToolError("Unknown proposal.")) == "Unknown proposal."
     assert SendBlocked("No CV attached").text == "No CV attached" and isinstance(SendBlocked("x"), ValueError)
     assert isinstance(ToolError("x"), UserError)
@@ -131,8 +131,8 @@ def test_log_line_cannot_be_split():
 
 
 def test_assistant_link_tool_name_cannot_split_log_line(caplog):
-    from jobhunter import assistant_link
-    with caplog.at_level(logging.WARNING, logger="jobhunter.assistant_link"):
+    from lock_and_land import assistant_link
+    with caplog.at_level(logging.WARNING, logger="lock_and_land.assistant_link"):
         assistant_link.log.warning("assistant link: tool %s failed (%s)", one_line("a\nFAKE LINE"), "X")
     assert all("\n" not in r.getMessage() for r in caplog.records)
     src = (assistant_link.__file__)
@@ -150,7 +150,7 @@ def _fast(fn, *a, limit=0.5):
 
 
 def test_cv_parsing_regex_is_linear():
-    from jobhunter import cv_criteria, profile_setup
+    from lock_and_land import cv_criteria, profile_setup
     n = 50_000
     for text in ("#" + " " * n + "x", "* " + " " * n + "x", "x:" + " " * n + "x", "Skills:" + " " * n,
                  "+" * n, "." * n + "@", "'" * n + " x", "vivo en" + " " * n + "!"):
@@ -161,7 +161,7 @@ def test_cv_parsing_regex_is_linear():
 
 
 def test_cv_parsing_results_unchanged():
-    from jobhunter import cv_criteria, profile_setup
+    from lock_and_land import cv_criteria, profile_setup
     cv = ("Alex Example\nalex.ex+cv@mail.example.com\n## Skills: Intune, Okta; Python\n"
           "**Certifications**\n- ITIL 4 Foundation\n# Experience\n- Rolled out EDR to 220 endpoints in 3 months\n")
     out = profile_setup.parse_cv(cv)
@@ -175,7 +175,7 @@ def test_cv_parsing_results_unchanged():
 
 
 def test_email_checks_are_linear():
-    from jobhunter.textcheck import is_email
+    from lock_and_land.textcheck import is_email
     for s in ("!" * 50_000, "a@" + "!" * 50_000, "a@" + "b." * 25_000):
         _fast(is_email, s)
     assert is_email("jean@example.es") and is_email("A.B+c@sub.Example.COM")
@@ -185,8 +185,8 @@ def test_email_checks_are_linear():
 
 
 def test_job_add_and_report_still_check_emails(monkeypatch):
-    from jobhunter import feedback, textcheck
-    from jobhunter.review import app as review_app
+    from lock_and_land import feedback, textcheck
+    from lock_and_land.review import app as review_app
     seen = []
 
     def spy(s, forbid=""):
@@ -218,15 +218,15 @@ def test_script_finder_in_i18n_test_catches_upper_case_tags():
 class _LooksLikeListed(str):
     """A caller string that compares equal to a listed backup but holds another path."""
     def __eq__(self, other):
-        return other == "jobhunter-2026-12-16-0300.db" or str.__eq__(self, other)
+        return other == "lock-and-land-2026-12-16-0300.db" or str.__eq__(self, other)
 
     def __hash__(self):
-        return hash("jobhunter-2026-12-16-0300.db")
+        return hash("lock-and-land-2026-12-16-0300.db")
 
 
 def test_backup_restore_opens_only_the_listed_file_name(tmp_path, monkeypatch):
-    from jobhunter import backup
-    listed = "jobhunter-2026-12-16-0300.db"
+    from lock_and_land import backup
+    listed = "lock-and-land-2026-12-16-0300.db"
     monkeypatch.setattr(backup, "backups", lambda: [{"name": listed}])
     monkeypatch.setattr(backup, "_dir", lambda: tmp_path)
     opened = []
@@ -236,7 +236,7 @@ def test_backup_restore_opens_only_the_listed_file_name(tmp_path, monkeypatch):
         raise RuntimeError("stop here")       # restore then refuses the file; we only check which one it opened
     monkeypatch.setattr(backup.sqldb, "connect", fake_connect)
     with pytest.raises(ValueError, match="No such backup"):
-        backup.request_restore("../../jobhunter.db")
+        backup.request_restore("../../lock-and-land.db")
     assert opened == []
     with pytest.raises(ValueError, match="fails the database check"):
         backup.request_restore(_LooksLikeListed("../../outside.db"))
