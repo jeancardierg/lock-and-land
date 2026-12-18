@@ -28,11 +28,13 @@ log = logging.getLogger("lock_and_land.window")
 
 # ---------------- tray side ----------------
 
-def post(cmd: Path, req: dict) -> None:
+def post(cmd: Path, req: dict, tries: int = 40) -> None:
     """Add one request for the open window to window.cmd: one JSON line per request, so a second tray click before
     the window looked (it checks every 0.8 s) is queued instead of replacing the first. The file is written next to
     it and swapped in whole (os.replace), so the window never reads half a line. The tray calls this under its
-    window lock, so two tray clicks never write at the same time."""
+    window lock, so two tray clicks never write at the same time. On Windows the swap fails with "Access is denied"
+    while the window is taking the file or something else has it open for a moment, so it is tried again with a
+    short back-off (about 7 s at most) instead of failing the tray click (CI on Windows, 0.7.1 RC, 18 Dec)."""
     import secrets
     req = {**req, "t": time.time(), "id": secrets.token_hex(6)}
     try:
@@ -43,7 +45,14 @@ def post(cmd: Path, req: dict) -> None:
     lines.append(json.dumps(req))
     tmp = cmd.with_name(cmd.name + ".tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.replace(tmp, cmd)
+    for i in range(tries):
+        try:
+            os.replace(tmp, cmd)
+            return
+        except PermissionError:  # Windows: the window (take), a scanner or the hand-off check has it open right now
+            if i == tries - 1:
+                raise
+            time.sleep(min(0.02 * (i + 1), 0.2))
 
 
 def take(cmd: Path) -> list[dict]:
