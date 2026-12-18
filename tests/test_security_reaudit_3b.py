@@ -7,13 +7,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from jobhunter import feedback as F
-from jobhunter import secrets
-from jobhunter.desktop import confirm, window
-from jobhunter.review.app import app
+from lock_and_land import feedback as F
+from lock_and_land import secrets
+from lock_and_land.desktop import confirm, window
+from lock_and_land.review.app import app
 
 ROOT = Path(__file__).resolve().parents[1]
-H = {"X-Jobhunter": "1"}
+H = {"X-Lock-And-Land": "1"}
 
 
 def test_google_signin_file_needs_the_native_yes(monkeypatch):
@@ -59,7 +59,7 @@ def test_macos_dialog_script_keeps_accents_and_escapes_quotes(monkeypatch):
 
 
 def test_review_page_escapes_the_answer_source():
-    page = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    page = (ROOT / "lock_and_land" / "review" / "index.html").read_text(encoding="utf-8")
     assert 'class="src ${esc(a.source)}"' in page and 'class="src ${a.source}"' not in page
 
 

@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from jobhunter import connections, folder_access, home_folder
-from jobhunter.desktop import move
+from lock_and_land import connections, folder_access, home_folder
+from lock_and_land.desktop import move
 from tests.test_phase2 import client, db, fake  # noqa: F401 (fixtures for the Q5 card test)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,7 +26,7 @@ def _drive(tmp_path: Path) -> Path:
     (d / "SteamLibrary").mkdir(parents=True)
     (d / "SteamLibrary" / "game.bin").write_bytes(b"g" * 100)
     (d / "data").mkdir()
-    (d / "data" / "jobhunter.db").write_bytes(b"db" * 50)
+    (d / "data" / "lock-and-land.db").write_bytes(b"db" * 50)
     (d / "data" / "workers.heartbeat").write_text("1")
     (d / "cv").mkdir()
     (d / "cv" / "cv.pdf").write_bytes(b"pdf")
@@ -85,7 +85,7 @@ def test_q1_set_home_on_a_shared_folder_uses_a_subfolder(tmp_path, monkeypatch):
     monkeypatch.setattr(connections, "app_config_dir", lambda: tmp_path / "cfg")
     drive = _drive(tmp_path)
     (drive / "config.yaml").unlink()
-    (drive / "data" / "jobhunter.db").unlink()  # a drive with other things and no Lock & Land data
+    (drive / "data" / "lock-and-land.db").unlink()  # a drive with other things and no Lock & Land data
     got = connections.set_home(drive)
     assert got == drive / "Lock and Land" and got.is_dir()
     assert (tmp_path / "cfg" / "home.txt").read_text(encoding="utf-8") == str(got)
@@ -102,8 +102,8 @@ def test_q1_use_that_folder_refuses_a_drive_root(tmp_path, monkeypatch):
 
 def test_q1_move_from_a_drive_root_lifts_only_the_apps_files(tmp_path, monkeypatch):
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
-    monkeypatch.delenv("JOBHUNTER_HOME", raising=False)
-    monkeypatch.setenv("JOBHUNTER_APP", "1")
+    monkeypatch.delenv("LOCK_AND_LAND_HOME", raising=False)
+    monkeypatch.setenv("LOCK_AND_LAND_APP", "1")
     drive = _drive(tmp_path)
     monkeypatch.setattr(move, "current_home", lambda: drive)
     job = move.request_lift()
@@ -111,13 +111,13 @@ def test_q1_move_from_a_drive_root_lifts_only_the_apps_files(tmp_path, monkeypat
     res = move.run_pending()
     assert res["ok"], res
     own = drive / "Lock and Land"
-    assert (own / "data" / "jobhunter.db").read_bytes() == b"db" * 50
+    assert (own / "data" / "lock-and-land.db").read_bytes() == b"db" * 50
     assert (own / "config.yaml").is_file() and (own / "config.yaml.bak-20261216-145146").is_file()
     assert (own / "cv" / "cv.pdf").is_file() and not (own / "data" / "workers.heartbeat").exists()
     assert not (own / "SteamLibrary").exists()  # the rest of the drive is never copied
     assert (drive / "SteamLibrary" / "game.bin").is_file() and drive.is_dir()  # nor moved or renamed
     kept = Path(res["old_folder_kept_as"])  # the old copy is tidied into one backup folder, not left at the root
-    assert kept.parent == drive and (kept / "data" / "jobhunter.db").is_file() and not (drive / "config.yaml").exists()
+    assert kept.parent == drive and (kept / "data" / "lock-and-land.db").is_file() and not (drive / "config.yaml").exists()
     assert sorted(e.name for e in drive.iterdir()) == sorted(["Lock and Land", kept.name, "SteamLibrary"])
     assert (tmp_path / "cfg" / "home.txt").read_text(encoding="utf-8") == str(own.resolve())
 
@@ -126,10 +126,10 @@ def test_q1_lift_never_touches_a_source_checkout_or_a_dedicated_folder(tmp_path,
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
     drive = _drive(tmp_path)
     monkeypatch.setattr(move, "current_home", lambda: drive)
-    monkeypatch.delenv("JOBHUNTER_APP", raising=False)
-    monkeypatch.delenv("JOBHUNTER_HOME", raising=False)
+    monkeypatch.delenv("LOCK_AND_LAND_APP", raising=False)
+    monkeypatch.delenv("LOCK_AND_LAND_HOME", raising=False)
     assert move.request_lift() is None  # running from source
-    monkeypatch.setenv("JOBHUNTER_APP", "1")
+    monkeypatch.setenv("LOCK_AND_LAND_APP", "1")
     own = tmp_path / "own"
     (own / "data").mkdir(parents=True)
     (own / "config.yaml").write_text("a: 1")
@@ -138,7 +138,7 @@ def test_q1_lift_never_touches_a_source_checkout_or_a_dedicated_folder(tmp_path,
 
 
 def test_q1_installer_gives_a_drive_root_its_own_subfolder():
-    iss = (ROOT / "packaging" / "jobhunter.iss").read_text(encoding="utf-8")
+    iss = (ROOT / "packaging" / "lock-and-land.iss").read_text(encoding="utf-8")
     assert "function OwnFolder(Dir: String): String;" in iss
     assert re.search(r"Length\(D\) <= 3", iss) and "'Lock and Land'" in iss and "{%USERPROFILE}" in iss
     post = iss[iss.index("CurStep = ssPostInstall"):]
@@ -148,7 +148,7 @@ def test_q1_installer_gives_a_drive_root_its_own_subfolder():
 # ---------------------------------------------------------------- Q2: doubted sentences never reach review
 
 def _letter3():
-    from jobhunter.schemas import Letter
+    from lock_and_land.schemas import Letter
     return Letter.model_validate({"subject": "s", "p1": [{"kind": "motivation", "text": "I would like to apply for this role.", "fact_ids": []}],
         "p2": [{"kind": "claim", "text": "I led delivery of the Microsoft Intune and Windows Autopilot rollout for ~90 Windows devices.", "fact_ids": ["F-INTUNE-01"]},
                {"kind": "claim", "text": "I rolled out Okta SSO and MFA company-wide.", "fact_ids": ["F-OKTA-01"]}],
@@ -157,7 +157,7 @@ def _letter3():
 
 def test_q2_short_letter_still_loses_the_doubted_sentence():
     """RC2: a 108-word letter kept two doubted sentences because removing them left it under 80% of 150 words."""
-    from jobhunter import grounding, master, validate
+    from lock_and_land import grounding, master, validate
     p = master.load()
     letter = _letter3()
     rep = validate.validate_letter(letter.sentences(), p, "en", (150, 240))
@@ -170,7 +170,7 @@ def test_q2_short_letter_still_loses_the_doubted_sentence():
 
 
 def test_q2_doubted_sentences_stay_only_when_nothing_cited_is_left():
-    from jobhunter import grounding, master, validate
+    from lock_and_land import grounding, master, validate
     p = master.load()
     letter = _letter3()
     rep = validate.validate_letter(letter.sentences(), p, "en", (0, 999))
@@ -180,7 +180,7 @@ def test_q2_doubted_sentences_stay_only_when_nothing_cited_is_left():
 
 def test_q2_deferred_check_takes_the_doubted_sentence_out(monkeypatch):
     """The batch path (letters written first, checked later) never removed doubted sentences at all."""
-    from jobhunter import grounding, master, validate
+    from lock_and_land import grounding, master, validate
     p = master.load()
     letter = _letter3()
     v = validate.validate_letter(letter.sentences(), p, "en", (150, 240)).as_dict()
@@ -195,8 +195,8 @@ def test_q2_deferred_check_takes_the_doubted_sentence_out(monkeypatch):
 
 
 def test_q2_check_pending_stores_the_shorter_letter(monkeypatch, tmp_path):
-    from jobhunter import grounding, master, pipeline, validate
-    from jobhunter.db import DB
+    from lock_and_land import grounding, master, pipeline, validate
+    from lock_and_land.db import DB
     from tests.test_regress_ui import add_job
     db = DB(tmp_path / "t.db")
     p = master.load()
@@ -227,8 +227,8 @@ def test_q1_delete_everything_in_a_shared_folder_removes_only_the_apps_files(tmp
     monkeypatch.setattr(connections, "QUIT_HOOK", None)
     monkeypatch.setattr(connections, "app_config_dir", lambda: tmp_path / "cfg")
     monkeypatch.setattr(connections, "keychain_names", lambda: [])
-    from jobhunter import accounts
-    from jobhunter.desktop import autostart
+    from lock_and_land import accounts
+    from lock_and_land.desktop import autostart
     monkeypatch.setattr(accounts, "forget_all", lambda: None)
     monkeypatch.setattr(autostart, "disable", lambda: None)
     assert connections._erase_targets(drive) == sorted(drive / n for n in
@@ -248,14 +248,14 @@ def test_q1_delete_everything_helper_gets_only_the_apps_entries(tmp_path):
 
 def test_q1_delete_everything_refusal_comes_before_the_yes_no_box(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
-    from jobhunter.desktop import confirm
-    from jobhunter.review.app import app
+    from lock_and_land.desktop import confirm
+    from lock_and_land.review.app import app
     asked = []
     monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append(q) or True)
     monkeypatch.setattr(connections, "HOME", tmp_path / "not-lock-and-land")
     (tmp_path / "not-lock-and-land").mkdir()
     c = TestClient(app, base_url="http://localhost")
-    r = c.post("/api/connections/erase", json={"confirm": "erase"}, headers={"X-Jobhunter": "1"})
+    r = c.post("/api/connections/erase", json={"confirm": "erase"}, headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 400 and "Refusing" in r.text and asked == []
 
 
@@ -270,7 +270,7 @@ RC2_REASONS = [
 
 
 def test_q3_drawbacks_filed_as_reasons_move_to_red_flags():
-    from jobhunter import scoring
+    from lock_and_land import scoring
     keep, flags = scoring.sort_notes(RC2_REASONS + ["You have managed teams of up to 20 engineers."], ["Pay not stated"])
     assert keep == ["You have managed teams of up to 20 engineers."]
     assert flags[0] == "Pay not stated" and all(r in flags for r in RC2_REASONS)
@@ -279,29 +279,29 @@ def test_q3_drawbacks_filed_as_reasons_move_to_red_flags():
 
 
 def test_q3_stored_notes_are_sorted_when_shown():
-    from jobhunter.review.app import _voiced
+    from lock_and_land.review.app import _voiced
     d = _voiced({"reasons": list(RC2_REASONS), "red_flags": []})
     assert d["reasons"] == [] and len(d["red_flags"]) == 4
 
 
 def test_q3_review_card_never_shows_a_bare_dash():
-    html = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    html = (ROOT / "lock_and_land" / "review" / "index.html").read_text(encoding="utf-8")
     assert "'<li class=\"muted\">—</li>'" not in html
     assert "No clear match with your facts" in html and "<b>Against it</b>" in html
-    from jobhunter.i18n import catalog
+    from lock_and_land.i18n import catalog
     es = catalog("es")
     assert "<b>Against it</b>" in es and "No clear match with your facts: see Checks and the ad." in es
 
 
 def test_q3_scoring_prompt_keeps_drawbacks_out_of_reasons():
-    from jobhunter import scoring
+    from lock_and_land import scoring
     assert "every drawback" in scoring.system_prompt({})
 
 
 # ---- Q4: criteria and facts read from the CV are specific, whole and skill-like --------------------------------
 
 def test_q4_title_words_keep_phrases_not_generic_single_words():
-    from jobhunter.cv_criteria import _title_words
+    from lock_and_land.cv_criteria import _title_words
     out = [w.lower() for w in _title_words(["Business Development Manager", "Assistant to Chief Technical Officer",
                                             "Junior Developer", "Intune Engineer", "Systems Administrator"])]
     assert "business development manager" in out and "intune engineer" in out
@@ -311,7 +311,7 @@ def test_q4_title_words_keep_phrases_not_generic_single_words():
 
 
 def test_q4_pdf_wrapped_lines_become_one_fact():
-    from jobhunter import profile_setup
+    from lock_and_land import profile_setup
     text = ("EXPERIENCE\n- Led the rollout of Bitdefender EDR across 220 endpoints, working with\n"
             "the regional teams and\nvendors to finish on time.\n- Ran the yearly laptop refresh for all three offices.\n")
     facts = profile_setup.parse_cv(text)["facts"]
@@ -321,13 +321,13 @@ def test_q4_pdf_wrapped_lines_become_one_fact():
 
 
 def test_q4_unwrap_keeps_bullets_headings_and_finished_sentences_apart():
-    from jobhunter import profile_setup
+    from lock_and_land import profile_setup
     text = "SKILLS\nIntune, Okta\n- One finished line.\nNext sentence starts here."
     assert profile_setup.unwrap(text).splitlines() == text.splitlines()
 
 
 def test_q4_duty_sentences_are_not_skills():
-    from jobhunter import profile_setup
+    from lock_and_land import profile_setup
     text = "SKILLS\nIntune, Okta SSO, Managing the onboarding of all new staff across three offices, ITIL\n"
     assert profile_setup.parse_cv(text)["skills"] == ["Intune", "Okta SSO", "ITIL"]
     assert profile_setup.skill_like("Microsoft Intune Autopilot") and not profile_setup.skill_like(
@@ -339,7 +339,7 @@ def test_q4_duty_sentences_are_not_skills():
 
 
 def test_q4_criteria_skills_drop_duty_sentences():
-    from jobhunter import cv_criteria
+    from lock_and_land import cv_criteria
     cv = ("Alex Example\nalex@example.com\nSystems Administrator\nSKILLS\nIntune, Okta, "
           "Onboarding all new staff in three offices\nEXPERIENCE\n"
           "- Systems Administrator, Example Co, 2020 - 2024\n- Ran Intune and Okta for 200 users.\n")
@@ -350,17 +350,17 @@ def test_q4_criteria_skills_drop_duty_sentences():
 # ---- Q5: a tailored CV with a red check is repaired or held back; screening answers stay within the facts ------
 
 def _tcv_setup(monkeypatch, tmp_path):
-    from jobhunter import llm, master
+    from lock_and_land import llm, master
     from tests.fakellm import Script, fake_embed
     sc = Script()
     monkeypatch.setattr(llm, "structured", sc.structured)
     monkeypatch.setattr(llm, "embed", fake_embed)
-    monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
+    monkeypatch.setattr("lock_and_land.vectors.DATA", tmp_path, raising=False)
     return sc, master.load(ROOT / "tests" / "fixtures" / "facts" / "master_profile.json")
 
 
 def test_q5_fact_bullet_naming_a_certification_is_left_out_of_the_tailored_cv(monkeypatch, tmp_path):
-    from jobhunter import tailored_cv
+    from lock_and_land import tailored_cv
     from tests.test_tailored_cv import JF, ad_job, cfg
     sc, prof = _tcv_setup(monkeypatch, tmp_path)
     prof.identity.pop("certifications", None)
@@ -372,19 +372,19 @@ def test_q5_fact_bullet_naming_a_certification_is_left_out_of_the_tailored_cv(mo
 
 
 def test_q5_cv_with_a_red_check_is_never_attached_or_offered(monkeypatch, tmp_path):
-    from jobhunter import tailored_cv
-    from jobhunter.review import app as rapp
+    from lock_and_land import tailored_cv
+    from lock_and_land.review import app as rapp
     t = {"pdf": str(tmp_path / "x.pdf"), "checks": {"hard": ["mentions a certification (\"certified\")"]}}
     assert tailored_cv.blocked(t) and not tailored_cv.blocked({"checks": {"hard": []}})
-    src = (ROOT / "jobhunter" / "review" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "review" / "app.py").read_text(encoding="utf-8")
     assert "not blocked(tcv)" in src and '"tailored_cv_blocked": blocked(tcv)' in src
-    html = (ROOT / "jobhunter" / "review" / "index.html").read_text(encoding="utf-8")
+    html = (ROOT / "lock_and_land" / "review" / "index.html").read_text(encoding="utf-8")
     assert "c.tailored_cv_blocked?'disabled':''" in html and "c.tailored_cv&&!c.tailored_cv_blocked" in html
     assert rapp is not None
 
 
 def test_q5_blocked_cv_card_falls_back_and_choice_is_refused(client, db, fake, tmp_path, monkeypatch):
-    from jobhunter import tailored_cv
+    from lock_and_land import tailored_cv
     from tests.test_tailored_cv import ready_cv
     c, rv = client
     monkeypatch.setattr(tailored_cv, "DATA", tmp_path)
@@ -399,9 +399,9 @@ def test_q5_blocked_cv_card_falls_back_and_choice_is_refused(client, db, fake, t
 
 
 def test_q5_screening_answer_drops_the_claim_the_checker_doubts(monkeypatch, tmp_path):
-    from jobhunter import llm, master
-    from jobhunter.screening import Screener
-    from jobhunter.vectors import Store
+    from lock_and_land import llm, master
+    from lock_and_land.screening import Screener
+    from lock_and_land.vectors import Store
     from tests.fakellm import Script, fake_embed
     from tests.test_grounding import CFG, PROF
     sc = Script()
@@ -424,8 +424,8 @@ def test_q5_screening_answer_drops_the_claim_the_checker_doubts(monkeypatch, tmp
 # ---- Q6: the native confirmation boxes follow the app's language ------------------------------------------------
 
 def test_q6_recovery_key_box_is_in_spanish_when_the_app_is(monkeypatch):
-    from jobhunter import i18n
-    from jobhunter.desktop import confirm
+    from lock_and_land import i18n
+    from lock_and_land.desktop import confirm
     seen = []
     monkeypatch.setattr(confirm, "ask", lambda q, d="", timeout_s=180: seen.append((q, d)) or True)
     monkeypatch.setattr(i18n, "lang", lambda: "es")
@@ -441,8 +441,8 @@ def test_q6_recovery_key_box_is_in_spanish_when_the_app_is(monkeypatch):
 
 def test_q6_refusal_message_is_translated(monkeypatch):
     from fastapi import HTTPException
-    from jobhunter import i18n
-    from jobhunter.desktop import confirm
+    from lock_and_land import i18n
+    from lock_and_land.desktop import confirm
     monkeypatch.setattr(confirm, "ask", lambda *a, **k: False)
     monkeypatch.setattr(i18n, "lang", lambda: "es")
     with pytest.raises(HTTPException) as e:
@@ -452,18 +452,18 @@ def test_q6_refusal_message_is_translated(monkeypatch):
 
 def test_q6_every_native_box_text_has_a_spanish_translation():
     import ast
-    from jobhunter.desktop import confirm
-    from jobhunter.i18n import catalog
+    from lock_and_land.desktop import confirm
+    from lock_and_land.i18n import catalog
     es = catalog("es")
     texts = {confirm.TIMED_OUT, confirm.NO_DIALOG, "Not confirmed on this computer. Nothing was changed."}
-    for p in (ROOT / "jobhunter").rglob("*.py"):
+    for p in (ROOT / "lock_and_land").rglob("*.py"):
         for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
             if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) == "require":
                 for a in n.args[:2]:
                     assert not isinstance(a, ast.JoinedStr), f"{p.name}:{n.lineno} builds its question with an f-string"
                     if isinstance(a, ast.Constant) and isinstance(a.value, str):
                         texts.add(a.value)
-    from jobhunter.review.connections import CONFIRM_CHANGE
+    from lock_and_land.review.connections import CONFIRM_CHANGE
     texts |= set(CONFIRM_CHANGE.values())
     missing = sorted(x for x in texts if x not in es)
     assert not missing, missing
@@ -472,15 +472,15 @@ def test_q6_every_native_box_text_has_a_spanish_translation():
 # ---- Delete everything, then opening the app again at once: a clean first start, no reinstall (16 Dec) -----------
 
 def _erase_env(tmp_path, monkeypatch, hook=True):
-    from jobhunter import accounts, secrets
-    from jobhunter.desktop import autostart
-    home = tmp_path / "Local" / "jobhunter"
+    from lock_and_land import accounts, secrets
+    from lock_and_land.desktop import autostart
+    home = tmp_path / "Local" / "lock-and-land"
     for d in ("data", "cv", "facts", "cache"):
         (home / d).mkdir(parents=True)
     (home / "config.yaml").write_text("x: 1\n", encoding="utf-8")
     (home / "data" / "queue_main.db").write_bytes(b"old encrypted queue")
-    (home / "data" / "jobhunter.db").write_bytes(b"old encrypted db")
-    cfg = tmp_path / "Roaming" / "jobhunter"
+    (home / "data" / "lock-and-land.db").write_bytes(b"old encrypted db")
+    cfg = tmp_path / "Roaming" / "lock-and-land"
     cfg.mkdir(parents=True)
     (cfg / "home.txt").write_text(str(home), encoding="utf-8")
     (cfg / "last_move.json").write_text("{}", encoding="utf-8")
@@ -521,7 +521,7 @@ def test_start_after_delete_everything_never_opens_old_files(tmp_path, monkeypat
     connections.erase_everything()
     monkeypatch.setattr(connections, "_pid_alive", lambda pid: False)
     assert connections.finish_pending_erase(wait_s=1)
-    assert not (home / "data" / "queue_main.db").exists() and not (home / "data" / "jobhunter.db").exists()
+    assert not (home / "data" / "queue_main.db").exists() and not (home / "data" / "lock-and-land.db").exists()
 
 
 def test_pending_erase_waits_while_files_are_in_use(tmp_path, monkeypatch):
@@ -532,7 +532,7 @@ def test_pending_erase_waits_while_files_are_in_use(tmp_path, monkeypatch):
     monkeypatch.setattr(connections.time, "sleep", lambda s: None)
     assert not connections.finish_pending_erase(wait_s=0)
     assert home.exists() and (cfg / connections.ERASE_PENDING).exists()
-    src = (ROOT / "jobhunter" / "desktop" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "desktop" / "app.py").read_text(encoding="utf-8")
     assert src.index("finish_pending_erase()") < src.index("connections.ensure_home()")
 
 
@@ -554,14 +554,14 @@ def test_delete_everything_without_the_desktop_app_leaves_no_note(tmp_path, monk
 
 
 def test_erase_helper_retries_and_removes_the_note(tmp_path):
-    cmd = " ".join(connections.erase_command([tmp_path / "jh"], 4242, tmp_path / "erase_pending.json"))
+    cmd = " ".join(connections.erase_command([tmp_path / "ll"], 4242, tmp_path / "erase_pending.json"))
     assert "erase_pending.json" in cmd and ("Start-Sleep 1" in cmd or "sleep 1" in cmd) and "60" in cmd
 
 
 def test_pause_toggle_outlasts_a_long_delete_pending(tmp_path, monkeypatch):
     """CI on Windows (16 Dec): parallel tray clicks still hit "Access is denied" after the 20 quick tries (0.4 s) of
     PR 46, while the paused file was delete pending. The toggle now backs off and keeps trying for several seconds."""
-    from jobhunter.desktop import app
+    from lock_and_land.desktop import app
     f = tmp_path / "paused"
     fails = {"n": 30}
     real = Path.write_text

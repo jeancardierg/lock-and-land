@@ -23,4 +23,4 @@ home.txt
 # fictional sample profile and CVs for the tests (Alex Example): safe to commit
 !tests/fixtures/cv/
 !tests/fixtures/facts/
-jobhunter/_build.py
+lock_and_land/_build.py

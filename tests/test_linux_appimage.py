@@ -1,5 +1,5 @@
-"""Linux AppImage: the self-update swaps the AppImage file in place (jobhunter/updater_install.py), and the app starts
-itself and other programs from outside its temporary mount (jobhunter/hostenv.py). No network, no real AppImage: a
+"""Linux AppImage: the self-update swaps the AppImage file in place (lock_and_land/updater_install.py), and the app starts
+itself and other programs from outside its temporary mount (lock_and_land/hostenv.py). No network, no real AppImage: a
 fake session serves the files, spawn() is recorded, and the swap script runs for real on small fake files."""
 import hashlib
 import os
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from jobhunter import backup, hostenv, updater
-from jobhunter import updater_install as U
+from lock_and_land import backup, hostenv, updater
+from lock_and_land import updater_install as U
 from tests.test_updater import PUB, Resp, Session, manifest, sig
 
 ELF = b"\x7fELF\x02\x01\x01\x00AI\x02" + b"\x00" * 5   # ELF header with the AppImage type 2 mark at byte 8
@@ -49,8 +49,8 @@ def linux(monkeypatch, tmp_path):
     monkeypatch.setattr(hostenv, "LINUX", True)  # the tests also run on the Windows CI runner
     monkeypatch.setattr(updater, "PUBLIC_KEYS", [PUB])
     monkeypatch.setattr(updater, "__version__", "0.5.4")
-    monkeypatch.setenv("JOBHUNTER_INSTALL_KIND", "appimage")
-    monkeypatch.setenv("JOBHUNTER_APPIMAGE", str(app))
+    monkeypatch.setenv("LOCK_AND_LAND_INSTALL_KIND", "appimage")
+    monkeypatch.setenv("LOCK_AND_LAND_APPIMAGE", str(app))
     monkeypatch.setattr(updater, "platform_key", lambda: "linux-x64")
     monkeypatch.setattr(U, "is_windows", lambda: False)
     spawned = []
@@ -85,7 +85,7 @@ def test_appimage_without_write_access_offers_the_download_page(linux, monkeypat
 
 
 def test_not_an_appimage_install_is_not_supported(monkeypatch):
-    monkeypatch.setenv("JOBHUNTER_INSTALL_KIND", "linux-other")
+    monkeypatch.setenv("LOCK_AND_LAND_INSTALL_KIND", "linux-other")
     assert not U.supported()
 
 
@@ -194,11 +194,11 @@ def test_healthy_start_cleans_up(linux, monkeypatch):
 
 def test_launcher_is_the_appimage_file(monkeypatch, tmp_path):
     monkeypatch.setattr(hostenv, "LINUX", True)
-    monkeypatch.setenv("JOBHUNTER_APPIMAGE", str(tmp_path / "LL.AppImage"))
+    monkeypatch.setenv("LOCK_AND_LAND_APPIMAGE", str(tmp_path / "LL.AppImage"))
     assert hostenv.launcher() == [str(tmp_path / "LL.AppImage")]
-    monkeypatch.delenv("JOBHUNTER_APPIMAGE")
+    monkeypatch.delenv("LOCK_AND_LAND_APPIMAGE")
     monkeypatch.delenv("APPIMAGE", raising=False)
-    assert hostenv.launcher() == [sys.executable, "-m", "jobhunter.desktop"]   # from source
+    assert hostenv.launcher() == [sys.executable, "-m", "lock_and_land.desktop"]   # from source
 
 
 def test_clean_env_drops_this_copys_variables(monkeypatch):
@@ -213,11 +213,11 @@ def test_clean_env_drops_this_copys_variables(monkeypatch):
 def test_restore_library_path(monkeypatch):
     monkeypatch.setattr(hostenv, "LINUX", True)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/lockandland/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/lock-and-land/_internal")
     monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/opt/mine")
     hostenv.restore_library_path()
     assert os.environ["LD_LIBRARY_PATH"] == "/opt/mine" and "LD_LIBRARY_PATH_ORIG" not in os.environ
-    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/lockandland/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib/lock-and-land/_internal")
     hostenv.restore_library_path()
     assert "LD_LIBRARY_PATH" not in os.environ
 
@@ -232,13 +232,13 @@ def test_desktop_exec_quoting(argv, line):
 
 
 def test_autostart_starts_the_appimage(monkeypatch, tmp_path):
-    from jobhunter.desktop import autostart
+    from lock_and_land.desktop import autostart
     monkeypatch.setattr(autostart.sys, "platform", "linux")
     monkeypatch.setattr(hostenv, "LINUX", True)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setenv("JOBHUNTER_APPIMAGE", "/home/a/My Apps/LL.AppImage")   # a Linux path, also on Windows CI
+    monkeypatch.setenv("LOCK_AND_LAND_APPIMAGE", "/home/a/My Apps/LL.AppImage")   # a Linux path, also on Windows CI
     autostart.enable()
-    text = (tmp_path / "autostart" / "jobhunter.desktop").read_text()
+    text = (tmp_path / "autostart" / "lock-and-land.desktop").read_text()
     assert 'Exec="/home/a/My Apps/LL.AppImage" --tray' in text and autostart.enabled()
     autostart.disable()
     assert not autostart.enabled()
@@ -254,7 +254,7 @@ def test_install_hint_follows_the_package_manager(monkeypatch):
 
 def test_linux_notification_text_never_reaches_the_log(monkeypatch, caplog):
     import shutil
-    from jobhunter import notify
+    from lock_and_land import notify
     calls = []
     monkeypatch.setattr(notify.sys, "platform", "linux")
     monkeypatch.setattr(shutil, "which", lambda t: "/usr/bin/notify-send" if t == "notify-send" else None)
@@ -267,22 +267,22 @@ def test_linux_notification_text_never_reaches_the_log(monkeypatch, caplog):
 def test_mcp_apps_start_the_appimage_with_mcp(monkeypatch):
     """Claude Desktop must start the AppImage file (--mcp makes its AppRun start the helper), never the helper inside
     the temporary mount, which is gone once the app quits."""
-    from jobhunter import assistant_clients
+    from lock_and_land import assistant_clients
     monkeypatch.setattr(hostenv, "LINUX", True)
-    monkeypatch.setenv("JOBHUNTER_APPIMAGE", "/home/a/Applications/LL.AppImage")
+    monkeypatch.setenv("LOCK_AND_LAND_APPIMAGE", "/home/a/Applications/LL.AppImage")
     e = assistant_clients.server_entry()
     assert e["command"].replace("\\", "/") == "/home/a/Applications/LL.AppImage" and e["args"] == ["--mcp"]
-    assert "JOBHUNTER_HOME" in e["env"]
+    assert "LOCK_AND_LAND_HOME" in e["env"]
 
 
 def test_ipc_socket_in_the_users_runtime_folder(tmp_path, monkeypatch):
     """Review 10 Dec 2026, finding 7: not in the shared /tmp, where another account could take the name first."""
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
     monkeypatch.setattr(ipc.sys, "platform", "linux")
     run = tmp_path / "run"
     run.mkdir()
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
     addr = ipc.address(tmp_path / "data")
-    assert ipc.os.path.dirname(addr) == str(run) and ipc.os.path.basename(addr).startswith("lockandland-")
+    assert ipc.os.path.dirname(addr) == str(run) and ipc.os.path.basename(addr).startswith("lock-and-land-")
     monkeypatch.delenv("XDG_RUNTIME_DIR")
     assert ipc.os.path.dirname(ipc.address(tmp_path / "data")) == ipc.tempfile.gettempdir()

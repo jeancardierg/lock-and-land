@@ -3,8 +3,8 @@ classified, drafted or announced."""
 import pytest
 import requests
 
-from jobhunter import notify, recruiters
-from jobhunter.db import DB
+from lock_and_land import notify, recruiters
+from lock_and_land.db import DB
 
 CFG = {"profile": {"name": "Alex Example", "email": "alex@example.com"}, "recruiters": {"tone": "friendly"},
        "notify": {}, "thresholds": {"draft_score": 70}}
@@ -63,8 +63,8 @@ def test_recruiter_whose_reply_keeps_failing_is_kept(db, monkeypatch):
 
 
 def test_alert_goes_out_while_an_older_email_is_unclassified(db, tmp_path, monkeypatch):
-    from jobhunter import tasks
-    monkeypatch.setattr("jobhunter.config.DATA", tmp_path)
+    from lock_and_land import tasks
+    monkeypatch.setattr("lock_and_land.config.DATA", tmp_path)
     monkeypatch.setattr(notify, "DATA", tmp_path, raising=False)
     monkeypatch.setattr(tasks, "_ctx", lambda: (CFG, db))
     sent = []
@@ -83,8 +83,8 @@ def test_alert_goes_out_while_an_older_email_is_unclassified(db, tmp_path, monke
 
 
 def test_state_from_0_6_3_is_respected(db, tmp_path, monkeypatch):
-    from jobhunter import tasks
-    monkeypatch.setattr("jobhunter.config.DATA", tmp_path)
+    from lock_and_land import tasks
+    monkeypatch.setattr("lock_and_land.config.DATA", tmp_path)
     monkeypatch.setattr(tasks, "_ctx", lambda: (CFG, db))
     sent = []
     monkeypatch.setattr(notify, "send", lambda c, title, body, path="/", event=None: sent.append((event, body)))

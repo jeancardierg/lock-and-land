@@ -1,6 +1,6 @@
 """Fill job criteria from a CV: code reads the sure things, the local model the rest, and every value is checked
 against the CV text (anything the CV doesn't say is dropped and left for the person to fill in)."""
-from jobhunter import cv_criteria, llm
+from lock_and_land import cv_criteria, llm
 
 from .test_fresh_user import CV
 
@@ -58,9 +58,9 @@ def test_seniority_and_years():
 
 def test_cv_fill_route(monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     monkeypatch.setattr(llm, "ollama_ok", lambda cfg: False)
     c = TestClient(app, base_url="http://localhost")
-    r = c.post("/api/setup/cv-fill", json={"text": FULL}, headers={"X-Jobhunter": "1"})
+    r = c.post("/api/setup/cv-fill", json={"text": FULL}, headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 200 and r.json()["values"]["a_name"] == "Laura Example"
-    assert c.post("/api/setup/cv-fill", json={"text": "short"}, headers={"X-Jobhunter": "1"}).status_code == 400
+    assert c.post("/api/setup/cv-fill", json={"text": "short"}, headers={"X-Lock-And-Land": "1"}).status_code == 400

@@ -1,4 +1,4 @@
-"""Build jobhunter/geodata/places.tsv.gz, the offline town list used for "towns within my commute radius".
+"""Build lock_and_land/geodata/places.tsv.gz, the offline town list used for "towns within my commute radius".
 
 Source: GeoNames cities500 (every populated place with 500+ people), CC BY 4.0, https://www.geonames.org/.
 Run it by hand to refresh the list (a few times a year is plenty), then run the tests and commit the file:
@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 URL = "https://download.geonames.org/export/dump/cities500.zip"
-OUT = Path(__file__).resolve().parent.parent / "jobhunter" / "geodata" / "places.tsv.gz"
+OUT = Path(__file__).resolve().parent.parent / "lock_and_land" / "geodata" / "places.tsv.gz"
 SKIP = {"PPLX", "PPLH", "PPLQ", "PPLW", "PPLCH"}  # districts, historical, abandoned, destroyed, religious centre
 ALT_OK = re.compile(r"^[^\W\d_][\w .'’()-]{2,39}$")
 

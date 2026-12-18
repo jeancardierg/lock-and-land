@@ -13,7 +13,7 @@ import types
 
 import pytest
 
-from jobhunter import shutdown
+from lock_and_land import shutdown
 
 
 # ---------------------------------------------------------------- fake tray
@@ -79,7 +79,7 @@ class FakeProc:
 
 @pytest.fixture
 def prefs_restored():
-    from jobhunter.config import DATA
+    from lock_and_land.config import DATA
     f = DATA / "window" / "prefs.json"
     old = f.read_bytes() if f.exists() else None
     yield f
@@ -96,9 +96,9 @@ def tray(monkeypatch, tmp_path, prefs_restored):
     import pystray  # noqa: F401  (dummy backend: no display needed)
     from pystray._base import Menu, MenuItem
     monkeypatch.setitem(sys.modules, "pystray", types.SimpleNamespace(Menu=Menu, MenuItem=MenuItem, Icon=FakeIcon))
-    from jobhunter import notify, tasks
-    from jobhunter.config import DATA
-    from jobhunter.desktop import app, autostart, window
+    from lock_and_land import notify, tasks
+    from lock_and_land.config import DATA
+    from lock_and_land.desktop import app, autostart, window
     if sys.platform in ("win32", "darwin"):  # never touch the real login items
         state = {"on": False}
         monkeypatch.setattr(autostart, "enabled", lambda: state["on"])
@@ -131,9 +131,9 @@ def _last(cmd):
 
 
 def test_every_tray_item_works_and_its_check_follows(tray):
-    from jobhunter import i18n, tasks
-    from jobhunter.config import DATA
-    from jobhunter.desktop import autostart, window
+    from lock_and_land import i18n, tasks
+    from lock_and_land.config import DATA
+    from lock_and_land.desktop import autostart, window
     ic = tray.icon
     assert ic.labels()[0] == "Open Lock & Land" and "Quit Lock & Land" in ic.labels()
     assert not any(lab.startswith("Update to") for lab in ic.labels())  # hidden until an update is found
@@ -179,9 +179,9 @@ def test_every_tray_item_works_and_its_check_follows(tray):
 
 
 def test_tray_clicks_in_parallel_never_raise_and_checks_match_the_files(tray):
-    from jobhunter import tasks
-    from jobhunter.config import DATA
-    from jobhunter.desktop import autostart, window
+    from lock_and_land import tasks
+    from lock_and_land.config import DATA
+    from lock_and_land.desktop import autostart, window
     ic = tray.icon
     items = [it for lab, it in ic._items(ic.menu) if not it.submenu and "Quit" not in lab and "Salir" not in lab]
     errors = []
@@ -210,7 +210,7 @@ def test_tray_clicks_in_parallel_never_raise_and_checks_match_the_files(tray):
 
 
 def test_language_switch_reloads_only_an_open_window(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     wm = window.WindowManager(tmp_path)
     wm.reload()
     assert not wm.cmd.exists()  # no window: nothing to reload, and no stale request for the next window
@@ -226,18 +226,18 @@ def test_tray_menu_follows_language_changed_on_a_page(tray, monkeypatch):
     remembered close choice) changes in the window, so the menu stays in the old language until a tray click."""
     from fastapi.testclient import TestClient
 
-    from jobhunter.i18n import ai_text
-    from jobhunter.review.app import app
+    from lock_and_land.i18n import ai_text
+    from lock_and_land.review.app import app
     monkeypatch.setattr(ai_text, "prewarm", lambda code=None: None)
     assert tray.icon.labels()[0] == "Open Lock & Land"
     c = TestClient(app, base_url="http://127.0.0.1")
-    assert c.post("/api/ui/lang", json={"lang": "es"}, headers={"X-Jobhunter": "1"}).json()["lang"] == "es"
+    assert c.post("/api/ui/lang", json={"lang": "es"}, headers={"X-Lock-And-Land": "1"}).json()["lang"] == "es"
     time.sleep(0.2)
     assert tray.icon.labels()[0] == "Abrir Lock & Land"
 
 
 def test_fetch_now_while_paused_does_not_claim_to_fetch(tray):
-    from jobhunter import tasks
+    from lock_and_land import tasks
     tray.icon.click("Pause background work")
     assert tasks.paused()
     tray.icon.click("Fetch jobs now")
@@ -246,7 +246,7 @@ def test_fetch_now_while_paused_does_not_claim_to_fetch(tray):
 
 
 def test_resume_keeps_the_sign_in_needed_state(tray, monkeypatch):
-    from jobhunter import connections
+    from lock_and_land import connections
     monkeypatch.setattr(connections, "needs_attention", lambda: ["gmail"])
     tray._set_state(["gmail"])
     assert "sign-in needed" in tray.icon.title
@@ -256,7 +256,7 @@ def test_resume_keeps_the_sign_in_needed_state(tray, monkeypatch):
 
 
 def test_tray_tooltip_is_translated(tray):
-    from jobhunter import i18n
+    from lock_and_land import i18n
     tray.icon.click("Language / Idioma > Español")
     assert i18n.lang() == "es"
     tray._set_state(["gmail"])
@@ -271,9 +271,9 @@ def test_concurrent_pref_writes_keep_every_setting(prefs_restored):
     """The tray (language, theme, close choice), the IPC threads (/api/ui/lang) and the window's bridge threads
     (localStorage: filters on every keystroke, theme, palette) all rewrite data/window/prefs.json in place. A read
     that lands while another writer has truncated the file sees {} and the next write drops everything else."""
-    from jobhunter import i18n
-    from jobhunter.config import DATA
-    from jobhunter.desktop.window import read_prefs, write_pref
+    from lock_and_land import i18n
+    from lock_and_land.config import DATA
+    from lock_and_land.desktop.window import read_prefs, write_pref
     for _trial in range(3):
         prefs_restored.unlink(missing_ok=True)
 
@@ -293,7 +293,7 @@ def test_concurrent_pref_writes_keep_every_setting(prefs_restored):
 
 
 def test_pref_write_roundtrip_and_bad_file(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     window.write_pref(tmp_path, window.CLOSE_KEY, "quit")
     assert window.close_action(tmp_path) == "quit"
     (tmp_path / "window" / "prefs.json").write_text("{not json")  # damaged: treated as nothing saved
@@ -303,8 +303,8 @@ def test_pref_write_roundtrip_and_bad_file(tmp_path):
 # ---------------------------------------------------------------- quit
 
 def _quit_tray(monkeypatch, grace=0.6):
-    from jobhunter import hardware
-    from jobhunter.desktop.app import Tray
+    from lock_and_land import hardware
+    from lock_and_land.desktop.app import Tray
     tr = Tray()
     tr.GRACE, tr.SHOW_AFTER = grace, 0.2
     tr.win = types.SimpleNamespace(opened=[], closed=0)
@@ -325,7 +325,7 @@ def clean_quit():
     yield
     shutdown.STOP.clear()
     shutdown._running.clear()
-    from jobhunter import connections as C
+    from lock_and_land import connections as C
     C.QUIT_STATUS = C.QUIT_NOW_HOOK = None
 
 
@@ -356,7 +356,7 @@ def test_restart_waits_as_long_as_a_quit_can_take(monkeypatch):
     """restart() starts `--restart` and then quits; the new instance waits for the old one at most 40 x 0.5 s. A quit
     waits up to send_cap (90 s) for an email being sent, so the new instance sees the old one still answering, asks
     it (the one that is closing) to show its window, and exits: after the restart nothing is running."""
-    from jobhunter.desktop import app, ipc
+    from lock_and_land.desktop import app, ipc
     waited = {"s": 0.0}
     fake_time = types.SimpleNamespace(sleep=lambda s: waited.__setitem__("s", waited["s"] + s), time=time.time,
                                       strftime=time.strftime)
@@ -365,12 +365,12 @@ def test_restart_waits_as_long_as_a_quit_can_take(monkeypatch):
     shown = []
     monkeypatch.setattr(app, "_show_running", lambda d: shown.append(d) or True)
     monkeypatch.setattr(app.Tray, "_logging", lambda self: None)
-    monkeypatch.delenv("JOBHUNTER_DESKTOP", raising=False)
+    monkeypatch.delenv("LOCK_AND_LAND_DESKTOP", raising=False)
     try:
         rc = app.Tray(restarting=True).run()
     finally:
         import os
-        os.environ.pop("JOBHUNTER_DESKTOP", None)
+        os.environ.pop("LOCK_AND_LAND_DESKTOP", None)
     assert rc == 0 and shown  # gave up and handed over to the dying instance
     assert waited["s"] >= shutdown.Countdown().send_cap + app.Tray.GRACE
 
@@ -378,7 +378,7 @@ def test_restart_waits_as_long_as_a_quit_can_take(monkeypatch):
 # ---------------------------------------------------------------- data-folder move
 
 def test_damaged_pending_move_does_not_stop_the_app_starting(monkeypatch, tmp_path):
-    from jobhunter.desktop import move
+    from lock_and_land.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path)
     (tmp_path / move.PENDING).write_text('{"src": "C:/x", "dst"', encoding="utf-8")  # cut short (power loss)
     try:
@@ -388,16 +388,16 @@ def test_damaged_pending_move_does_not_stop_the_app_starting(monkeypatch, tmp_pa
 
 
 def test_move_copies_checks_and_keeps_the_old_folder(monkeypatch, tmp_path):
-    from jobhunter.desktop import move
+    from lock_and_land.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
     src, dst = tmp_path / "old", tmp_path / "new"
     (src / "data").mkdir(parents=True)
     (src / "config.yaml").write_text("x: 1")
-    (src / "data" / "jobhunter.db").write_bytes(b"db" * 1000)
+    (src / "data" / "lock-and-land.db").write_bytes(b"db" * 1000)
     (src / "data" / "workers.heartbeat").write_text("1")
     move.request(src, dst, "move")
     res = move.run_pending()
-    assert res["ok"] and (dst / "data" / "jobhunter.db").read_bytes() == b"db" * 1000
+    assert res["ok"] and (dst / "data" / "lock-and-land.db").read_bytes() == b"db" * 1000
     assert not (dst / "data" / "workers.heartbeat").exists() and not src.exists()
     assert (tmp_path / "cfg" / "home.txt").read_text() == str(dst.resolve())
     assert move.run_pending() is None  # done once
@@ -421,7 +421,7 @@ async def _asgi(scope, receive, send):
 
 @pytest.fixture
 def ipc_server(tmp_path):
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
     s = ipc.Server(tmp_path, _asgi)
     yield tmp_path, s
     s.close()
@@ -434,7 +434,7 @@ def test_a_stalled_client_does_not_block_the_channel(ipc_server):
     a second start (ipc.running, 'timeout=10') hang for good."""
     import socket
 
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
     d, _ = ipc_server
     rude = socket.socket(socket.AF_UNIX)
     rude.connect(ipc.address(d))
@@ -461,7 +461,7 @@ def test_ipc_survives_concurrent_big_bad_and_wrong_key_clients(ipc_server):
     from multiprocessing import AuthenticationError
     from multiprocessing.connection import Client
 
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
     d, _ = ipc_server
     statuses = []
 
@@ -487,7 +487,7 @@ def test_ipc_survives_concurrent_big_bad_and_wrong_key_clients(ipc_server):
 
 @unix_only
 def test_ipc_server_restart_and_stale_key(tmp_path):
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
     s = ipc.Server(tmp_path, _asgi)
     old_key = ipc._key_file(tmp_path).read_bytes()
     s.close()

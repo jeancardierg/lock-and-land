@@ -19,7 +19,7 @@ service it talks to and what that service can see. It covers the free app in thi
 
 | What | Where |
 |---|---|
-| CV, facts profile, letters, tailored CVs, settings, logs | The app's data folder (`%LOCALAPPDATA%\jobhunter` on Windows, `~/Library/Application Support/jobhunter` on macOS, `~/.local/share/jobhunter` on Linux), readable only by your own user account |
+| CV, facts profile, letters, tailored CVs, settings, logs | The app's data folder (`%LOCALAPPDATA%\lock-and-land` on Windows, `~/Library/Application Support/lock-and-land` on macOS, `~/.local/share/lock-and-land` on Linux), readable only by your own user account |
 | Jobs, applications and the tracker | A database in the data folder, encrypted (SQLCipher, AES-256) |
 | Passwords, tokens and keys | Windows Credential Manager, the macOS Keychain or the Linux Secret Service (GNOME Keyring or KWallet) |
 
@@ -29,7 +29,7 @@ Configuration shows whether it is on. **Export backup** writes one encrypted fil
 recovery key.
 
 To remove everything, use **Configuration > Advanced > Delete everything**: it deletes the data folder, every
-`jobhunter` entry in the keychain and the start-at-login entry. Uninstalling alone keeps your data in case you
+`lock-and-land` entry in the keychain and the start-at-login entry. Uninstalling alone keeps your data in case you
 reinstall.
 
 ## Services the app connects to

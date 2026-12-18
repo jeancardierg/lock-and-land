@@ -19,7 +19,7 @@ la app, cada servicio con el que habla y qué puede ver ese servicio. Se aplica 
 
 | Qué | Dónde |
 |---|---|
-| CV, perfil de datos, cartas, CV adaptados, ajustes, registros | La carpeta de datos de la app (`%LOCALAPPDATA%\jobhunter` en Windows, `~/Library/Application Support/jobhunter` en macOS, `~/.local/share/jobhunter` en Linux), que solo puede leer tu propia cuenta de usuario |
+| CV, perfil de datos, cartas, CV adaptados, ajustes, registros | La carpeta de datos de la app (`%LOCALAPPDATA%\lock-and-land` en Windows, `~/Library/Application Support/lock-and-land` en macOS, `~/.local/share/lock-and-land` en Linux), que solo puede leer tu propia cuenta de usuario |
 | Ofertas, candidaturas y seguimiento | Una base de datos en la carpeta de datos, cifrada (SQLCipher, AES-256) |
 | Contraseñas, tokens y claves | El Administrador de credenciales de Windows, el Llavero de macOS o el Secret Service de Linux (GNOME Keyring o KWallet) |
 
@@ -29,7 +29,7 @@ el ordenador. Configuración muestra si está activado. **Exportar copia** guard
 abre con tu clave de recuperación.
 
 Para borrarlo todo, usa **Configuración > Avanzado > Borrarlo todo**: elimina la carpeta de datos, todas las entradas
-`jobhunter` del llavero y el inicio automático. Desinstalar sin más conserva tus datos por si vuelves a instalarla.
+`lock-and-land` del llavero y el inicio automático. Desinstalar sin más conserva tus datos por si vuelves a instalarla.
 
 ## Servicios con los que se conecta la app
 

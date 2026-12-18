@@ -21,7 +21,7 @@ def _load(name, rel):
 def test_version_is_the_same_everywhere_and_a_wrong_tag_fails():
     cv = _load("check_version", "packaging/check_version.py")
     assert cv.problems() == []
-    v = cv.versions()["jobhunter/__init__.py"]
+    v = cv.versions()["lock_and_land/__init__.py"]
     assert cv.problems(f"v{v}") == []
     assert cv.problems("v99.0.0") and cv.main(["--tag", "v99.0.0"]) == 1
 

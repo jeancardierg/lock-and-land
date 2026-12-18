@@ -42,7 +42,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PKG = ROOT / "jobhunter"
+PKG = ROOT / "lock_and_land"
 
 
 def _xfail(reason: str):
@@ -52,8 +52,8 @@ def _xfail(reason: str):
 @pytest.fixture
 def quit_reset():
     """Quitting sets process-wide flags and hooks: put them back for the rest of the suite."""
-    from jobhunter import connections as C
-    from jobhunter import shutdown
+    from lock_and_land import connections as C
+    from lock_and_land import shutdown
     shutdown.STOP.clear()
     shutdown._running.clear()
     yield
@@ -76,8 +76,8 @@ class _QuitWin:
 
 
 def _quiet_tray(monkeypatch, win=None):
-    from jobhunter import hardware
-    from jobhunter.desktop.app import Tray
+    from lock_and_land import hardware
+    from lock_and_land.desktop.app import Tray
     tr = Tray()
     tr.GRACE, tr.SHOW_AFTER = 0.3, 0.2
     tr.win = win or _QuitWin()
@@ -97,7 +97,7 @@ def test_K_G1_window_process_ends_when_its_window_closes(tmp_path, monkeypatch):
     pywebview thread keeps it alive with no window and the tray's Open does nothing."""
     import types
 
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
 
     class Ev:
         def __init__(self):
@@ -196,11 +196,11 @@ def test_K_G3_background_refresh_keeps_focus_and_typed_text(tmp_path):
 def test_K_18_version_is_the_same_in_every_file():
     """Status audit: the version is hand-written in several files. They must at least agree (a mismatch ships an
     installer whose name, Add/Remove Programs entry or update check says another version)."""
-    from jobhunter import __version__
-    found = {"jobhunter/__init__.py": __version__}
+    from lock_and_land import __version__
+    found = {"lock_and_land/__init__.py": __version__}
     pats = {
-        "packaging/jobhunter.spec": r'APP_VERSION\s*=\s*"([^"]+)"',
-        "packaging/jobhunter.iss": r'#define\s+AppVersion\s+"([^"]+)"',
+        "packaging/lock-and-land.spec": r'APP_VERSION\s*=\s*"([^"]+)"',
+        "packaging/lock-and-land.iss": r'#define\s+AppVersion\s+"([^"]+)"',
         "packaging/build_windows.ps1": r'\$Version\s*=\s*"([^"]+)"',
         "packaging/build_mac.sh": r'VERSION="\$\{1:-([^}]+)\}"',
         "CHANGES.md": r"^# v(\d+\.\d+\.\d+(?:-[\w.]+)?)",
@@ -217,7 +217,7 @@ def test_K_18_version_is_the_same_in_every_file():
 # =====================================================================================================================
 
 def test_K_22_selftest_opens_the_review_page_before_the_map_check():
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     src = inspect.getsource(window.selftest)
     i = src.index('js("toggleMap()")')
     before = src[max(0, i - 400):i]
@@ -233,7 +233,7 @@ def test_K_22_selftest_opens_the_review_page_before_the_map_check():
 # ---- K-1 (P0) job titles, companies and URLs land in the log that "Report a problem" sends ----
 
 def test_K_1a_notification_text_is_not_logged(caplog, monkeypatch):
-    from jobhunter import notify
+    from lock_and_land import notify
     monkeypatch.setattr(notify.sys, "platform", "linux")
     caplog.set_level("DEBUG")
     notify.toast("Lock & Land: 1 strong match", "91 · Senior Endpoint Engineer, Contoso Robotics")
@@ -241,7 +241,7 @@ def test_K_1a_notification_text_is_not_logged(caplog, monkeypatch):
 
 
 def test_K_1b_job_urls_are_not_logged(caplog, monkeypatch):
-    from jobhunter import enrich
+    from lock_and_land import enrich
     url = "https://boards.greenhouse.io/contoso-robotics/jobs/4455667"
     monkeypatch.setattr(enrich, "_get", lambda *a, **k: (_ for _ in ()).throw(ConnectionError("offline")))
     caplog.set_level("DEBUG")
@@ -265,8 +265,8 @@ def _old_instance(n_alive: int):
 
 
 def test_K_2a_restore_waits_for_the_old_instance(monkeypatch):
-    from jobhunter import backup, updater_install
-    from jobhunter.desktop import app, ipc
+    from lock_and_land import backup, updater_install
+    from lock_and_land.desktop import app, ipc
     st, running = _old_instance(3)
     seen = []
     monkeypatch.setattr(ipc, "running", running)
@@ -274,13 +274,13 @@ def test_K_2a_restore_waits_for_the_old_instance(monkeypatch):
     monkeypatch.setattr(app.Tray, "_logging", lambda self: None)
     monkeypatch.setattr(backup, "run_pending_restore", lambda: seen.append(st["left"] > 0))
     monkeypatch.setattr(updater_install, "startup", lambda cfg: "exit")  # stop right after the start checks
-    monkeypatch.setenv("JOBHUNTER_DESKTOP", "0")  # run() sets it to 1: monkeypatch puts it back
+    monkeypatch.setenv("LOCK_AND_LAND_DESKTOP", "0")  # run() sets it to 1: monkeypatch puts it back
     assert app.Tray(restarting=True).run() == 0
     assert seen == [False], "the backup was swapped in while the old instance still had the database open"
 
 
 def test_K_2b_data_folder_move_waits_for_the_old_instance(monkeypatch):
-    from jobhunter.desktop import app, ipc, move
+    from lock_and_land.desktop import app, ipc, move
     st, running = _old_instance(3)
     seen = []
     monkeypatch.setattr(ipc, "running", running)
@@ -294,23 +294,23 @@ def test_K_2b_data_folder_move_waits_for_the_old_instance(monkeypatch):
         def run(self):
             return 0
     monkeypatch.setattr(app, "Tray", T)
-    monkeypatch.delenv("JOBHUNTER_HOME")  # a real start: HOME comes from home.txt, so a move can be pending
+    monkeypatch.delenv("LOCK_AND_LAND_HOME")  # a real start: HOME comes from home.txt, so a move can be pending
     app.main(["--restart"])
     assert seen == [False], "the data folder was copied while the old instance was still running"
 
 
 def test_K_2c_a_failed_restore_stays_pending(tmp_path, monkeypatch):
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
     monkeypatch.setattr(backup, "_health_file", lambda: tmp_path / "db_health.json")
     (tmp_path / "backups").mkdir()
-    (tmp_path / "backups" / "jobhunter-20261201-0900.db").write_bytes(b"backup")
-    (tmp_path / "jobhunter.db").write_bytes(b"current")
-    (tmp_path / "restore.pending").write_text("jobhunter-20261201-0900.db", encoding="utf-8")
+    (tmp_path / "backups" / "lock-and-land-20261201-0900.db").write_bytes(b"backup")
+    (tmp_path / "lock-and-land.db").write_bytes(b"current")
+    (tmp_path / "restore.pending").write_text("lock-and-land-20261201-0900.db", encoding="utf-8")
     real = os.replace
 
     def locked(a, b):
-        if Path(a).name == "jobhunter.db":
+        if Path(a).name == "lock-and-land.db":
             raise PermissionError(32, "The process cannot access the file because it is being used")
         return real(a, b)
     monkeypatch.setattr(backup.os, "replace", locked)
@@ -325,7 +325,7 @@ def test_K_2c_a_failed_restore_stays_pending(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="uses the Unix socket family")
 def test_K_3_second_instance_does_not_hijack_the_first(tmp_path):
-    from jobhunter.desktop import ipc
+    from lock_and_land.desktop import ipc
 
     async def app(scope, receive, send):
         await send({"type": "http.response.start", "status": 200, "headers": []})
@@ -356,15 +356,15 @@ def test_K_3_second_instance_does_not_hijack_the_first(tmp_path):
     ("AAH-dqTcvCHvGWJxfSeofSAsKPALDsawq", "bot 123456789:AAH-dqTcvCHvGWJxfSeofSAsKPALDsawq"),
 ], ids=["json-password", "json-client-secret", "app-password-spaces", "refresh-token", "basic-auth", "telegram"])
 def test_K_4a_scrub_removes_secrets(secret, text):
-    from jobhunter import feedback
+    from lock_and_land import feedback
     assert secret not in feedback.scrub(text)
 
 
 def test_K_4b_window_log_is_redacted(tmp_path, monkeypatch):
     import logging
 
-    from jobhunter.desktop import window
-    from jobhunter.secrets import RedactFilter
+    from lock_and_land.desktop import window
+    from lock_and_land.secrets import RedactFilter
     handlers = []
 
     def basic(**k):
@@ -383,13 +383,13 @@ def test_K_4b_window_log_is_redacted(tmp_path, monkeypatch):
 # ---- K-5 (P1) Ollama at "localhost" ----
 
 def test_K_5_default_ollama_host_is_ipv4():
-    from jobhunter import llm
+    from lock_and_land import llm
     assert "localhost" not in llm.host({})
     assert "localhost" not in (ROOT / "config.example.yaml").read_text(encoding="utf-8").split("ollama:", 1)[1][:400]
 
 
 def test_K_5b_a_host_you_set_is_kept():
-    from jobhunter import llm
+    from lock_and_land import llm
     assert llm.host({"llm": {"ollama": {"host": "http://localhost:11434/"}}}) == "http://localhost:11434"
     assert llm.host({"llm": {"ollama": {"host": "http://gpu-box:11434"}}}) == "http://gpu-box:11434"
 
@@ -403,7 +403,7 @@ def test_K_5b_a_host_you_set_is_kept():
 ])
 def test_K_5c_old_config_localhost_is_rewritten_once(tmp_path, old, new):
     import yaml
-    from jobhunter import config
+    from lock_and_land import config
     p = tmp_path / "config.yaml"
     p.write_text(yaml.safe_dump({"llm": {"ollama": {"host": old, "model": "m"}}, "other": 1}), encoding="utf-8")
     cfg = config.load_config(p)
@@ -419,7 +419,7 @@ def test_K_5c_old_config_localhost_is_rewritten_once(tmp_path, old, new):
 @pytest.mark.parametrize("host", ["http://gpu-box:11434", "http://localhost.example:11434", "http://192.168.1.5:11434"])
 def test_K_5c_other_hosts_are_left_alone(tmp_path, host):
     import yaml
-    from jobhunter import config
+    from lock_and_land import config
     p = tmp_path / "config.yaml"
     p.write_text(yaml.safe_dump({"llm": {"ollama": {"host": host}}}), encoding="utf-8")
     before = p.read_text(encoding="utf-8")
@@ -439,7 +439,7 @@ def test_K_6a_quit_exits_even_when_a_step_fails(monkeypatch, quit_reset):
 
 def test_K_6b_windows_dialog_respects_its_timeout(monkeypatch):
     """Runs on Linux by playing user32.MessageBoxW: a dialog nobody answers."""
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     release = threading.Event()
 
     class User32:
@@ -450,7 +450,7 @@ def test_K_6b_windows_dialog_respects_its_timeout(monkeypatch):
 
     monkeypatch.setattr(ctypes, "windll", type("W", (), {"user32": User32})(), raising=False)
     monkeypatch.setattr(confirm.sys, "platform", "win32")
-    monkeypatch.setenv("JOBHUNTER_DESKTOP", "1")
+    monkeypatch.setenv("LOCK_AND_LAND_DESKTOP", "1")
     out = {}
     th = threading.Thread(target=lambda: out.update(v=confirm.choose("Close Ollama too?", timeout_s=1)), daemon=True)
     th.start()
@@ -463,7 +463,7 @@ def test_K_6b_windows_dialog_respects_its_timeout(monkeypatch):
 
 def test_K_6c_windows_dialog_uses_the_self_closing_message_box(monkeypatch):
     """Real Windows has MessageBoxTimeoutW: it gets the timeout in ms, and its 'timed out' answer counts as No."""
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     calls = []
 
     class Fn:
@@ -476,7 +476,7 @@ def test_K_6c_windows_dialog_uses_the_self_closing_message_box(monkeypatch):
 
     monkeypatch.setattr(ctypes, "windll", type("W", (), {"user32": User32})(), raising=False)
     monkeypatch.setattr(confirm.sys, "platform", "win32")
-    monkeypatch.setenv("JOBHUNTER_DESKTOP", "1")
+    monkeypatch.setenv("LOCK_AND_LAND_DESKTOP", "1")
     assert confirm.choose("Close Ollama too?", timeout_s=7) is False
     assert confirm.ask("Send this email?", timeout_s=9) is False
     assert calls == [7000, 9000]
@@ -485,7 +485,7 @@ def test_K_6c_windows_dialog_uses_the_self_closing_message_box(monkeypatch):
 # ---- K-7 (P1) gpu_tick piles up behind a long tick ----
 
 def test_K_7_gpu_ticks_do_not_pile_up(monkeypatch):
-    from jobhunter import llm, tasks
+    from lock_and_land import llm, tasks
     runs = []
     monkeypatch.setattr(tasks, "paused", lambda: False)
     monkeypatch.setattr(llm, "reachable", lambda cfg: runs.append(1) or False)
@@ -504,7 +504,7 @@ def test_K_7_gpu_ticks_do_not_pile_up(monkeypatch):
 
 
 def test_K_7b_a_fresh_gpu_tick_still_runs(monkeypatch):
-    from jobhunter import llm, tasks
+    from lock_and_land import llm, tasks
     runs = []
     monkeypatch.setattr(tasks, "paused", lambda: False)
     monkeypatch.setattr(llm, "reachable", lambda cfg: runs.append(1) or False)
@@ -524,9 +524,9 @@ def test_K_7b_a_fresh_gpu_tick_still_runs(monkeypatch):
 def test_K_8_unchanged_job_list_is_not_sent_again():
     from fastapi.testclient import TestClient
 
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     r1 = c.get("/api/jobs", headers=h)
     assert r1.status_code == 200
     etag = r1.headers.get("etag")
@@ -538,14 +538,14 @@ def test_K_8_unchanged_job_list_is_not_sent_again():
 def test_K_8b_a_changed_job_list_is_sent_and_the_page_asks_with_its_etag(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from jobhunter.db import DB
-    from jobhunter.review import app as review
+    from lock_and_land.db import DB
+    from lock_and_land.review import app as review
 
     from . import test_phase2 as t2
     db = DB(tmp_path / "k8.db")
     monkeypatch.setattr(review, "_db", lambda: db)
     c = TestClient(review.app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     r1 = c.get("/api/jobs", headers=h)
     db.upsert_job(t2.job(external_id="k8b", title="Field engineer"))
     r2 = c.get("/api/jobs", headers={**h, "If-None-Match": r1.headers["etag"]})
@@ -559,7 +559,7 @@ def test_K_8b_a_changed_job_list_is_sent_and_the_page_asks_with_its_etag(tmp_pat
 # ---- K-9 (P2) report preview hardware probes ----
 
 def test_K_9_report_preview_hardware_probes_are_bounded(monkeypatch):
-    from jobhunter import feedback, hardware
+    from lock_and_land import feedback, hardware
     budget = []
     monkeypatch.setattr(hardware, "_cache", None)
     monkeypatch.setattr(hardware.sys, "platform", "win32")
@@ -576,10 +576,10 @@ def test_K_9_report_preview_hardware_probes_are_bounded(monkeypatch):
 def test_K_10_report_send_error_has_a_message(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from jobhunter import feedback
-    from jobhunter.review.app import app
+    from lock_and_land import feedback
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost", raise_server_exceptions=False)
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     form = {"kind": "question", "title": "K-10", "what": "x", "include_device": False, "include_logs": False}
     pv = c.post("/api/report/preview", json=form, headers=h)
     assert pv.status_code == 200
@@ -599,7 +599,7 @@ def test_K_10_report_send_error_has_a_message(monkeypatch):
 @pytest.mark.parametrize("content,err", [("{not json", None), (None, RuntimeError("Report refused: too large"))],
                          ids=["corrupt-file", "refused-by-script"])
 def test_K_11_bad_outbox_reports_do_not_stay_for_ever(tmp_path, monkeypatch, content, err):
-    from jobhunter import feedback
+    from lock_and_land import feedback
     box = tmp_path / "outbox"
     box.mkdir()
     monkeypatch.setattr(feedback, "_outbox", lambda: box)
@@ -619,7 +619,7 @@ def test_K_11_bad_outbox_reports_do_not_stay_for_ever(tmp_path, monkeypatch, con
 # ---- K-12 (P2) notify / update state saved without locks; backup during install ----
 
 def test_K_12a_parallel_alerts_are_all_queued(tmp_path, monkeypatch):
-    from jobhunter import config, notify
+    from lock_and_land import config, notify
     monkeypatch.setattr(config, "DATA", tmp_path)
     gate = threading.Barrier(2)
     real = notify._load
@@ -650,7 +650,7 @@ def test_K_12a_parallel_alerts_are_all_queued(tmp_path, monkeypatch):
 
 
 def test_K_12b_skip_during_an_update_check_is_kept(tmp_path, monkeypatch):
-    from jobhunter import updater
+    from lock_and_land import updater
     monkeypatch.setattr(updater, "_state_path", lambda: tmp_path / "updater_state.json")
     monkeypatch.setattr(updater, "enabled", lambda cfg: (True, ""))
 
@@ -665,8 +665,8 @@ def test_K_12b_skip_during_an_update_check_is_kept(tmp_path, monkeypatch):
 
 
 def test_K_12c_concurrent_backups_both_succeed(tmp_path, monkeypatch):
-    from jobhunter import backup, sqldb
-    db = tmp_path / "jobhunter.db"
+    from lock_and_land import backup, sqldb
+    db = tmp_path / "lock-and-land.db"
     c = sqldb.connect(db)
     c.execute("CREATE TABLE t (x)")
     c.execute("INSERT INTO t VALUES (1)")
@@ -702,7 +702,7 @@ def test_K_12c_concurrent_backups_both_succeed(tmp_path, monkeypatch):
 # ---- K-13 (P2) quick restarts right after an update roll a healthy version back ----
 
 def test_K_13_clean_restarts_after_an_update_do_not_roll_back(tmp_path, monkeypatch, quit_reset):
-    from jobhunter import updater, updater_install
+    from lock_and_land import updater, updater_install
     monkeypatch.setattr(updater_install, "_pending_path", lambda: tmp_path / "pending.json")
     monkeypatch.setattr(updater, "_state_path", lambda: tmp_path / "updater_state.json")
     rolled = []
@@ -716,13 +716,13 @@ def test_K_13_clean_restarts_after_an_update_do_not_roll_back(tmp_path, monkeypa
         tr, exits = _quiet_tray(monkeypatch)
         tr.quit(ask_ollama=False, wait=True)  # a normal, clean quit
         assert exits == [0]
-        from jobhunter import shutdown
+        from lock_and_land import shutdown
         shutdown.STOP.clear()
     assert rolled == [] and "exit" not in results
 
 
 def test_K_13b_crashed_starts_still_roll_back(tmp_path, monkeypatch):
-    from jobhunter import updater, updater_install
+    from lock_and_land import updater, updater_install
     monkeypatch.setattr(updater_install, "_pending_path", lambda: tmp_path / "pending.json")
     monkeypatch.setattr(updater, "_state_path", lambda: tmp_path / "updater_state.json")
     rolled = []
@@ -743,7 +743,7 @@ def test_K_13b_crashed_starts_still_roll_back(tmp_path, monkeypatch):
 def test_K_14_each_thread_gets_its_own_gmail_client(monkeypatch):
     import googleapiclient.discovery
 
-    from jobhunter import gmail
+    from lock_and_land import gmail
 
     class Creds:
         valid = True
@@ -762,7 +762,7 @@ def test_K_14_each_thread_gets_its_own_gmail_client(monkeypatch):
 # ---- K-15 (P2) window.cmd loses a request sent < 0.8 s after another ----
 
 def test_K_15_two_quick_tray_clicks_both_happen(tmp_path, monkeypatch):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     wm = window.WindowManager(tmp_path)
 
     class Proc:
@@ -787,11 +787,11 @@ def test_K_15_two_quick_tray_clicks_both_happen(tmp_path, monkeypatch):
         real_sleep(0.01)
     real_sleep(0.1)
     assert shown == ["/report"]
-    assert any("jhSetTheme" in s and "dark" in s for s in scripts), "the Dark mode click was lost"
+    assert any("llSetTheme" in s and "dark" in s for s in scripts), "the Dark mode click was lost"
 
 
 def test_K_15b_a_click_posted_while_the_window_takes_the_queue_is_kept(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     cmd = tmp_path / "window.cmd"
     window.post(cmd, {"theme": "dark"})
     window.post(cmd, {"path": "/report"})
@@ -832,7 +832,7 @@ class _Night(_dt.datetime):
 
 
 def pytest_runtest_setup(item):
-    import jobhunter.notify as n  # after conftest.py fixed JOBHUNTER_HOME
+    import lock_and_land.notify as n  # after conftest.py fixed LOCK_AND_LAND_HOME
     n.datetime = _Night
 '''
 
@@ -840,7 +840,7 @@ def pytest_runtest_setup(item):
 # K-16 (fixed): test_notify_settings left quiet hours 23:00-07:00 on, so test_telegram failed at night
 def test_K_16_telegram_test_passes_at_night(tmp_path):
     (tmp_path / "night_clock.py").write_text(_CLOCK_PLUGIN, encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "JOBHUNTER_HOME"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "LOCK_AND_LAND_HOME"))}
     env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
     r = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-x", "-p", "night_clock", "-p", "no:cacheprovider",
@@ -894,7 +894,7 @@ def test_K_21_redirect_to_a_private_address_is_not_followed(monkeypatch):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import urlparse
 
-    from jobhunter import enrich
+    from lock_and_land import enrich
     hits = []
 
     class Internal(BaseHTTPRequestHandler):  # e.g. a router page or Ollama on this computer

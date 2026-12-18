@@ -11,7 +11,7 @@ import json, os
 from pathlib import Path
 import yaml
 import pytest
-from jobhunter.config import HOME, ROOT, load_config
+from lock_and_land.config import HOME, ROOT, load_config
 from . import test_regress_ui as T
 from .test_regress_ui import AppWindow, app_env, call  # noqa
 
@@ -87,7 +87,7 @@ def seed(env):
     cfg.setdefault("wizard", {})["template"] = False
     (home / "config.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
     env["cfg"].clear(); env["cfg"].update(load_config())
-    from jobhunter import master
+    from lock_and_land import master
     if hasattr(master, "_cache"):
         master._cache = None
     db = env["db"]
@@ -119,9 +119,9 @@ def seed(env):
 
 @pytest.fixture
 def env(app_env, monkeypatch):  # noqa: F811
-    from jobhunter.review import app as rv
+    from lock_and_land.review import app as rv
     monkeypatch.setattr(rv, "workers_alive", lambda: True)
-    from jobhunter.review import recruiters as rt
+    from lock_and_land.review import recruiters as rt
     monkeypatch.setattr(rt, "_db", lambda: app_env["db"].__class__.shared(app_env["tmp"] / "ui.db"))
     monkeypatch.setattr(rt, "load_config", lambda: {**app_env["cfg"], "recruiters": {"enabled": True}})
     seed(app_env)
@@ -142,13 +142,13 @@ def test_shot(env, theme, lang, name, path):
         T.set_lang(env, "es")
     OUT.mkdir(parents=True, exist_ok=True)
     w = AppWindow(env)
-    w.prefs["jh_theme"] = theme
-    w.prefs["jh_lang"] = lang
+    w.prefs["ll_theme"] = theme
+    w.prefs["ll_lang"] = lang
     try:
         f = OUT / f"{name}-{lang}-{theme}.png"  # PNG from the browser, then a 1600 px WebP next to it
         fix = ("await page.evaluate(([h, r]) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;"
                " while ((n = w.nextNode())) if (n.nodeValue.includes(h)) n.nodeValue = n.nodeValue.split(h).join(r); }, "
-               + json.dumps([str(HOME), "C:\\Users\\Alex\\AppData\\Local\\jobhunter"]) + ");")
+               + json.dumps([str(HOME), "C:\\Users\\Alex\\AppData\\Local\\lock-and-land"]) + ");")
         out = w.run(path, f"await wait(1800); {fix} await page.screenshot({{path: {json.dumps(str(f))}}}); return {{ok: 1}};")
     finally:
         w.close()

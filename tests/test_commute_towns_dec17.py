@@ -17,16 +17,16 @@ from pathlib import Path
 import pytest
 import requests
 
-from jobhunter import geo
+from lock_and_land import geo
 
 try:
-    from jobhunter import towns
+    from lock_and_land import towns
 except ImportError:  # before the fix there was no shipped town list: every test using it fails, as it should
     towns = None
 from tests.test_regress_ui import app_env, call, window  # noqa: F401  (fixtures, helpers)
 
 ROOT = Path(__file__).resolve().parents[1]
-SETUP = ROOT / "jobhunter" / "review" / "setup.html"
+SETUP = ROOT / "lock_and_land" / "review" / "setup.html"
 BCN = (41.387, 2.17)
 
 
@@ -132,9 +132,9 @@ def test_a_missing_town_list_says_what_to_do(home, monkeypatch, tmp_path):
 # ---------------------------------------------------------------- shipped in every installer, with its credit
 
 def test_installer_bundles_the_town_list():
-    spec = (ROOT / "packaging" / "jobhunter.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "packaging" / "lock-and-land.spec").read_text(encoding="utf-8")
     assert '"geodata" / "places.tsv.gz"' in spec
-    assert (ROOT / "jobhunter" / "geodata" / "places.tsv.gz").stat().st_size > 1_000_000
+    assert (ROOT / "lock_and_land" / "geodata" / "places.tsv.gz").stat().st_size > 1_000_000
 
 
 def test_geonames_is_credited():
@@ -159,7 +159,7 @@ def test_page_fills_by_itself_and_has_a_hard_time_limit():
 def test_removed_towns_are_saved(app_env, tmp_path, monkeypatch):
     import shutil
     import yaml
-    from jobhunter import criteria
+    from lock_and_land import criteria
     shutil.copy2(ROOT / "config.example.yaml", tmp_path / "config.yaml")
     monkeypatch.setattr(criteria, "HOME", tmp_path)
     criteria.apply({"roles": "Sysadmin", "home_city": "Barcelona", "commute_towns": "Badalona",
@@ -170,7 +170,7 @@ def test_removed_towns_are_saved(app_env, tmp_path, monkeypatch):
 
 
 def _page_with_home(monkeypatch, towns_=(), removed=()):
-    from jobhunter import criteria
+    from lock_and_land import criteria
     orig = criteria.from_config
 
     def fake(cfg=None):
@@ -258,7 +258,7 @@ def test_browser_distance_filter_keeps_near_and_remote_jobs(window):
       const near = await page.evaluate(() => [...document.querySelectorAll('#jl .jr .sub')].map(x => x.textContent));
       await page.selectOption('#fkm', '10'); await wait(300);
       const ten = await page.evaluate(() => document.querySelectorAll('#jl .jr').length);
-      return { near, ten, saved: await page.evaluate(() => JSON.parse(localStorage.getItem('jh_filters')).km) };""")
+      return { near, ten, saved: await page.evaluate(() => JSON.parse(localStorage.getItem('ll_filters')).km) };""")
     assert len(out["near"]) == 2 and any("Terrassa" in x and "km from home" in x for x in out["near"]), out
     assert not any("Madrid" in x for x in out["near"]), out
     assert out["ten"] == 1 and out["saved"] == "10", out  # only the remote job; the choice is kept for next time

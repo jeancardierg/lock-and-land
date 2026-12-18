@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from jobhunter.db import DB
+from lock_and_land.db import DB
 
 
 @pytest.fixture

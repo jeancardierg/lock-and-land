@@ -1,8 +1,8 @@
 """Job-alert emails from big job sites (phase 3). Synthetic emails shaped like the real ones: a list of ad links."""
 from urllib.parse import quote
 
-from jobhunter import enrich
-from jobhunter.sources import job_alerts, select
+from lock_and_land import enrich
+from lock_and_land.sources import job_alerts, select
 
 
 def email(*cards):
@@ -65,7 +65,7 @@ def test_portals_follow_your_countries():
 
 
 def test_fetch_reads_matching_senders(monkeypatch):
-    from jobhunter import gmail
+    from lock_and_land import gmail
     html = email(("https://es.indeed.com/viewjob?jk=0123456789abcdef", "Técnico de sistemas", "Acme", "Madrid"))
     msgs = [{"_meta": {"sender_email": "alert@indeed.com", "html": html, "received_at": "2026-11-27T08:00:00"}},
             {"_meta": {"sender_email": "news@shop.example", "html": html, "received_at": "2026-11-27T08:00:00"}}]

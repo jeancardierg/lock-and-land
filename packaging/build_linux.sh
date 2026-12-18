@@ -9,7 +9,7 @@
 # the distro, which a bundled copy would not be. docs/GUIDE.md lists the one install command per distro.
 # Build on the oldest system you want to support (glibc): CI builds on Ubuntu 22.04, so it runs on 22.04 and newer.
 set -euo pipefail
-VERSION="${1:-0.7.0}"
+VERSION="${1:-0.7.1}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 PY="${PYTHON:-python3.11}"
@@ -23,9 +23,9 @@ RT_SHA="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
 .build-venv/bin/python -m pip install --quiet --require-hashes -r requirements-app.lock   # exact versions, hash-checked
 .build-venv/bin/python -c "import sqlcipher3, gi; print('sqlcipher', sqlcipher3.connect(':memory:').execute('pragma cipher_version').fetchone()[0], '| PyGObject', gi.__version__)"
 [ "${SKIP_TESTS:-0}" = 1 ] || .build-venv/bin/python -m pytest -q
-.build-venv/bin/python -m jobhunter.desktop.icon build/assets
+.build-venv/bin/python -m lock_and_land.desktop.icon build/assets
 .build-venv/bin/python packaging/stamp_build.py
-.build-venv/bin/python -m PyInstaller --noconfirm --clean --distpath dist --workpath build/pyi packaging/jobhunter.spec
+.build-venv/bin/python -m PyInstaller --noconfirm --clean --distpath dist --workpath build/pyi packaging/lock-and-land.spec
 
 fetch() {  # url sha256 dest
   [ -f "$3" ] && echo "$2  $3" | sha256sum -c --quiet - 2>/dev/null && return 0
@@ -40,33 +40,33 @@ chmod +x build/tools/appimagetool
 # AppDir: the PyInstaller folder under usr/lib, a launcher, the menu entry and the icon
 APPDIR=build/AppDir
 rm -rf "$APPDIR" && mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
-cp -a dist/jobhunter "$APPDIR/usr/lib/lockandland"
+cp -a dist/lock-and-land "$APPDIR/usr/lib/lock-and-land"
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh
 # Starts Lock & Land from inside the AppImage. $APPIMAGE (set by the AppImage runtime) is the file you downloaded:
 # the app uses it to start itself again (restart, start at login, after an update).
 HERE="$(dirname "$(readlink -f "$0")")"
 # --mcp: the console helper Claude Desktop (and other MCP apps) start, talking MCP over stdin/stdout
-if [ "${1:-}" = "--mcp" ]; then shift; exec "$HERE/usr/lib/lockandland/lockandland-mcp" "$@"; fi
-exec "$HERE/usr/lib/lockandland/jobhunter" "$@"
+if [ "${1:-}" = "--mcp" ]; then shift; exec "$HERE/usr/lib/lock-and-land/lock-and-land-mcp" "$@"; fi
+exec "$HERE/usr/lib/lock-and-land/lock-and-land" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
-cat > "$APPDIR/lockandland.desktop" <<EOF
+cat > "$APPDIR/lock-and-land.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Lock & Land
 Comment=Find jobs, review them, apply with your approval
-Exec=jobhunter
-Icon=lockandland
+Exec=lock-and-land
+Icon=lock-and-land
 Categories=Office;
 Terminal=false
-StartupWMClass=jobhunter
+StartupWMClass=lock-and-land
 X-AppImage-Version=$VERSION
 EOF
-cp "$APPDIR/lockandland.desktop" "$APPDIR/usr/share/applications/"
-.build-venv/bin/python -c "from jobhunter.desktop.icon import image; image(256, pad=0.1).save('$APPDIR/lockandland.png')"
-cp "$APPDIR/lockandland.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/"
-ln -sf lockandland.png "$APPDIR/.DirIcon"
+cp "$APPDIR/lock-and-land.desktop" "$APPDIR/usr/share/applications/"
+.build-venv/bin/python -c "from lock_and_land.desktop.icon import image; image(256, pad=0.1).save('$APPDIR/lock-and-land.png')"
+cp "$APPDIR/lock-and-land.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/"
+ln -sf lock-and-land.png "$APPDIR/.DirIcon"
 
 OUT="dist/LockAndLand-$VERSION-x86_64.AppImage"
 rm -f "$OUT"
@@ -75,6 +75,6 @@ ARCH=x86_64 build/tools/appimagetool --appimage-extract-and-run --no-appstream \
   --runtime-file build/tools/runtime-x86_64 "$APPDIR" "$OUT"
 chmod +x "$OUT"
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
-  | "$OUT" --appimage-extract-and-run --mcp | grep -q '"lock-and-land"' || { echo "lockandland-mcp self-test failed"; exit 1; }
+  | "$OUT" --appimage-extract-and-run --mcp | grep -q '"lock-and-land"' || { echo "lock-and-land-mcp self-test failed"; exit 1; }
 "$OUT" --appimage-extract-and-run --window-check || echo "WARNING: app window (WebKitGTK) not available on this build machine"
 echo "AppImage: $ROOT/$OUT"

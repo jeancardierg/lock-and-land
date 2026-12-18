@@ -8,7 +8,7 @@
  *   2. Deploy > New deployment > type "Web app". Description: v1. Execute as: Me. Who has access: Anyone. Deploy.
  *   3. Allow the permissions it asks for (send email as you, store small counters). Google shows "unverified app"
  *      because the script is yours: Advanced > Go to Lock & Land feedback.
- *   4. Copy the Web app URL (ends in /exec) and set ENDPOINT in jobhunter/feedback.py (and ADDRESS to this account).
+ *   4. Copy the Web app URL (ends in /exec) and set ENDPOINT in lock_and_land/feedback.py (and ADDRESS to this account).
  *   5. Test: open the URL in a browser. It answers {"ok":true,"service":"lock-and-land-feedback"}.
  * Updating the script (every time this file changes; the app's web address stays the same):
  *   1. Open script.google.com, signed in to the feedback Gmail account, and open "Lock & Land feedback".

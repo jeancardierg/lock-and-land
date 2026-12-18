@@ -4,12 +4,12 @@ from unittest import mock
 
 import pytest
 
-from jobhunter import pipeline, recruiters, scoring
-from jobhunter.db import DB, dedup_key
-from jobhunter.gmail import extract_bodies
-from jobhunter.sources import adzuna, arbeitnow, jobtech, linkedin_alerts, remotive
-from jobhunter import config, drafting, gmail
-from jobhunter.config import load_config
+from lock_and_land import pipeline, recruiters, scoring
+from lock_and_land.db import DB, dedup_key
+from lock_and_land.gmail import extract_bodies
+from lock_and_land.sources import adzuna, arbeitnow, jobtech, linkedin_alerts, remotive
+from lock_and_land import config, drafting, gmail
+from lock_and_land.config import load_config
 
 CFG = load_config()
 
@@ -147,7 +147,7 @@ def test_send_guards(tmp_path):
 
 def test_gmail_never_interactive_in_background(tmp_path, monkeypatch):
     pytest.importorskip("google.oauth2.credentials")
-    from jobhunter import secrets
+    from lock_and_land import secrets
     secrets.delete("GMAIL_TOKEN")
     monkeypatch.setattr(gmail, "_service", None)
     with pytest.raises(RuntimeError, match="gmail-auth"):
@@ -190,7 +190,7 @@ def test_forwarded_linkedin_inmail():
 
 
 def test_rules_language_and_location():
-    from jobhunter import rules
+    from lock_and_land import rules
     bcn = job(location="Barcelona, Spain")
     assert rules.decide(bcn, {"required_languages": ["English", "Spanish"], "work_mode": "hybrid"}, CFG) == (None, "")
     st, why = rules.decide(bcn, {"required_languages": ["German"], "work_mode": "remote"}, CFG)
@@ -216,7 +216,7 @@ def test_rules_language_and_location():
 
 
 def test_local_area():
-    from jobhunter import rules
+    from lock_and_land import rules
     for loc in ["Sant Cugat del Vallès", "Terrassa, Barcelona", "L'Hospitalet de Llobregat", "Mataró", "Barcelona"]:
         assert rules.is_local(loc, CFG), loc
     for loc in ["Madrid", "Valencia", "Girona", "Rubik Street, Berlin"]:
@@ -226,7 +226,7 @@ def test_local_area():
 
 
 def test_rules_v3_office_abroad_province_and_us():
-    from jobhunter import rules
+    from lock_and_land import rules
     d = lambda loc, info, **kw: rules.decide(job(location=loc, **kw), info, CFG)[0]
     # office outside Spain beats a listing that says Barcelona
     assert d("Barcelona", {"work_mode": "onsite", "office_city": "Lisbon"}, title="Onsite Systems Administrator - Lisbon") == "relocation"

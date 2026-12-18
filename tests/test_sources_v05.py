@@ -1,5 +1,5 @@
 """RemoteOK, HN Who's Hiring, The Muse, Findwork, Careerjet, Workable and SmartRecruiters parsing and filters."""
-from jobhunter.sources import careerjet, findwork, hnhiring, remoteok, themuse, watchlist
+from lock_and_land.sources import careerjet, findwork, hnhiring, remoteok, themuse, watchlist
 
 CFG = {"search": {"queries": ["nurse"], "title_any": ["nurse", "sysadmin"], "max_age_days": 3650},
        "sources": {k: {"enabled": True, "min_hours_between": 0} for k in

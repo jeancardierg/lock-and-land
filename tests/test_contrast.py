@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEW = ROOT / "jobhunter" / "review"
+REVIEW = ROOT / "lock_and_land" / "review"
 CSS = (REVIEW / "static" / "theme" / "theme.css").read_text(encoding="utf-8")
 PAGES = ("index.html", "connections.html", "setup.html")
 
@@ -66,9 +66,9 @@ def test_old_failing_pairs_are_fixed():
 @pytest.mark.parametrize("page", PAGES)
 def test_every_page_uses_the_shared_theme_and_has_the_switch(page):
     html = (REVIEW / page).read_text(encoding="utf-8")
-    assert "<!--jh:theme-->" in html.split("</head>")[0]
+    assert "<!--ll:theme-->" in html.split("</head>")[0]
     assert "--bg:#" not in html, "colours belong in static/theme/theme.css"
-    assert 'id="jh-theme"' in html.split("</header>")[0], "the light/dark button belongs in the header"
+    assert 'id="ll-theme"' in html.split("</header>")[0], "the light/dark button belongs in the header"
     style = html.split("<style>", 1)[1].split("</style>", 1)[0]
     assert "color:#fff" not in style, "use var(--on-acc) for text on the accent colour"
     for rule in re.findall(r"([^{}]*\b(?:input|textarea|select)\b[^{}]*)\{([^{}]*)\}", style):
@@ -77,16 +77,16 @@ def test_every_page_uses_the_shared_theme_and_has_the_switch(page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_served_pages_carry_theme_inline(page):
-    from jobhunter.review.pages import render
+    from lock_and_land.review.pages import render
     html = render(page)
     head = html.split("</head>")[0]
-    assert "<!--jh:theme-->" not in html
-    assert "--field-line:" in head and "window.jhSetTheme=" in head
+    assert "<!--ll:theme-->" not in html
+    assert "--field-line:" in head and "window.llSetTheme=" in head
     assert 'src="/static' not in head and "<link" not in head  # the window's CSP allows only inline
 
 
 def test_window_loading_page_follows_choice():
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     t = _themes()
     assert t["dark"]["bg"] in window.loading_page("dark")
     assert t["light"]["bg"] in window.loading_page("light") and "prefers-color-scheme:dark" in window.loading_page(None)
@@ -94,12 +94,12 @@ def test_window_loading_page_follows_choice():
 
 def test_tray_theme_choice_reaches_window(tmp_path):
     import json
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     wm = window.WindowManager(tmp_path, enabled=True)
     assert wm.theme() is None
     wm.set_theme("dark")
     assert wm.theme() == "dark" and wm.dark()
-    assert json.loads((tmp_path / "window" / "prefs.json").read_text())["jh_theme"] == "dark"
+    assert json.loads((tmp_path / "window" / "prefs.json").read_text())["ll_theme"] == "dark"
     assert wm.toggle_theme() == "light" and wm.theme() == "light"
     wm.set_theme("bogus")
     assert wm.theme() is None

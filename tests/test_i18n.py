@@ -1,4 +1,4 @@
-"""English and Spanish (jobhunter/i18n): every marked text is translated, and a translation can't break a page.
+"""English and Spanish (lock_and_land/i18n): every marked text is translated, and a translation can't break a page.
 
 Pages mark text ⟦like this⟧; review/pages.py swaps each mark when serving. The Spanish lands inside JavaScript strings
 and HTML, so it must keep every ${...} part and may not add quote characters that could end a string early."""
@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEW = ROOT / "jobhunter" / "review"
+REVIEW = ROOT / "lock_and_land" / "review"
 PAGES = ("index.html", "connections.html", "setup.html", "stopping.html", "report.html")
 THEME_JS = tuple(sorted((REVIEW / "static" / "theme").glob("*.js")))  # pasted into every page, so marked too
-ES = json.loads((ROOT / "jobhunter" / "i18n" / "es.json").read_text(encoding="utf-8"))
+ES = json.loads((ROOT / "lock_and_land" / "i18n" / "es.json").read_text(encoding="utf-8"))
 MARK = re.compile("⟦(.*?)⟧", re.S)
 
 
@@ -27,16 +27,16 @@ def _page_keys() -> set:
 
 def _py_keys() -> set:
     keys = set()
-    for f in (ROOT / "jobhunter").rglob("*.py"):
+    for f in (ROOT / "lock_and_land").rglob("*.py"):
         src = f.read_text(encoding="utf-8")
         keys |= set(re.findall(r'\btr?\("([^"\n]+)"', src)) | set(re.findall(r"\btr?\('([^'\n]+)'", src))
-    from jobhunter import criteria, notify
+    from lock_and_land import criteria, notify
     keys |= {v[0] for v in notify.EVENTS.values()} | set(criteria.WORK_MODES.values())
-    from jobhunter import master
-    from jobhunter.review import app
+    from lock_and_land import master
+    from lock_and_land.review import app
     keys |= set(app.REJECT_REASONS) | set(app.STAGE.values()) | {master.MISSING_HINT}
     keys |= {s.capitalize() for s in app.TRACK_STAGES}
-    from jobhunter import listing
+    from lock_and_land import listing
     keys |= set(listing.WHY.values())
     return keys
 
@@ -75,7 +75,7 @@ def test_spanish_keeps_placeholders_and_quotes(en, es):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_english_page_is_the_unmarked_source(page):
-    from jobhunter.review.pages import NAV_MARK, nav, render
+    from lock_and_land.review.pages import NAV_MARK, nav, render
     src = (REVIEW / page).read_text(encoding="utf-8")
     src = NAV_MARK.sub(lambda m: nav(m.group(1), "en"), src)  # the shared header (QA T6)
     html = render(page, "en")
@@ -85,9 +85,9 @@ def test_english_page_is_the_unmarked_source(page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_spanish_page_scripts_still_parse(page, tmp_path):
-    from jobhunter.review.pages import render
+    from lock_and_land.review.pages import render
     html = render(page, "es")
-    assert '<html lang="es">' in html and "⟦" not in html and 'window.JH_LANG="es"' in html
+    assert '<html lang="es">' in html and "⟦" not in html and 'window.LL_LANG="es"' in html
     node = shutil.which("node")
     if not node:
         pytest.skip("node not installed: syntax check skipped")
@@ -99,8 +99,8 @@ def test_spanish_page_scripts_still_parse(page, tmp_path):
 
 
 def test_language_choice_is_saved_and_used(monkeypatch):
-    from jobhunter import i18n
-    monkeypatch.delenv("JOBHUNTER_LANG", raising=False)
+    from lock_and_land import i18n
+    monkeypatch.delenv("LOCK_AND_LAND_LANG", raising=False)
     try:
         assert i18n.set_lang("es") == "es" and i18n.t("Dark mode") == "Modo oscuro"
         assert i18n.t("Open {app}", app="Lock & Land") == "Abrir Lock & Land"
@@ -112,12 +112,12 @@ def test_language_choice_is_saved_and_used(monkeypatch):
 
 def test_switch_endpoint(monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter import i18n
-    from jobhunter.review.app import app
-    monkeypatch.delenv("JOBHUNTER_LANG", raising=False)
+    from lock_and_land import i18n
+    from lock_and_land.review.app import app
+    monkeypatch.delenv("LOCK_AND_LAND_LANG", raising=False)
     c = TestClient(app, base_url="http://127.0.0.1")
     try:
-        r = c.post("/api/ui/lang", json={"lang": "es"}, headers={"X-Jobhunter": "1"})
+        r = c.post("/api/ui/lang", json={"lang": "es"}, headers={"X-Lock-And-Land": "1"})
         assert r.status_code == 200 and r.json()["lang"] == "es"
         assert "Guardar criterios" in c.get("/setup").text
         assert "Por revisar" in c.get("/").text
@@ -126,8 +126,8 @@ def test_switch_endpoint(monkeypatch):
 
 
 def test_system_language_picks_spanish(monkeypatch):
-    from jobhunter import i18n
-    monkeypatch.delenv("JOBHUNTER_LANG", raising=False)
+    from lock_and_land import i18n
+    monkeypatch.delenv("LOCK_AND_LAND_LANG", raising=False)
     for k in ("LC_ALL", "LC_MESSAGES"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("LANG", "es_ES.UTF-8")

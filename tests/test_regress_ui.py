@@ -22,8 +22,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from jobhunter.config import load_config
-from jobhunter.db import DB
+from lock_and_land.config import load_config
+from lock_and_land.db import DB
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,9 +33,9 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def app_env(tmp_path, monkeypatch):
     """The review app on a throwaway database, language and window prefs kept in tmp_path (never the shared home)."""
-    from jobhunter import i18n
-    from jobhunter.i18n import ai_text
-    from jobhunter.review import app as rv
+    from lock_and_land import i18n
+    from lock_and_land.i18n import ai_text
+    from lock_and_land.review import app as rv
     prefs = tmp_path / "prefs.json"
     monkeypatch.setattr(i18n, "_prefs_file", lambda: prefs)
     monkeypatch.setattr(ai_text, "prewarm", lambda *a, **k: None)
@@ -44,10 +44,10 @@ def app_env(tmp_path, monkeypatch):
     cfg = json.loads(json.dumps(load_config()))
     monkeypatch.setattr(rv, "load_config", lambda: cfg)
     monkeypatch.setattr(rv, "workers_alive", lambda: False)
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     monkeypatch.setattr(pipeline, "draft_job", lambda *a, **k: None)   # no background drafting on the shared home
     monkeypatch.setattr(pipeline, "rebuild_cv", lambda *a, **k: None)
-    from jobhunter.desktop.ipc import AsgiDispatcher
+    from lock_and_land.desktop.ipc import AsgiDispatcher
     disp = AsgiDispatcher(rv.app)
     yield {"db": db, "disp": disp, "cfg": cfg, "tmp": tmp_path, "prefs": prefs}
     disp.loop.call_soon_threadsafe(disp.loop.stop)
@@ -64,7 +64,7 @@ def call(env, method, path, body=None):
 
 
 def set_lang(env, code):
-    env["prefs"].write_text(json.dumps({"jh_lang": code}), encoding="utf-8")
+    env["prefs"].write_text(json.dumps({"ll_lang": code}), encoding="utf-8")
 
 
 LETTER = {"p1": [{"kind": "claim", "text": "I led the Microsoft Intune rollout for ~90 devices.", "fact_ids": ["F-INTUNE-01"]}],
@@ -104,7 +104,7 @@ NODE_RUNNER = r"""
 const path = require('path');
 const { chromium } = require('playwright');
 const http = require('http');
-const PORT = +process.env.JH_PORT, START = process.env.JH_START;
+const PORT = +process.env.LL_PORT, START = process.env.LL_START;
 function relay(method, p, body) {
   return new Promise((res, rej) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
@@ -180,7 +180,7 @@ class AppWindow:
     """Serves pages and the window bridge to Node Playwright on 127.0.0.1 (test only; the app itself has no port)."""
 
     def __init__(self, env):
-        from jobhunter.desktop.window import inject
+        from lock_and_land.desktop.window import inject
         self.env, self.inject = env, inject
         self.prefs: dict = {}
         self.calls: list = []
@@ -236,7 +236,7 @@ class AppWindow:
         js = NODE_RUNNER.replace("%SCENARIO%", f"await go({json.dumps(start)}); await wait(1200);\n{scenario}")
         script = self.env["tmp"] / "scenario.js"
         script.write_text(js, encoding="utf-8")
-        r = subprocess.run([pw["node"], str(script)], env={**pw["env"], "JH_PORT": str(self.port)},
+        r = subprocess.run([pw["node"], str(script)], env={**pw["env"], "LL_PORT": str(self.port)},
                            capture_output=True, text=True, timeout=timeout)
         line = next((x for x in r.stdout.splitlines() if x.startswith("@@RESULT@@")), None)
         assert line, f"browser run failed: {r.stdout[-800:]} {r.stderr[-1500:]}"
@@ -299,7 +299,7 @@ def test_h_ui_2_drop_it_works_for_every_waiting_card(app_env, state):
 
 
 def test_h_ui_2_drop_it_waits_while_the_email_is_going_out(app_env):
-    from jobhunter import shutdown
+    from lock_and_land import shutdown
     jid = add_job(app_env["db"], 1, "submitting")
     with shutdown.sending():                                    # the email of this job is being sent right now
         st, d = call(app_env, "POST", f"/api/jobs/{jid}/reject", {"reason": "gave up"})
@@ -317,7 +317,7 @@ def test_drop_it_works_for_approved_and_needs_human(app_env):  # guard: the comm
 # ---------- H-UI-3: Data folder > Move accepts a relative path ----------
 
 def test_h_ui_3_move_data_folder_refuses_relative_path(tmp_path, monkeypatch):
-    from jobhunter.desktop import move
+    from lock_and_land.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "cfg")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "home").mkdir()
@@ -342,7 +342,7 @@ def test_h_ui_phx_8_failed_job_shows_its_reason(app_env):
 # ---------- browser: H-UI-PHX-3 Updates says "Up to date" after a failed check ----------
 
 def test_h_ui_phx_3_failed_update_check_is_not_up_to_date(window, monkeypatch):
-    from jobhunter import updater
+    from lock_and_land import updater
     st = {"last_check": time.time(), "error": "offline"}
     monkeypatch.setattr(updater, "enabled", lambda cfg: (True, ""))
     monkeypatch.setattr(updater, "load_state", lambda: dict(st))
@@ -364,7 +364,7 @@ def test_h_ui_phx_3_failed_update_check_is_not_up_to_date(window, monkeypatch):
 def test_h_ui_phx_4_custom_colours_survive_a_preset_preview(window):
     custom = {"name": "custom", "light": {"bg": "#ffeedd", "card": "#ffffff", "ink": "#14212b", "acc": "#1d5f9e"},
               "dark": {"bg": "#161614", "card": "#1f1f1c", "ink": "#ecebe6", "acc": "#f0a35e"}}
-    window.prefs["jh_palette"] = json.dumps(custom)
+    window.prefs["ll_palette"] = json.dumps(custom)
     out = window.run("/configuration", """
       await until(() => document.querySelector('#appearance .aps'));
       const saved = await page.inputValue('#apc-light-bg');
@@ -385,7 +385,7 @@ def test_h_ui_phx_6_language_switch_keeps_the_card(window):
       await until(() => typeof Q === 'object' && Q.review.length === 5);
       for (let k = 0; k < 3; k++) await page.click('.bar button:has-text("Next")');
       const before = await page.evaluate(() => Q.review[i].id);
-      const r = reloaded(); await page.click('#jh-lang'); await r; await wait(1500);
+      const r = reloaded(); await page.click('#ll-lang'); await r; await wait(1500);
       return { before, after: await page.evaluate(() => Q.review[i].id), lang: await page.evaluate(() => document.documentElement.lang) };""")
     assert out["lang"] == "es"
     assert out["after"] == out["before"], out
@@ -396,7 +396,7 @@ def test_h_ui_phx_6_language_switch_keeps_the_tab(window):
     out = window.run("/", """
       await until(() => typeof Q === 'object' && Q.review.length === 1);
       await page.click('#t-all'); await wait(800);
-      const r = reloaded(); await page.click('#jh-lang'); await r; await wait(1500);
+      const r = reloaded(); await page.click('#ll-lang'); await r; await wait(1500);
       return { view: await page.evaluate(() => view), lang: await page.evaluate(() => document.documentElement.lang) };""")
     assert out["lang"] == "es"
     assert out["view"] == "all", out
@@ -420,7 +420,7 @@ def test_h_ui_phx_1_configuration_does_not_jump_when_ai_card_loads(window):
 
 @pytest.mark.parametrize("target", ["updates", "appearance"])
 def test_h_ui_4_configuration_scrolls_to_the_asked_section(window, monkeypatch, target):
-    from jobhunter import updater
+    from lock_and_land import updater
     monkeypatch.setattr(updater, "enabled", lambda cfg: (True, ""))
     out = window.run(f"/connections#{target}", f"""
       await until(() => document.querySelector('#{target}')); await wait(1500);
@@ -446,7 +446,7 @@ def test_h_ui_5_refresh_keeps_a_half_typed_answer(window):
 # ---------- browser: H-UI-6 Advanced folds shut after one of its own buttons ----------
 
 def test_h_ui_6_advanced_stays_open_after_backup_now(window, monkeypatch):
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setattr(backup, "daily", lambda force=False, path=None: {"ok": True})
     out = window.run("/configuration", """
       await until(() => document.querySelector('#adv'));
@@ -487,10 +487,10 @@ def test_h_ui_7_double_click_approve_shows_no_state_machine_error(window):
 # ---------- browser: P-7 Backups shows the last check in UTC next to backups in local time ----------
 
 def test_p_7_backups_last_check_is_in_local_time(window, monkeypatch):
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setitem(_playwright()["env"], "TZ", "Europe/Madrid")          # UTC+1 in December
     monkeypatch.setattr(backup, "health", lambda: {"ok": True, "detail": "", "at": "2026-12-03T22:12:05+00:00"})
-    monkeypatch.setattr(backup, "backups", lambda: [{"name": "jobhunter-20261203-2312.db", "bytes": 4096,
+    monkeypatch.setattr(backup, "backups", lambda: [{"name": "lock-and-land-20261203-2312.db", "bytes": 4096,
                                                      "date": "2026-12-03 23:12"}])
     out = window.run("/configuration", """
       await until(() => document.querySelector('#backups'));
@@ -536,26 +536,26 @@ def test_every_page_loads_without_script_errors_en_es(window):
       for (const lang of ['en', 'es']) {
         for (const p of ['/', '/#waiting', '/#all', '/#tracker', '/#add', '/setup', '/configuration', '/report', '/stopping']) {
           await go(p); await wait(900);
-          res[lang + p] = { jh: await page.evaluate(() => window.__jhErrors || []),
+          res[lang + p] = { ll: await page.evaluate(() => window.__llErrors || []),
                             stuck: await page.evaluate(() => /Loading…|Cargando…/.test(document.body.innerText)),
                             injected: await page.evaluate(() => !!document.querySelector('#main script, img[src=x], h2 b')) };
         }
         await page.evaluate(() => fetch('/api/ui/lang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: 'es' }) }));
       }
       return res;""", timeout=150)
-    bad = {k: v for k, v in out.items() if k != "_errors" and (v["jh"] or v["stuck"] or v["injected"])}
+    bad = {k: v for k, v in out.items() if k != "_errors" and (v["ll"] or v["stuck"] or v["injected"])}
     assert not bad and not out["_errors"], (bad, out["_errors"])
 
 
 def test_close_prompt_escape_cancels_and_choices_reach_the_bridge(window):
-    from jobhunter.desktop.window import close_prompt_js
+    from lock_and_land.desktop.window import close_prompt_js
     out = window.run("/", f"""
       const js = {json.dumps(close_prompt_js('es'))};
       const shown = await page.evaluate(js);
-      const text = await page.evaluate(() => document.getElementById('jh-close').innerText);
+      const text = await page.evaluate(() => document.getElementById('ll-close').innerText);
       await page.keyboard.press('Escape');
-      const gone = await page.evaluate(() => !document.getElementById('jh-close'));
-      await page.evaluate(js); await page.check('#jh-close-remember'); await page.click('#jh-close button >> nth=2');
+      const gone = await page.evaluate(() => !document.getElementById('ll-close'));
+      await page.evaluate(js); await page.check('#ll-close-remember'); await page.click('#ll-close button >> nth=2');
       await wait(500);
       return {{ shown, text, gone }};""")
     assert out["shown"] is True and out["gone"] is True

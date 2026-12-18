@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 import requests
 
-from jobhunter import enrich
+from lock_and_land import enrich
 
 
 @pytest.fixture

@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 import requests
 
-from jobhunter import listing, pipeline
-from jobhunter.db import DB
-from jobhunter.sources import watchlist
+from lock_and_land import listing, pipeline
+from lock_and_land.db import DB
+from lock_and_land.sources import watchlist
 
 from .test_phase2 import cfg_for_tests, client, db, fake, job, ready  # noqa: F401
 
@@ -40,7 +40,7 @@ def fake_get(monkeypatch, answers: dict):
         if r.status_code >= 400:
             raise requests.HTTPError(f"{r.status_code}", response=r)
         return r
-    monkeypatch.setattr("jobhunter.enrich._get", get)
+    monkeypatch.setattr("lock_and_land.enrich._get", get)
     return asked
 
 
@@ -78,7 +78,7 @@ def _node():
 
 
 def _groups_js() -> str:
-    from jobhunter.review.pages import render
+    from lock_and_land.review.pages import render
     html = render("index.html")
     start = html.index("const GROUPS=")
     end = html.index("\n", html.index("const lbadge="))
@@ -103,7 +103,7 @@ console.log(JSON.stringify(out));"""
 def test_all_jobs_group_counts_are_counted():
     """Regression (found 15 Dec 2026): the loop that counts each group sat at the end of a // comment line, so
     every group in the dropdown said (0)."""
-    from jobhunter.review.pages import render
+    from lock_and_land.review.pages import render
     html = render("index.html")
     line = next(l for l in html.splitlines() if "cnt[g]=(cnt[g]||0)+1" in l)
     assert "//" not in line.split("cnt[g]=")[0], line
@@ -157,7 +157,7 @@ def test_403_429_5xx_challenge_never_gone(db, monkeypatch, status):  # noqa: F81
     if status:
         fake_get(monkeypatch, {"https://careers.example.com/jobs/1": status})
     else:  # a timeout or a refused link
-        monkeypatch.setattr("jobhunter.enrich._get", lambda url, **kw: (_ for _ in ()).throw(requests.Timeout("x")))
+        monkeypatch.setattr("lock_and_land.enrich._get", lambda url, **kw: (_ for _ in ()).throw(requests.Timeout("x")))
     for _ in range(3):
         db._write("UPDATE jobs SET listing_checked_at='2000-01-01' WHERE id=?", (jid,))
         listing.run(db, {}, sleep=lambda s: None)
@@ -175,7 +175,7 @@ def test_never_fetch_sites_not_checked(db, monkeypatch):  # noqa: F811
 
 def test_listing_check_ssrf_guard(db, monkeypatch):  # noqa: F811
     """The checks go through enrich._get (public addresses only, each redirect checked) and nothing else."""
-    import jobhunter.enrich as en
+    import lock_and_land.enrich as en
     src = Path(listing.__file__).read_text(encoding="utf-8")
     assert "requests.get(" not in src and "requests.Session(" not in src
     monkeypatch.setattr(requests.Session, "get", lambda *a, **k: pytest.fail("a local address was fetched"))
@@ -324,7 +324,7 @@ def test_gone_jobs_not_scored_or_drafted(db, tmp_path):  # noqa: F811
 def test_gone_letter_notice_names_only_the_title(db, monkeypatch, fake, tmp_path):  # noqa: F811
     jid = ready(db, fake, tmp_path)
     sent = []
-    monkeypatch.setattr("jobhunter.notify.send", lambda cfg, title, body, path="/", event=None:
+    monkeypatch.setattr("lock_and_land.notify.send", lambda cfg, title, body, path="/", event=None:
                         sent.append((title, body, event)))
     fake_get(monkeypatch, {GH_API.format(1): 410, "https://boards.greenhouse.io/acme/jobs/1": 410})
     listing.apply_answer(db, db.job(jid), listing.GONE, "page_410", True)
@@ -347,7 +347,7 @@ def test_listing_endpoint_refuses_bad_body(client, db):  # noqa: F811
 
 
 def test_configuration_switch_saves(monkeypatch):
-    from jobhunter import connections as C
+    from lock_and_land import connections as C
     saved = {}
     monkeypatch.setattr(C, "_edit_config", lambda fn: fn(saved))
     assert C.set_listing_check({"check": False})["listing"] == {"check": False}
@@ -359,7 +359,7 @@ def test_configuration_switch_saves(monkeypatch):
 # ---------------- migration ----------------
 
 def test_migration_v5_backup_and_columns(tmp_path):
-    from jobhunter import migrate, sqldb
+    from lock_and_land import migrate, sqldb
     p = tmp_path / "old.db"
     DB(p)
     conn = sqldb.connect(p)
@@ -368,7 +368,7 @@ def test_migration_v5_backup_and_columns(tmp_path):
     conn.execute("PRAGMA user_version=4")
     conn.commit()
     conn.close()
-    import jobhunter.db as dbm
+    import lock_and_land.db as dbm
     dbm._ready.discard(str(p.resolve()))
     out = migrate.migrate(p)
     assert out["from"] == 4 and out["to"] == 5 and Path(out["backup"]).exists()

@@ -6,8 +6,8 @@ lock. Every other write (Save and recheck, Approve) then waited the 30 s busy ti
 import json
 from unittest import mock
 
-from jobhunter import llm, pipeline, sqldb
-from jobhunter.db import DB
+from lock_and_land import llm, pipeline, sqldb
+from lock_and_land.db import DB
 
 from . import test_phase2 as t2
 
@@ -59,7 +59,7 @@ def test_shared_connection_closes_a_leaked_transaction(tmp_path):
 
 
 def test_embeddings_do_not_hold_the_vector_lock_between_chunks(tmp_path, monkeypatch):
-    from jobhunter.vectors import Store
+    from lock_and_land.vectors import Store
     from .fakellm import fake_embed
     path = tmp_path / "vectors.db"
     store = Store({"llm": {}}, path)

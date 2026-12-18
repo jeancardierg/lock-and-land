@@ -1,7 +1,7 @@
 """Phase 2 national sources: Get on Board (LATAM), USAJOBS (US), NAV (Norway); Jooble keys per country."""
 import pytest
 
-from jobhunter.sources import getonbrd, nav, select, usajobs
+from lock_and_land.sources import getonbrd, nav, select, usajobs
 
 NOW = 1795639175  # 2026-11-..., from a real Get on Board answer
 
@@ -35,7 +35,7 @@ def test_getonbrd_parse_and_filter(monkeypatch):
 
 
 def test_usajobs(monkeypatch):
-    from jobhunter import secrets
+    from lock_and_land import secrets
     with pytest.raises(RuntimeError):
         list(usajobs.fetch(cfg("US")))
     secrets.set("USAJOBS_API_KEY", "k" * 20)
@@ -120,13 +120,13 @@ def test_selection_for_new_sources():
 
 
 def test_jooble_relocation_key_is_settable():
-    from jobhunter.review import connections as RC
+    from lock_and_land.review import connections as RC
     assert RC._extra_jooble("JOOBLE_API_KEY_DE") and not RC._extra_jooble("JOOBLE_API_KEY_XX")
     assert not RC._extra_jooble("OTHER")
 
 
 def test_ba_jobsuche_v6(monkeypatch):
-    from jobhunter.sources import ba_jobsuche
+    from lock_and_land.sources import ba_jobsuche
     item = {"stellenangebotsTitel": "Backend Developer (m/w/d) ", "stellenlokationen": [
         {"adresse": {"plz": "04229", "ort": "Leipzig", "land": "DEUTSCHLAND"}}], "datumErsteVeroeffentlichung":
         "2026-11-27", "hauptberuf": "Softwareentwickler/in", "firma": "ARWA GmbH",

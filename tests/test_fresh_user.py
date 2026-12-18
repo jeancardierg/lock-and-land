@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from jobhunter import criteria, master, profile_setup, validate
-from jobhunter.lexicon import find_tools
+from lock_and_land import criteria, master, profile_setup, validate
+from lock_and_land.lexicon import find_tools
 
 ROOT = Path(__file__).resolve().parent.parent
 CV = """# Laura Example
@@ -89,7 +89,7 @@ def test_cv_needs_confirmation_and_never_overwrites_manual(fresh):
 
 
 def test_engineering_jobs_are_not_skipped_for_new_users():
-    from jobhunter.pipeline import _skip_families
+    from lock_and_land.pipeline import _skip_families
     assert _skip_families({"targets": {"skip_role_families": []}}) == []
     assert "software_dev" in _skip_families({"targets": {}})
     assert set(find_tools("FTIR, Abaqus and ISO 13485")) == {"FTIR", "Abaqus", "ISO 13485"}
@@ -135,9 +135,9 @@ def test_cv_text_from_pdf_docx_and_txt():
 def test_cv_text_route():
     import base64
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
     b64 = "data:application/pdf;base64," + base64.b64encode(_pdf(["- Ran DSC and TGA on polymer blends every week for two years"] * 3)).decode()
-    r = c.post("/api/setup/cv-text", json={"name": "cv.pdf", "b64": b64}, headers={"X-Jobhunter": "1"})
+    r = c.post("/api/setup/cv-text", json={"name": "cv.pdf", "b64": b64}, headers={"X-Lock-And-Land": "1"})
     assert r.status_code == 200 and "DSC and TGA" in r.json()["text"]
-    assert c.post("/api/setup/cv-text", json={"name": "x.exe", "b64": "AAAA"}, headers={"X-Jobhunter": "1"}).status_code == 400
+    assert c.post("/api/setup/cv-text", json={"name": "x.exe", "b64": "AAAA"}, headers={"X-Lock-And-Land": "1"}).status_code == 400

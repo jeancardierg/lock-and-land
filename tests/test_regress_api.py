@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from jobhunter import master, pipeline
-from jobhunter.db import DB
+from lock_and_land import master, pipeline
+from lock_and_land.db import DB
 
 from .test_phase2 import cfg_for_tests, client, db, fake, job, ready  # noqa: F401
 
-H = {"X-Jobhunter": "1"}
+H = {"X-Lock-And-Land": "1"}
 AD = ("We are hiring an engineer to look after laptops, identity and the help desk. You will work with Intune, "
       "Okta and Jamf, write runbooks and train colleagues. English needed. Hybrid, three days in the office.")
 
@@ -29,7 +29,7 @@ def _client(rv):
 
 def _no_drafting(rv, monkeypatch):
     """Add a job / Write letter hand the job to the workers instead of drafting it here on a thread."""
-    import jobhunter.tasks as tasks
+    import lock_and_land.tasks as tasks
     monkeypatch.setattr(rv, "workers_alive", lambda: True)
     monkeypatch.setattr(tasks, "generate_one", lambda job_id: None)
 
@@ -37,8 +37,8 @@ def _no_drafting(rv, monkeypatch):
 @pytest.fixture
 def cfgfile(tmp_path, monkeypatch):
     """A throwaway config.yaml that every config save (criteria page, Configuration page) writes to."""
-    from jobhunter import criteria
-    from jobhunter.config import ROOT
+    from lock_and_land import criteria
+    from lock_and_land.config import ROOT
     p = tmp_path / "home" / "config.yaml"
     p.parent.mkdir()
     shutil.copy(ROOT / "config.example.yaml", p)
@@ -49,7 +49,7 @@ def cfgfile(tmp_path, monkeypatch):
 @pytest.fixture
 def conn_client():
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app
+    from lock_and_land.review.app import app
     return TestClient(app, base_url="http://localhost", raise_server_exceptions=False)
 
 
@@ -76,14 +76,14 @@ def test_add_job_with_non_latin_titles_are_different_jobs(client, monkeypatch): 
 
 
 def test_dedup_key_keeps_non_latin_titles_apart():
-    from jobhunter.db import dedup_key
+    from lock_and_land.db import dedup_key
     keys = {dedup_key("東京のエンジニア", None), dedup_key("Ηλεκτρολόγος", None), dedup_key("مهندس شبكات", None),
             dedup_key("Инженер", "Acme")}
     assert len(keys) == 4  # now: {'|', '|acme'}
 
 
 def test_dedup_key_still_matches_the_same_latin_job():
-    from jobhunter.db import dedup_key
+    from lock_and_land.db import dedup_key
     assert dedup_key("Endpoint Engineer (m/f/d)", "ACME GmbH") == dedup_key("endpoint engineer m f d", "Acme gmbh")
 
 
@@ -95,7 +95,7 @@ def test_dedup_key_still_matches_the_same_latin_job():
 
 def test_two_config_saves_at_once_keep_both_changes(cfgfile, monkeypatch):
     import yaml
-    from jobhunter import connections as C
+    from lock_and_land import connections as C
     real = yaml.safe_load
     gate = threading.Barrier(2, timeout=1.5)
 
@@ -126,8 +126,8 @@ def test_two_config_saves_at_once_keep_both_changes(cfgfile, monkeypatch):
 
 
 def test_config_reader_never_sees_a_half_written_file(cfgfile, monkeypatch):
-    from jobhunter import connections as C
-    from jobhunter.config import load_config
+    from lock_and_land import connections as C
+    from lock_and_land.config import load_config
     real_write = Path.write_text
     half, done = threading.Event(), threading.Event()
 
@@ -183,7 +183,7 @@ def test_redraft_refused_leaves_a_skipped_job_skipped(client, db, monkeypatch): 
 
 def test_double_write_letter_on_filtered_job_is_not_a_server_error(tmp_path, monkeypatch):
     from fastapi import HTTPException
-    from jobhunter.review import app as rv
+    from lock_and_land.review import app as rv
     path = tmp_path / "r.db"
     DB(path)
     jid = _filtered(DB(path))
@@ -234,7 +234,7 @@ def _with_tailored_cv(db, fake, tmp_path) -> tuple[int, Path]:  # noqa: F811
 
 
 def test_failed_cv_rebuild_keeps_the_previous_cv(client, db, fake, tmp_path, monkeypatch):  # noqa: F811
-    from jobhunter import tailored_cv
+    from lock_and_land import tailored_cv
     c, rv = client
     jid, pdf = _with_tailored_cv(db, fake, tmp_path)
     assert c.get(f"/api/jobs/{jid}/card").json()["tailored_cv"]["pdf_name"] == pdf.name
@@ -268,7 +268,7 @@ def test_cv_build_twice_runs_one_build(client, db, fake, tmp_path, monkeypatch):
             finished.release()
         return {}
     monkeypatch.setattr(pipeline, "rebuild_cv", fake_rebuild)
-    monkeypatch.setattr("jobhunter.review.app.DB", lambda *a, **k: db)
+    monkeypatch.setattr("lock_and_land.review.app.DB", lambda *a, **k: db)
     r1, r2 = c.post(f"/api/jobs/{jid}/cv/build"), c.post(f"/api/jobs/{jid}/cv/build")
     started = sum(r.status_code == 200 for r in (r1, r2))
     for _ in range(started):
@@ -282,11 +282,11 @@ def test_cv_build_twice_runs_one_build(client, db, fake, tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------------------------------------------
 
 def test_back_up_now_twice_at_once_both_succeed(tmp_path, monkeypatch):
-    from jobhunter import backup, sqldb
+    from lock_and_land import backup, sqldb
     monkeypatch.setattr(backup, "DATA", tmp_path)
     monkeypatch.setattr(sqldb, "enabled", lambda: False)
     import sqlite3
-    c = sqlite3.connect(tmp_path / "jobhunter.db")
+    c = sqlite3.connect(tmp_path / "lock-and-land.db")
     c.execute("CREATE TABLE t(x)"); c.execute("INSERT INTO t VALUES (1)"); c.commit(); c.close()
     real_copy = sqldb.copy
     first_copied, second_done = threading.Event(), threading.Event()
@@ -322,12 +322,12 @@ def test_back_up_now_twice_at_once_both_succeed(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------------------------------------------
 
 def test_restore_of_unreadable_backup_is_a_clear_400(conn_client, tmp_path, monkeypatch):
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
     (tmp_path / "backups").mkdir()
-    (tmp_path / "backups" / "jobhunter-20260101-0300.db").write_bytes(b"not a database " * 400)
+    (tmp_path / "backups" / "lock-and-land-20260101-0300.db").write_bytes(b"not a database " * 400)
     r = conn_client.post("/api/connections/backup/restore",
-                         json={"confirm": "restore", "name": "jobhunter-20260101-0300.db"}, headers=H)
+                         json={"confirm": "restore", "name": "lock-and-land-20260101-0300.db"}, headers=H)
     assert r.status_code == 400, (r.status_code, r.text)
     assert not (tmp_path / "restore.pending").exists()
 
@@ -338,8 +338,8 @@ def test_restore_of_unreadable_backup_is_a_clear_400(conn_client, tmp_path, monk
 # ---------------------------------------------------------------------------------------------------------------
 
 def test_data_folder_move_refuses_a_relative_path(conn_client, tmp_path, monkeypatch):
-    from jobhunter import connections as C
-    from jobhunter.desktop import move
+    from lock_and_land import connections as C
+    from lock_and_land.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "appcfg")
     monkeypatch.setattr(C, "RESTART_HOOK", None)
     monkeypatch.chdir(tmp_path)
@@ -349,8 +349,8 @@ def test_data_folder_move_refuses_a_relative_path(conn_client, tmp_path, monkeyp
 
 
 def test_data_folder_move_still_refuses_inside_current_folder(conn_client, tmp_path, monkeypatch):
-    from jobhunter import connections as C
-    from jobhunter.desktop import move
+    from lock_and_land import connections as C
+    from lock_and_land.desktop import move
     monkeypatch.setattr(move, "cfg_dir", lambda: tmp_path / "appcfg")
     monkeypatch.setattr(C, "RESTART_HOOK", None)
     monkeypatch.setattr(C, "HOME", tmp_path)
@@ -388,8 +388,8 @@ BAD_BODIES = [
                                                               for i, (_k, r, _b) in enumerate(BAD_BODIES)])
 def test_wrong_typed_fields_are_a_400_not_a_500(kind, route, body, client, db, fake, tmp_path, cfgfile,  # noqa: F811
                                                monkeypatch):
-    from jobhunter import connections as C
-    from jobhunter import secrets
+    from lock_and_land import connections as C
+    from lock_and_land import secrets
     monkeypatch.setattr(master, "save_qa", lambda *a, **k: None)
     monkeypatch.setattr(C, "source_test", lambda *a, **k: {"ok": True})
     monkeypatch.setattr(secrets, "set", lambda *a, **k: None)
@@ -461,7 +461,7 @@ def test_email_approve_pressed_again_while_sending_sends_once(client, db, fake, 
     """Deterministic: the second press arrives while the first one is inside gmail.send (state 'submitting').
     states.ALLOWED lets submitting -> approved, so the second press passes db.move(..., "approved") and sends the
     same application again; the first press then ends 200 and the second 409, so the page looks fine."""
-    from jobhunter import gmail
+    from lock_and_land import gmail
     c, rv = client
     jid = ready(db, fake, tmp_path, apply_email="jobs@acme.example")
     monkeypatch.setattr(rv, "attachment_problem", lambda p: None)
@@ -486,7 +486,7 @@ def test_email_approve_pressed_again_while_sending_sends_once(client, db, fake, 
 def test_email_approve_pressed_twice_after_sending_sends_once(client, db, fake, tmp_path, monkeypatch):  # noqa: F811
     """Guard: a second press after the first send finished is refused (409) and sends nothing."""
     from unittest import mock
-    from jobhunter import gmail
+    from lock_and_land import gmail
     c, rv = client
     jid = ready(db, fake, tmp_path, apply_email="jobs@acme.example")
     monkeypatch.setattr(rv, "attachment_problem", lambda p: None)
@@ -542,15 +542,15 @@ def test_setup_save_round_trips_unicode(conn_client, cfgfile):
 
 
 def test_ui_lang_unknown_code_falls_back(conn_client, tmp_path, monkeypatch):
-    from jobhunter import i18n
-    from jobhunter.i18n import ai_text
+    from lock_and_land import i18n
+    from lock_and_land.i18n import ai_text
     monkeypatch.setattr(i18n, "_prefs_file", lambda: tmp_path / "prefs.json")
     monkeypatch.setattr(ai_text, "prewarm", lambda code: None)
     r = conn_client.post("/api/ui/lang", json={"lang": "es"}, headers=H)
     assert r.status_code == 200 and r.json()["lang"] == "es"
     r = conn_client.post("/api/ui/lang", json={"lang": "<script>"}, headers=H)
     assert r.status_code == 200 and r.json()["lang"] in i18n.LANGS
-    assert conn_client.post("/api/ui/lang", json={"lang": "es"}).status_code == 403   # no X-Jobhunter header
+    assert conn_client.post("/api/ui/lang", json={"lang": "es"}).status_code == 403   # no X-Lock-And-Land header
 
 
 def test_accounts_reveal_and_forget_unknown_site_are_404(conn_client):
@@ -560,10 +560,10 @@ def test_accounts_reveal_and_forget_unknown_site_are_404(conn_client):
 
 
 def test_backup_restore_refuses_names_not_in_the_list(conn_client, tmp_path, monkeypatch):
-    from jobhunter import backup
+    from lock_and_land import backup
     monkeypatch.setattr(backup, "DATA", tmp_path)
     (tmp_path / "backups").mkdir()
-    for name in ("../jobhunter.db", "/etc/passwd", "", "jobhunter-x.db"):
+    for name in ("../lock-and-land.db", "/etc/passwd", "", "lock-and-land-x.db"):
         r = conn_client.post("/api/connections/backup/restore", json={"confirm": "restore", "name": name}, headers=H)
         assert r.status_code == 400, (name, r.text)
     r = conn_client.post("/api/connections/backup/restore", json={"name": "x"}, headers=H)
@@ -586,8 +586,8 @@ def test_secret_endpoint_refuses_unknown_names(conn_client):
 
 def test_configuration_status_does_not_wait_on_ollama_each_time(monkeypatch):
     import time
-    from jobhunter import connections as C
-    from jobhunter import llm
+    from lock_and_land import connections as C
+    from lock_and_land import llm
     calls = []
 
     def slow_tags(cfg):  # Ollama answering slowly (IPv6 fallback, model loading)
@@ -627,8 +627,8 @@ def test_review_queue_payload_per_job_budget(client, db, fake, tmp_path):  # noq
 # ---------------------------------------------------------------------------------------------------------------
 
 def test_config_backups_are_pruned(cfgfile):
-    from jobhunter import connections as C
-    from jobhunter import criteria
+    from lock_and_land import connections as C
+    from lock_and_land import criteria
     for i in range(30):   # a month of saves
         (cfgfile.parent / f"config.yaml.bak-202611{i % 28 + 1:02d}-1{i % 10}0000").write_text("old: 1\n")
     C.set_source("remotive", False)

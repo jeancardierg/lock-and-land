@@ -1,6 +1,6 @@
-"""PyInstaller entry point of lockandland-mcp: the console helper Claude Desktop starts (MCP over stdin/stdout)."""
+"""PyInstaller entry point of lock-and-land-mcp: the console helper Claude Desktop starts (MCP over stdin/stdout)."""
 import sys
 
 if __name__ == "__main__":
-    from jobhunter.mcp_stdio import main
+    from lock_and_land.mcp_stdio import main
     sys.exit(main())

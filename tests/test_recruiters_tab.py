@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from jobhunter.review import recruiters as rt
+from lock_and_land.review import recruiters as rt
 
 from .test_regress_ui import AppWindow, _playwright, app_env  # noqa: F401  (pytest fixture)
 
@@ -17,7 +17,7 @@ def env(app_env, monkeypatch):  # noqa: F811
 
 
 def call(env, method, path, body=None):
-    h = {"content-type": "application/json", "x-jobhunter": "1"} if body is not None else {}
+    h = {"content-type": "application/json", "x-lock-and-land": "1"} if body is not None else {}
     r = env["disp"].request(method, path, h, json.dumps(body).encode() if body is not None else b"")
     return r["status"], json.loads(r["body"] or b"null")
 
@@ -84,7 +84,7 @@ def test_redraft_runs_in_the_background_once(env, monkeypatch):
 
 
 def test_redraft_writes_a_new_reply(env, monkeypatch):
-    from jobhunter import recruiters
+    from lock_and_land import recruiters
     msg(env["db"], 1, draft="old")
     monkeypatch.setattr(recruiters.llm, "draft_text", lambda *a, **k: "Hi Ana, new reply. Alex")
     monkeypatch.setattr(recruiters, "drafting_rules", lambda cfg: "")

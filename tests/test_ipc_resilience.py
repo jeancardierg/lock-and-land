@@ -7,7 +7,7 @@ from multiprocessing.connection import Client
 
 import pytest
 
-from jobhunter.desktop import ipc
+from lock_and_land.desktop import ipc
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="uses a Unix socket to play the rude client")
 

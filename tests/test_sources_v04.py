@@ -1,5 +1,5 @@
 """v0.4 sources: parsing and filters (no network)."""
-from jobhunter.sources import base, himalayas, jobicy, weworkremotely, watchlist, jooble, with_defaults
+from lock_and_land.sources import base, himalayas, jobicy, weworkremotely, watchlist, jooble, with_defaults
 
 
 def _days_ago(n: int) -> str:

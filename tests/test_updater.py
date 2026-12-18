@@ -1,4 +1,4 @@
-"""Update check (jobhunter/updater.py): signed manifests only, GitHub hosts only, ETag, rate limits, versions, and
+"""Update check (lock_and_land/updater.py): signed manifests only, GitHub hosts only, ETag, rate limits, versions, and
 nothing at all for Store builds. No network: a fake session answers every request."""
 import base64
 import json
@@ -7,7 +7,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from jobhunter import notify, updater
+from lock_and_land import notify, updater
 
 
 def _keypair():
@@ -70,7 +70,7 @@ def good_routes(data=None, etag='"v1"'):
 def setup(monkeypatch):
     monkeypatch.setattr(updater, "PUBLIC_KEYS", [PUB])
     monkeypatch.setattr(updater, "__version__", "0.5.4")
-    monkeypatch.setenv("JOBHUNTER_INSTALL_KIND", "installer")
+    monkeypatch.setenv("LOCK_AND_LAND_INSTALL_KIND", "installer")
     monkeypatch.setattr(updater, "platform_key", lambda: "windows-x64")
     updater._state_path().unlink(missing_ok=True)
     yield
@@ -168,7 +168,7 @@ def test_offline_is_quiet_and_checks_are_spaced():
 
 
 def test_store_builds_never_check(monkeypatch):
-    monkeypatch.setenv("JOBHUNTER_INSTALL_KIND", "store")
+    monkeypatch.setenv("LOCK_AND_LAND_INSTALL_KIND", "store")
     s = Session(good_routes())
     info = updater.check(CFG, force=True, session=s)
     assert s.calls == [] and info["disabled"] == "store" and not info["available"]

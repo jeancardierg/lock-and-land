@@ -4,7 +4,7 @@ Dec 2026)."""
 import re
 from pathlib import Path
 
-PAGE = (Path(__file__).resolve().parents[1] / "jobhunter" / "review" / "connections.html").read_text(encoding="utf-8")
+PAGE = (Path(__file__).resolve().parents[1] / "lock_and_land" / "review" / "connections.html").read_text(encoding="utf-8")
 
 
 def test_background_polls_are_soft():

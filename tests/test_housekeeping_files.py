@@ -2,8 +2,8 @@
 import sys
 import traceback
 
-from jobhunter import backup, secrets, tasks
-from jobhunter.db import DB
+from lock_and_land import backup, secrets, tasks
+from lock_and_land.db import DB
 
 
 def test_console_log_rotates_and_redacts(tmp_path):
@@ -48,11 +48,11 @@ def test_old_browser_files_are_removed(tmp_path):
 
 def test_only_the_newest_replaced_database_is_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "DATA", tmp_path)
-    db = DB(tmp_path / "jobhunter.db")
+    db = DB(tmp_path / "lock-and-land.db")
     for stamp in ("20261101-090000", "20261120-101500", "20261203-174512"):
         for side in ("", "-wal"):
-            (tmp_path / f"jobhunter.db.replaced-{stamp}{side}").write_bytes(b"x")
+            (tmp_path / f"lock-and-land.db.replaced-{stamp}{side}").write_bytes(b"x")
     backup.daily(force=True)
     db.conn.close()
-    assert sorted(p.name for p in tmp_path.glob("jobhunter.db.replaced-*")) == [
-        "jobhunter.db.replaced-20261203-174512", "jobhunter.db.replaced-20261203-174512-wal"]
+    assert sorted(p.name for p in tmp_path.glob("lock-and-land.db.replaced-*")) == [
+        "lock-and-land.db.replaced-20261203-174512", "lock-and-land.db.replaced-20261203-174512-wal"]

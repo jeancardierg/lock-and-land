@@ -92,18 +92,18 @@ jobs:
         shell: pwsh
         timeout-minutes: 10
         run: |
-          $env:JOBHUNTER_HOME = Join-Path $env:RUNNER_TEMP "jh-selftest"
+          $env:LOCK_AND_LAND_HOME = Join-Path $env:RUNNER_TEMP "ll-selftest"
           $out = Join-Path $env:RUNNER_TEMP "window-selftest.json"
-          $p = Start-Process dist\jobhunter\jobhunter.exe -ArgumentList "--window-selftest", "`"$out`"" -PassThru
+          $p = Start-Process dist\lock-and-land\LockAndLand.exe -ArgumentList "--window-selftest", "`"$out`"" -PassThru
           $done = $p.WaitForExit(420000)
           if (-not $done) { Stop-Process -Id $p.Id -Force; Write-Host "::error::the window self-test hung (window frozen)" }
           if (Test-Path $out) { Get-Content $out } else { Write-Host "::error::no self-test result" }
-          Get-Content (Join-Path $env:JOBHUNTER_HOME "data\window.log") -ErrorAction SilentlyContinue | Select-Object -Last 40
+          Get-Content (Join-Path $env:LOCK_AND_LAND_HOME "data\window.log") -ErrorAction SilentlyContinue | Select-Object -Last 40
           if (-not $done -or -not (Test-Path $out) -or $p.ExitCode) { exit 1 }
       - name: Bundle size (biggest folders)
         shell: pwsh
         run: |
-          $root = "dist\jobhunter"
+          $root = "dist\lock-and-land"
           "Total: {0:N0} MB" -f ((Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
           Get-ChildItem $root, "$root\_internal" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
             [pscustomobject]@{ MB = [math]::Round((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1); Folder = $_.Name } } |
@@ -112,6 +112,35 @@ jobs:
       - name: SHA256 checksum
         shell: pwsh
         run: Get-ChildItem dist\LockAndLand-setup-*.exe | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Tee-Object dist\SHA256SUMS-windows.txt
+      # An install from before the rename (the public v0.6.5 installer, hash-checked) with a sample database, key and
+      # choices: the new installer and one start of the app must move all of it to the new names by themselves.
+      - name: Upgrade check (an install from before the rename moves over)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $py = ".build-venv\Scripts\python.exe"
+          $old = Join-Path $env:RUNNER_TEMP "LockAndLand-setup-0.6.5.exe"
+          Invoke-WebRequest https://github.com/jeancardierg/lock-and-land/releases/download/v0.6.5/LockAndLand-setup-0.6.5.exe -OutFile $old
+          $h = (Get-FileHash $old -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "9aa8f16e3b72e6610b7635809f8dd712be6683cddadd9891966e5765fc802aa1") { throw "v0.6.5 installer hash mismatch: $h" }
+          $p = Start-Process $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $p.WaitForExit()
+          if ($p.ExitCode) { throw "v0.6.5 setup exited with $($p.ExitCode)" }
+          & $py packaging\upgrade_test.py prepare; if ($LASTEXITCODE) { throw "prepare failed" }
+          $setup = (Get-ChildItem dist\LockAndLand-setup-*.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS' -PassThru; $p.WaitForExit()
+          if ($p.ExitCode) { throw "setup exited with $($p.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\lock-and-land\LockAndLand.exe" -ArgumentList "--tray" -PassThru
+          & $py packaging\upgrade_test.py wait; $waited = $LASTEXITCODE
+          Start-Sleep 3
+          $alive = -not $app.HasExited
+          if (-not $alive) { Write-Host "::error::the app exited during the upgrade check ($($app.ExitCode))" }
+          Stop-Process -Name LockAndLand -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          Get-Content "$env:LOCALAPPDATA\lock-and-land\data\lock-and-land.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if ($waited) { exit 1 }
+          & $py packaging\upgrade_test.py check; if ($LASTEXITCODE) { exit 1 }
+          if (-not $alive) { exit 1 }
+          exit 0
       - name: Installer check (silent install, then a silent update that relaunches the app, as the updater runs it)
         shell: pwsh
         timeout-minutes: 5
@@ -120,17 +149,17 @@ jobs:
           # WaitForExit on the setup process only: Start-Process -Wait would also wait for the app it relaunches
           function Install($argv) { $p = Start-Process $setup -ArgumentList $argv -PassThru; $p.WaitForExit(); if ($p.ExitCode) { throw "setup exited with $($p.ExitCode)" } }
           Install @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
-          $exe = "$env:LOCALAPPDATA\Programs\jobhunter\jobhunter.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\lock-and-land\LockAndLand.exe"
           if (-not (Test-Path $exe)) { throw "silent install did not install $exe" }
           Start-Sleep 3
-          if (Get-Process jobhunter -ErrorAction SilentlyContinue) { throw "a plain silent install started the app" }
-          $ptr = "$env:APPDATA\jobhunter\home.txt"; $home1 = Get-Content $ptr
+          if (Get-Process LockAndLand -ErrorAction SilentlyContinue) { throw "a plain silent install started the app" }
+          $ptr = "$env:APPDATA\lock-and-land\home.txt"; $home1 = Get-Content $ptr
           Install @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/RELAUNCH=1')
-          $p = $null; for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep 1; $p = Get-Process jobhunter -ErrorAction SilentlyContinue }
+          $p = $null; for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep 1; $p = Get-Process LockAndLand -ErrorAction SilentlyContinue }
           if (-not $p) { throw "the update install (/RELAUNCH=1) did not start the app again" }
           if ((Get-Content $ptr) -ne $home1) { throw "the update changed the data folder pointer" }
           "Relaunched: $($p[0].Path)"
-          Stop-Process -Name jobhunter -Force
+          Stop-Process -Name LockAndLand -Force
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: LockAndLand-windows
@@ -200,8 +229,8 @@ jobs:
       - run: SKIP_TESTS=1 PYTHON=python bash packaging/build_linux.sh
       - name: Bundle size (biggest folders)
         run: |
-          du -sh dist/jobhunter dist/*.AppImage
-          du -sm dist/jobhunter/_internal/* | sort -rn | head -15
+          du -sh dist/lock-and-land dist/*.AppImage
+          du -sm dist/lock-and-land/_internal/* | sort -rn | head -15
       # Opens the real window (WebKitGTK) from the AppImage on a throwaway data folder: every page, then many tray
       # clicks in a row. A window that freezes or a page that doesn't load fails the build instead of reaching users.
       - name: Window self-test (pages and tray clicks)
@@ -211,17 +240,17 @@ jobs:
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"   # a fresh keychain, unlocked with a throwaway password
           eval "$(printf 'ci\n' | gnome-keyring-daemon --unlock --components=secrets)"   # a keychain, as on a desktop
           eval "$(gnome-keyring-daemon --start --components=secrets)"
-          export JOBHUNTER_HOME="$RUNNER_TEMP/jh-selftest"
+          export LOCK_AND_LAND_HOME="$RUNNER_TEMP/ll-selftest"
           exec dist/LockAndLand-*.AppImage --appimage-extract-and-run --window-selftest "$RUNNER_TEMP/window-selftest.json"
           EOF
           rc=0; timeout 420 xvfb-run -a dbus-run-session -- bash "$RUNNER_TEMP/selftest.sh" || rc=$?
           if [ "$rc" = 124 ]; then echo "::error::the window self-test hung (window frozen)"; fi
           cat "$RUNNER_TEMP/window-selftest.json" || echo "::error::no self-test result"
-          tail -n 40 "$RUNNER_TEMP/jh-selftest/data/window.log" || true
+          tail -n 40 "$RUNNER_TEMP/ll-selftest/data/window.log" || true
           [ "$rc" = 0 ] && [ -f "$RUNNER_TEMP/window-selftest.json" ]
       - name: Updater check (an AppImage the in-app updater accepts)
         run: |
-          .build-venv/bin/python -c "import glob, sys; from pathlib import Path; from jobhunter.updater_install import is_appimage
+          .build-venv/bin/python -c "import glob, sys; from pathlib import Path; from lock_and_land.updater_install import is_appimage
           f = Path(glob.glob('dist/LockAndLand-*-x86_64.AppImage')[0]); print(f.name, is_appimage(f)); sys.exit(not is_appimage(f))"
       - name: SHA256 checksum
         run: cd dist && sha256sum *.AppImage | tee SHA256SUMS-linux.txt
@@ -249,7 +278,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: |
-          V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('jobhunter/__init__.py').read()).group(1))")
+          V=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('lock_and_land/__init__.py').read()).group(1))")
           python packaging/sbom.py --version "$V" --out "dist/sbom-$V.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -290,7 +319,7 @@ jobs:
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
           gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-  # The signed release manifest the in-app update check reads (jobhunter/updater.py). Tags only, after publish.
+  # The signed release manifest the in-app update check reads (lock_and_land/updater.py). Tags only, after publish.
   # Runs in the "release" environment, where Jean is the required reviewer: the signing key is only used after Jean
   # approves. It signs the files the build jobs made (workflow artifacts), and refuses if the release's copies differ.
   manifest:

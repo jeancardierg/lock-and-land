@@ -1,6 +1,6 @@
 """Stored English messages (letter checks, CV notes, work-mode labels) shown in Spanish on screen.
 The texts stay English in the database; i18n/display.py rewrites them when a page asks."""
-from jobhunter.i18n.display import tx, tx_checks
+from lock_and_land.i18n.display import tx, tx_checks
 
 CASES = {
     'style: avoid "extensive experience"': 'estilo: evita "extensive experience"',
@@ -41,6 +41,6 @@ def test_check_reports():
 
 
 def test_ai_note_only_in_spanish():
-    from jobhunter.i18n import ai_note
+    from lock_and_land.i18n import ai_note
     assert ai_note(code="en") == ""
     assert "Spanish" in ai_note(code="es")

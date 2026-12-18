@@ -1,7 +1,7 @@
 """Model suggestions per device: the plan must fit the memory, stay sensible on weak machines, and write config."""
 import yaml
 
-from jobhunter import ai_advisor as A
+from lock_and_land import ai_advisor as A
 
 
 def gpu(name, vram, vendor="NVIDIA", ok=True):
@@ -112,7 +112,7 @@ def test_apply_writes_models_and_context(tmp_path):
     assert raw["llm"]["models"]["writer"] == "qwen2.5:14b"
     assert raw["llm"]["num_ctx"]["checker"] == 4096 and raw["llm"]["tuned_for"]
     assert list(tmp_path.glob("config.yaml.bak-*"))
-    from jobhunter import llm
+    from lock_and_land import llm
     loaded = {"llm": raw["llm"]}
     assert llm.task_ctx(loaded, "checker") == 4096
     assert A.recommend(pc(32, gpu("RTX 4060", 8)), RUNNING,
@@ -120,7 +120,7 @@ def test_apply_writes_models_and_context(tmp_path):
 
 
 def test_detect_runs_here_without_raising():
-    from jobhunter import hardware
+    from lock_and_land import hardware
     hw = hardware.detect(refresh=True)
     assert hw["ram_gb"] > 0 and isinstance(hw["gpus"], list)
     info = hardware.ollama_info("http://127.0.0.1:9")
@@ -129,8 +129,8 @@ def test_detect_runs_here_without_raising():
 
 def test_missing_facts_profile_is_reported_not_crashing(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
-    from jobhunter import master, connections
-    from jobhunter.review.app import app
+    from lock_and_land import master, connections
+    from lock_and_land.review.app import app
     monkeypatch.setattr(master, "PROFILE_PATH", tmp_path / "facts" / "master_profile.json")
     monkeypatch.setattr(connections, "disk_encryption", lambda *a, **k: {"tool": "x", "on": True, "detail": "on"})
     monkeypatch.setattr(connections, "ollama_state", lambda cfg: {"state": "ok", "missing": [], "host": "h", "pull": {}})
@@ -143,7 +143,7 @@ def test_missing_facts_profile_is_reported_not_crashing(monkeypatch, tmp_path):
 
 def test_remote_ollama_advice_never_says_listen_everywhere():
     """Security re-audit S8: binding Ollama to 0.0.0.0 opens it to every network the computer joins."""
-    from jobhunter import i18n
+    from lock_and_land import i18n
     plan = A.recommend(pc(6), RUNNING)
     assert plan["fallback"] and "0.0.0.0" not in plan["fallback"] and "Tailscale" in plan["fallback"]
     es = i18n.t(plan["fallback"], "es")

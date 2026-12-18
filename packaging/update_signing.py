@@ -3,7 +3,7 @@
   python packaging/update_signing.py keygen
       Makes an Ed25519 key pair. Run it on your own computer, twice (active + spare).
       Private key -> GitHub: Settings > Environments > release > secret UPDATE_SIGNING_KEY (spare: keep offline).
-      Public key  -> jobhunter/updater.py PUBLIC_KEYS. Never commit a private key.
+      Public key  -> lock_and_land/updater.py PUBLIC_KEYS. Never commit a private key.
 
   python packaging/update_signing.py manifest --version 0.6.0 --dist dist --out dist/release-manifest.json
       Lists the installers in dist/ (name, size, SHA256) and the release notes from CHANGES.md
@@ -38,7 +38,7 @@ def keygen() -> int:
     priv = k.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
     pub = k.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     print("PRIVATE (secret UPDATE_SIGNING_KEY, never commit):", base64.b64encode(priv).decode())
-    print("PUBLIC  (jobhunter/updater.py PUBLIC_KEYS):       ", base64.b64encode(pub).decode())
+    print("PUBLIC  (lock_and_land/updater.py PUBLIC_KEYS):       ", base64.b64encode(pub).decode())
     return 0
 
 
@@ -97,7 +97,7 @@ def sign(path: Path) -> int:
 
 def verify(path: Path, keys: list[str]) -> int:
     sys.path.insert(0, str(ROOT))
-    from jobhunter.updater import verify as v
+    from lock_and_land.updater import verify as v
     m = v(path.read_bytes(), path.with_name(path.name + ".sig").read_bytes(), keys or None)
     print(f"OK: {m['version']} ({', '.join(m['files'])})")
     return 0

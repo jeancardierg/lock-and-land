@@ -7,12 +7,12 @@ for each are given below, so that a later review can check them again.
 
 ## Background: where "user-provided" values come from
 
-CodeQL counts any value that arrives through the app's own page routes (`jobhunter/review/*.py`) as coming from a
+CodeQL counts any value that arrives through the app's own page routes (`lock_and_land/review/*.py`) as coming from a
 user. Those routes:
 
 - are served to the app's own window in-process, and are never listened on a network port;
 - refuse any request whose Host is not local and any cross-site write (`_same_origin_only` in `review/app.py`), and
-  the Configuration routes also require a local peer and the `X-Jobhunter` header (`review/connections.py`);
+  the Configuration routes also require a local peer and the `X-Lock-And-Land` header (`review/connections.py`);
 - ask a native Yes/No (`desktop/confirm.py`, which fails closed) before every risky step: moving the data folder,
   restoring a backup, restoring the recovery key, Delete everything.
 
@@ -72,3 +72,18 @@ only Lock & Land's entries) before anything is moved there. Same reasons as the 
 own data folder, on any drive or share, behind the local-only, same-origin and native Yes/No protections, so the
 path can't be limited to one root. The check itself is what stops a drive root or a folder with other files from
 being used (RC2 Q1, tests in `tests/test_qa_dec16_rc2.py`).
+
+## PR 51 (18 Dec 2026, rename to Lock & Land): 9 known alerts with new fingerprints, dismissed as false positives
+
+The rename touched almost every line, so GitHub recomputed fingerprints and reported these as new. They are the same
+flows already reviewed above, with the module path and file names changed:
+
+| Rule | Where | Same as |
+|---|---|---|
+| py/path-injection (4) | `connections.py` `import_install` | import of an older install (the 25 above) |
+| py/path-injection (1) | `review/connections.py` retire | retire of an older install (the 25 above) |
+| py/path-injection (2) | `legacy.py` `db_file` | picks `lock-and-land.db` or the old database name inside a data folder the person chose (the 25 above) |
+| py/clear-text-logging-sensitive-data (1) | `notify.py` Telegram warning | `notify.telegram` above (already redacted) |
+| py/clear-text-storage-sensitive-data (1) | `notify.py` `_record` | `notify._record` above (bot token removed) |
+
+`legacy.py` and its old-name handling are deleted in 0.7.3, which removes the 2 `legacy.py` alerts for good.

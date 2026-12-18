@@ -1,4 +1,4 @@
-"""Report a problem (jobhunter/feedback.py, review/report.py): what is collected, what is never sent, the send routes."""
+"""Report a problem (lock_and_land/feedback.py, review/report.py): what is collected, what is never sent, the send routes."""
 import base64
 import io
 import json
@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from jobhunter import feedback as F
+from lock_and_land import feedback as F
 
 def _img(fmt: str) -> str:  # a real 2x2 image: screenshots are opened and saved again
     out = io.BytesIO()
@@ -36,7 +36,7 @@ def form(**kw):
 def test_scrub_removes_personal_and_secret_text(monkeypatch):
     monkeypatch.setattr(F, "_private_words", lambda: ["Hostbox", "alexex"])
     monkeypatch.setattr(F, "_home_paths", lambda: [r"C:\Users\alexex", "C:/Users/alexex"])
-    text = (r"2026-12-03 12:00:01 INFO opened C:\Users\alexex\AppData\Local\jobhunter\data on HOSTBOX "
+    text = (r"2026-12-03 12:00:01 INFO opened C:\Users\alexex\AppData\Local\lock-and-land\data on HOSTBOX "
             "mail alex@example.com api_key=abcdef123456 Authorization: Bearer xyz.abc "
             "token a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6 from 192.168.1.20 call +34 612 345 678 "
             "WebView2 131.0.2903.70 took 1234 ms")
@@ -56,10 +56,10 @@ def test_device_info_keeps_versions_and_hides_the_user(monkeypatch):
 
 
 def test_logs_are_tailed_and_redacted(monkeypatch):
-    from jobhunter.config import DATA
+    from lock_and_land.config import DATA
     DATA.mkdir(parents=True, exist_ok=True)
     lines = [f"line {i} sent to someone@example.org" for i in range(500)]
-    (DATA / "jobhunter.log").write_text("\n".join(lines), encoding="utf-8")
+    (DATA / "lock-and-land.log").write_text("\n".join(lines), encoding="utf-8")
     out = F.log_tail(200)
     assert "line 499" in out and "line 299" not in out
     assert "someone@example.org" not in out and "<EMAIL>" in out
@@ -177,7 +177,7 @@ def test_a_busy_service_keeps_the_report_and_sends_it_later(monkeypatch):
 
 def test_own_mailbox_only_when_the_user_chose_it(monkeypatch):
     import requests
-    from jobhunter import gmail, mailimap
+    from lock_and_land import gmail, mailimap
     monkeypatch.setattr(requests, "post", lambda *a, **k: Resp(500, {}))
     monkeypatch.setattr(gmail, "backend", lambda: ("imap", "alex@example.com"))
     sent = []
@@ -211,21 +211,21 @@ def test_mail_app_file_has_everything_and_a_mailto(tmp_path):
 def client():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from jobhunter.review import report as R
+    from lock_and_land.review import report as R
     app = FastAPI()
     app.include_router(R.router)
     return TestClient(app, base_url="http://localhost")
 
 
 def test_page_and_preview_then_send(monkeypatch):
-    from jobhunter.review import report as R
+    from lock_and_land.review import report as R
     monkeypatch.setattr(R, "load_config", lambda: CFG)
     monkeypatch.setattr(R, "_connected_email", lambda cfg: "")
     c = client()
     assert "Report a problem or suggest an idea" in c.get("/report").text
     st = c.get("/api/report").json()
     assert st["ready"] and st["direct"] and st["max_images"] == 3
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     assert c.post("/api/report/preview", json=form(title=""), headers=h).status_code == 400
     p = c.post("/api/report/preview", json=form(), headers=h).json()
     sent = []
@@ -237,13 +237,13 @@ def test_page_and_preview_then_send(monkeypatch):
 
 def test_api_refuses_calls_from_outside_the_app():
     c = client()
-    assert c.post("/api/report/preview", json=form()).status_code == 403  # no X-Jobhunter header
+    assert c.post("/api/report/preview", json=form()).status_code == 403  # no X-Lock-And-Land header
 
 
 def test_report_page_is_linked_from_the_app():
     from pathlib import Path
     root = Path(F.__file__).parent
-    from jobhunter.review.pages import render
+    from lock_and_land.review.pages import render
     for page in ("index.html", "setup.html", "connections.html"):  # the shared header (QA T6) has the link
         assert '"/report"' in render(page, "en"), page
     assert '"/report"' in (root / "desktop" / "app.py").read_text(encoding="utf-8")
@@ -313,8 +313,8 @@ def test_report_page_does_not_wait_for_a_slow_mailbox_check(monkeypatch):
     import threading
     import time
 
-    from jobhunter import connections
-    from jobhunter.review import report
+    from lock_and_land import connections
+    from lock_and_land.review import report
     monkeypatch.setattr(connections, "gmail_state", lambda cfg: threading.Event().wait(5) or {"state": "ok"})
     t0 = time.monotonic()
     assert report._connected_email({"profile": {"email": "a@example.com"}}, wait=0.2) == ""

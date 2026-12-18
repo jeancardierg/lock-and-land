@@ -201,8 +201,8 @@ la misma página (solo se muestra una vez). **Desconectar todo** anula todas las
 
 | Qué | Dónde |
 |---|---|
-| Contraseñas y claves (contraseña de aplicación de Gmail, token de Telegram, claves de fuentes, llave de la base de datos) | Administrador de credenciales de Windows, Llavero de macOS o el llavero de Linux (Secret Service: GNOME Keyring, KWallet), servicio `jobhunter` |
-| Ajustes (`config.yaml`), CV, perfil de datos, cartas, CV adaptados (`applications/`), registros | La carpeta de datos: `%LOCALAPPDATA%\jobhunter` en Windows (puedes moverla en Configuración → Carpeta de datos), `~/Library/Application Support/jobhunter` en macOS, `~/.local/share/jobhunter` en Linux |
+| Contraseñas y claves (contraseña de aplicación de Gmail, token de Telegram, claves de fuentes, llave de la base de datos) | Administrador de credenciales de Windows, Llavero de macOS o el llavero de Linux (Secret Service: GNOME Keyring, KWallet), servicio `lock-and-land` |
+| Ajustes (`config.yaml`), CV, perfil de datos, cartas, CV adaptados (`applications/`), registros | La carpeta de datos: `%LOCALAPPDATA%\lock-and-land` en Windows (puedes moverla en Configuración → Carpeta de datos), `~/Library/Application Support/lock-and-land` en macOS, `~/.local/share/lock-and-land` en Linux |
 | Base de datos de ofertas | La carpeta de datos, cifrada con SQLCipher (AES-256) |
 
 Nada de esto sale de tu ordenador salvo que tú lo envíes: los correos salen solo cuando los apruebas, Informar de un problema envía solo lo que ves en la vista previa, y la búsqueda de actualizaciones solo descarga un archivo de GitHub sin enviar nada sobre ti. No pongas la carpeta de datos en una carpeta sincronizada pública o compartida.

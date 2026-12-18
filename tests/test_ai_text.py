@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from jobhunter import llm
-from jobhunter.i18n import ai_text
+from lock_and_land import llm
+from lock_and_land.i18n import ai_text
 
 from .test_phase2 import cfg_for_tests, client, db, fake, job, ready  # noqa: F401
 
@@ -44,7 +44,7 @@ def test_bad_model_answer_keeps_original(db, monkeypatch):  # noqa: F811
 
 def test_background_worker(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr(llm, "structured", lambda *a, **k: {"items": [ES]})
-    monkeypatch.setattr("jobhunter.db.DB", lambda *a, **k: db)
+    monkeypatch.setattr("lock_and_land.db.DB", lambda *a, **k: db)
     w = ai_text._Worker()
     monkeypatch.setattr(ai_text, "WORKER", w)
     shown, busy = ai_text.localize(db, [EN], "es")
@@ -64,7 +64,7 @@ def test_review_card_shows_cached_spanish(client, db, fake, tmp_path, monkeypatc
     jid = ready(db, fake, tmp_path)
     db.update_job(jid, score_reasons=json.dumps({"reasons": [EN]}))
     ai_text.store(db, {EN: ES}, "es")
-    monkeypatch.setenv("JOBHUNTER_LANG", "es")
+    monkeypatch.setenv("LOCK_AND_LAND_LANG", "es")
     card = c.get("/api/queue").json()["review"][0]
     assert card["reasons"] == [ES] and card["translating"] is False
     monkeypatch.setattr(llm, "structured", lambda *a, **k: {"items": [ES]})

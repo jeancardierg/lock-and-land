@@ -3,7 +3,7 @@
 # CI and the installers install requirements-app.lock: every package incl. sub-dependencies, with hashes. After any change here:
 #   uv pip compile --universal --python-version 3.11.5 --generate-hashes --no-header requirements-app.txt -o requirements-app.lock
 # Desktop app build: the runtime pieces of requirements.txt plus packaging (PyInstaller, the window, the tray).
-cryptography==51.0.1       # Ed25519 check of signed update manifests (jobhunter/updater.py)
+cryptography==51.0.1       # Ed25519 check of signed update manifests (lock_and_land/updater.py)
 packaging==26.4            # version comparison for update checks
 requests==2.34.2
 pyyaml==6.0.4

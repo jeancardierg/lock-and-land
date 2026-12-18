@@ -3,9 +3,9 @@ browser check (403). That must show as Paused, not as a Failing site with a grow
 and come back by itself if the API returns. The source is never removed."""
 import pytest
 
-from jobhunter import connections, sources
-from jobhunter.config import DATA
-from jobhunter.sources import SourceUnavailable, themuse
+from lock_and_land import connections, sources
+from lock_and_land.config import DATA
+from lock_and_land.sources import SourceUnavailable, themuse
 
 CFG = {"search": {"queries": ["nurse"], "title_any": ["nurse"], "max_age_days": 3650},
        "sources": {"themuse": {"enabled": True, "min_hours_between": 24}}}

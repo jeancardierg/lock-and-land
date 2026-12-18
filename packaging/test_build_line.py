@@ -24,7 +24,7 @@ def line(run_id: int, folder: str, version: str = "", label: str = "test", repo:
             '$exe=Get-ChildItem $d -Filter LockAndLand-setup-*.exe -ErrorAction SilentlyContinue | Select-Object -First 1; '
             'if (-not $ok -or -not $exe) { Write-Host "Download failed, nothing installed." -ForegroundColor Red } else { '
             '& $exe.FullName /SILENT /CLOSEAPPLICATIONS | Out-Null; '
-            'Start-Process "$env:LOCALAPPDATA\\Programs\\jobhunter\\jobhunter.exe" } }')
+            'Start-Process "$env:LOCALAPPDATA\\Programs\\lock-and-land\\LockAndLand.exe" } }')
 
 
 if __name__ == "__main__":
@@ -33,5 +33,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from jobhunter import __version__
+    from lock_and_land import __version__
     print(line(int(a[0]), a[1], __version__, a[2] if len(a) > 2 else "test"))

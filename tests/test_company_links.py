@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from jobhunter import company_links as cl
+from lock_and_land import company_links as cl
 
 
 @pytest.mark.parametrize("raw,clean", [
@@ -90,16 +90,16 @@ def test_validate_refuses_what_the_page_cannot_send(body):
 
 
 def test_never_fetches_review_sites():
-    from jobhunter import enrich
+    from lock_and_land import enrich
     assert enrich.NEVER.search("www.glassdoor.com") and enrich.NEVER.search("es.indeed.com")
 
 
 def test_save_settings_api_and_queue_carries_them():
     from fastapi.testclient import TestClient
-    from jobhunter import connections as C
-    from jobhunter.review.app import app
+    from lock_and_land import connections as C
+    from lock_and_land.review.app import app
     c = TestClient(app, base_url="http://localhost")
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     body = {"enabled": True, "sites": [{"id": "kununu", "on": True}, {"id": "indeed", "on": True},
                                        {"id": "glassdoor", "on": False}, {"id": "comparably", "on": True}],
             "trigger": "click", "delay_ms": 300, "cue": "underline", "spots": {"tracker": False}}
@@ -120,7 +120,7 @@ def test_save_settings_api_and_queue_carries_them():
 
 def test_job_lists_carry_links():
     from fastapi.testclient import TestClient
-    from jobhunter.review.app import app, _db
+    from lock_and_land.review.app import app, _db
     db = _db()
     db.upsert_job({"source": "rl-test", "external_id": "1", "title": "Endpoint Engineer", "company": "Brightwave GmbH",
                    "location": "Berlin, Germany"})

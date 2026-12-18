@@ -5,8 +5,8 @@ from unittest import mock
 
 import pytest
 
-from jobhunter import gmail, llm, master, tailored_cv
-from jobhunter.schemas import JobFacts
+from lock_and_land import gmail, llm, master, tailored_cv
+from lock_and_land.schemas import JobFacts
 
 from .fakellm import Script, fake_embed
 from .test_grounding import good_letter
@@ -27,7 +27,7 @@ def no_ai(monkeypatch, tmp_path):
     sc = Script()
     monkeypatch.setattr(llm, "structured", sc.structured)
     monkeypatch.setattr(llm, "embed", fake_embed)
-    monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
+    monkeypatch.setattr("lock_and_land.vectors.DATA", tmp_path, raising=False)
     return sc
 
 
@@ -127,7 +127,7 @@ def test_files_are_ats_friendly(no_ai, prof, tmp_path, monkeypatch):
 
 def ready_cv(db, fake, tmp_path, **kw):
     """A drafted job, then Tailor CV pressed on its card (run inline instead of in a thread)."""
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     jid = ready(db, fake, tmp_path, **kw)
     pipeline.rebuild_cv(db, cfg_for_tests(tmp_path), jid)
     return jid
@@ -146,7 +146,7 @@ def test_cv_is_on_demand_only(client, db, fake, tmp_path, monkeypatch):
 
 
 def test_auto_mode_builds_with_every_letter(db, fake, tmp_path, monkeypatch):
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     monkeypatch.setattr(tailored_cv, "DATA", tmp_path)
     c = cfg_for_tests(tmp_path)
     c["tailored_cv"] = {"auto": True}
@@ -159,7 +159,7 @@ def test_auto_mode_builds_with_every_letter(db, fake, tmp_path, monkeypatch):
 
 
 def test_redraft_keeps_the_tailored_cv(db, fake, tmp_path, monkeypatch):
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     monkeypatch.setattr(tailored_cv, "DATA", tmp_path)
     jid = ready_cv(db, fake, tmp_path)
     pdf = json.loads(db.job(jid)["notes"])["tailored_cv"]["pdf"]
@@ -229,7 +229,7 @@ def test_cv_failure_is_shown_on_the_card(client, db, fake, tmp_path, monkeypatch
 
 def test_cv_without_a_letter(db, fake, tmp_path, monkeypatch):
     """Tailor CV on a scored job that has no letter: the ad is read, the CV is built, the job stays where it was."""
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     monkeypatch.setattr(tailored_cv, "DATA", tmp_path)
     db.upsert_job(job())
     jid = max(j["id"] for j in db.jobs())
@@ -239,7 +239,7 @@ def test_cv_without_a_letter(db, fake, tmp_path, monkeypatch):
 
 
 def test_disabled_in_config(db, fake, tmp_path):
-    from jobhunter import pipeline
+    from lock_and_land import pipeline
     c = cfg_for_tests(tmp_path)
     c["tailored_cv"] = {"enabled": False, "auto": True}
     jid = ready(db, fake, tmp_path)
@@ -253,7 +253,7 @@ def test_add_pasted_job(client, db, fake, tmp_path, monkeypatch):
     c, rv = client
     queued = []
     monkeypatch.setattr(rv, "workers_alive", lambda: True)
-    monkeypatch.setattr("jobhunter.tasks.generate_one", queued.append)
+    monkeypatch.setattr("lock_and_land.tasks.generate_one", queued.append)
     body = {"title": "Hybrid IT Specialist", "company": "Acme", "location": "Barcelona, hybrid",
             "url": "https://www.jobleads.com/job/123", "text": AD * 2}
     r = c.post("/api/jobs/add", json=body).json()
@@ -280,7 +280,7 @@ def test_add_pasted_job_validation(client, db, fake, tmp_path, monkeypatch, bad,
 def test_pasted_job_drafts_letter_and_cv_without_workers(client, db, fake, tmp_path, monkeypatch):
     """No background workers: the job is drafted in a thread (the Write letter path) and, as asked, gets a CV."""
     c, rv = client
-    from jobhunter import scoring
+    from lock_and_land import scoring
     monkeypatch.setattr(tailored_cv, "DATA", tmp_path)
     monkeypatch.setattr(rv, "workers_alive", lambda: False)
     monkeypatch.setattr(scoring, "prefilter", lambda j, cf: (True, ""))

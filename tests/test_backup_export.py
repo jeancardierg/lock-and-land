@@ -7,9 +7,9 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from jobhunter import backup, sqldb
-from jobhunter.db import DB
-from jobhunter.review.app import app
+from lock_and_land import backup, sqldb
+from lock_and_land.db import DB
+from lock_and_land.review.app import app
 
 SECRET = "sk-test-not-a-real-secret-123"
 
@@ -20,7 +20,7 @@ def home(tmp_path, monkeypatch):
     data = h / "data"
     data.mkdir(parents=True)
     monkeypatch.setattr(backup, "DATA", data)
-    DB(data / "jobhunter.db").conn.close()
+    DB(data / "lock-and-land.db").conn.close()
     (h / "facts").mkdir()
     (h / "facts" / "master_profile.json").write_text('{"name": "Alex Example"}', encoding="utf-8")
     (h / "cv").mkdir()
@@ -46,7 +46,7 @@ def test_export_zip_has_the_data_and_no_secrets(home, tmp_path):
     names = z.namelist()
     assert r["path"].endswith(".llbackup") and "LockAndLand-backup-" in r["path"]
     assert {"config.yaml", "facts/master_profile.json", "cv/Alex_Example_CV.pdf"} <= set(names)
-    dbs = [n for n in names if n.startswith("data/backups/jobhunter-") and n.endswith(".db")]
+    dbs = [n for n in names if n.startswith("data/backups/lock-and-land-") and n.endswith(".db")]
     assert len(dbs) == 1 and dbs[0] == f"data/backups/{r['database']}"
     if sqldb.enabled():
         assert not z.read(dbs[0]).startswith(sqldb.PLAIN_HEADER), "the exported database must stay encrypted"
@@ -66,11 +66,11 @@ def test_export_endpoint_has_the_write_guards(home, tmp_path):
     out = tmp_path / "usb"
     out.mkdir()
     c = TestClient(app, base_url="http://localhost")
-    assert c.post("/api/connections/backup/export", json={"path": str(out)}).status_code == 403  # no X-Jobhunter
+    assert c.post("/api/connections/backup/export", json={"path": str(out)}).status_code == 403  # no X-Lock-And-Land
     assert c.post("/api/connections/backup/export", json={"path": str(out)},
-                  headers={"X-Jobhunter": "1", "Host": "attacker.example"}).status_code == 403
+                  headers={"X-Lock-And-Land": "1", "Host": "attacker.example"}).status_code == 403
     assert not list(out.iterdir())
-    h = {"X-Jobhunter": "1"}
+    h = {"X-Lock-And-Land": "1"}
     assert c.post("/api/connections/backup/export", json={"path": str(home)}, headers=h).status_code == 400
     r = c.post("/api/connections/backup/export", json={"path": str(out)}, headers=h)
     assert r.status_code == 200 and len(list(out.glob("LockAndLand-backup-*.llbackup"))) == 1
@@ -99,7 +99,7 @@ def test_import_refuses_another_key_and_hostile_zips(home, tmp_path, monkeypatch
     evil = tmp_path / "evil.zip"   # an old plain zip export is accepted, but only its known folders
     with zipfile.ZipFile(evil, "w") as z:
         z.writestr("../outside.txt", "x")
-        z.writestr("data/jobhunter.db", "x")
+        z.writestr("data/lock-and-land.db", "x")
         z.writestr("startup/run.bat", "x")
         z.writestr("facts/ok.json", "{}")
     got = backup.import_export(evil)
@@ -110,7 +110,7 @@ def test_import_refuses_another_key_and_hostile_zips(home, tmp_path, monkeypatch
 def test_import_happens_in_the_window_after_the_native_confirm(home, tmp_path, monkeypatch):
     """No page request can name a file to import: only the window's own picker (Bridge.import_backup) can, and the
     unpack waits for the native Yes."""
-    from jobhunter.desktop import confirm, window
+    from lock_and_land.desktop import confirm, window
     out = tmp_path / "usb"
     out.mkdir()
     r = backup.export(out)
@@ -122,4 +122,4 @@ def test_import_happens_in_the_window_after_the_native_confirm(home, tmp_path, m
     assert window.import_picked(str(tmp_path / "nothing.llbackup"))["ok"] is False
     c = TestClient(app, base_url="http://localhost")
     assert c.post("/api/connections/backup/import", json={"path": r["path"]},
-                  headers={"X-Jobhunter": "1"}).status_code in (404, 405)
+                  headers={"X-Lock-And-Land": "1"}).status_code in (404, 405)

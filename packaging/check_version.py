@@ -15,9 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLACES = {
-    "jobhunter/__init__.py": r'__version__\s*=\s*"([^"]+)"',
-    "packaging/jobhunter.iss": r'#define AppVersion "([^"]+)"',
-    "packaging/jobhunter.spec": r'APP_VERSION\s*=\s*"([^"]+)"',
+    "lock_and_land/__init__.py": r'__version__\s*=\s*"([^"]+)"',
+    "packaging/lock-and-land.iss": r'#define AppVersion "([^"]+)"',
+    "packaging/lock-and-land.spec": r'APP_VERSION\s*=\s*"([^"]+)"',
     "packaging/build_windows.ps1": r'\$Version\s*=\s*"([^"]+)"',
     "packaging/build_mac.sh": r'VERSION="\$\{1:-([^}]+)\}"',
     "packaging/build_linux.sh": r'VERSION="\$\{1:-([^}]+)\}"',
@@ -34,9 +34,9 @@ def versions() -> dict[str, str | None]:
 
 def problems(tag: str | None = None) -> list[str]:
     found = versions()
-    want = found["jobhunter/__init__.py"]
+    want = found["lock_and_land/__init__.py"]
     errs = [f"{rel}: version not found" for rel, v in found.items() if v is None]
-    errs += [f"{rel}: {v} (jobhunter/__init__.py says {want})" for rel, v in found.items() if v and v != want]
+    errs += [f"{rel}: {v} (lock_and_land/__init__.py says {want})" for rel, v in found.items() if v and v != want]
     if tag is not None and tag.removeprefix("v") != want:
         errs.append(f"tag {tag} does not match __version__ {want}")
     return errs
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     for e in errs:
         print(f"::error::{e}", file=sys.stderr)
     if not errs:
-        print(f"version {versions()['jobhunter/__init__.py']} everywhere" + (f", tag {a.tag}" if a.tag else ""))
+        print(f"version {versions()['lock_and_land/__init__.py']} everywhere" + (f", tag {a.tag}" if a.tag else ""))
     return 1 if errs else 0
 
 

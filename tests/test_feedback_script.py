@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from jobhunter import feedback as F
+from lock_and_land import feedback as F
 
 NODE = shutil.which("node")
 HARNESS = Path(__file__).with_name("feedback_script_harness.js")

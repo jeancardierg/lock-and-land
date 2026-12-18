@@ -9,18 +9,18 @@ from unittest import mock
 
 import pytest
 
-from jobhunter import gmail, grounding, llm, master, pipeline, scoring
-from jobhunter.config import load_config
-from jobhunter.db import DB
-from jobhunter.migrate import migrate
-from jobhunter.states import ALLOWED, LEGACY, IllegalTransition
+from lock_and_land import gmail, grounding, llm, master, pipeline, scoring
+from lock_and_land.config import load_config
+from lock_and_land.db import DB
+from lock_and_land.migrate import migrate
+from lock_and_land.states import ALLOWED, LEGACY, IllegalTransition
 
 from .fakellm import Script, fake_embed
 from .test_grounding import good_letter
 
 CFG = load_config()
 import os
-LIVE = Path(os.environ.get("JH_LIVE_DB", "/tmp/claude-0/live.db"))  # staged copy of the live database
+LIVE = Path(os.environ.get("LL_LIVE_DB", "/tmp/claude-0/live.db"))  # staged copy of the live database
 
 EXTRACTED = {"requirements_must": ["Microsoft Intune and Autopilot", "Okta SSO and MFA"], "ad_language": "en",
              "work_mode": "hybrid", "office_city": "Barcelona", "role_family": "endpoint",
@@ -48,7 +48,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(llm, "embed", fake_embed)
     monkeypatch.setattr(llm, "missing_models", lambda c: [])
     monkeypatch.setattr(scoring.llm, "ollama_json", lambda c, s, p, **kw: {"score": 85, "reasons": ["Intune match"]})
-    monkeypatch.setattr("jobhunter.vectors.DATA", tmp_path, raising=False)
+    monkeypatch.setattr("lock_and_land.vectors.DATA", tmp_path, raising=False)
     return sc
 
 
@@ -92,7 +92,7 @@ def test_transitions_are_guarded_and_logged(db):
 
 @pytest.mark.skipif(not LIVE.exists(), reason="no staged copy of the live database")
 def test_migrate_live_copy(tmp_path):
-    p = tmp_path / "jobhunter.db"
+    p = tmp_path / "lock-and-land.db"
     shutil.copy(LIVE, p)
     before = sqlite3.connect(p)
     n_jobs = before.execute("SELECT count(*) FROM jobs").fetchone()[0]
@@ -151,7 +151,7 @@ def test_pipeline_run_reaches_review_and_sends_nothing(db, fake, tmp_path, monke
 @pytest.fixture
 def client(db, fake, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from jobhunter.review import app as rv
+    from lock_and_land.review import app as rv
     monkeypatch.setattr(rv, "_db", lambda: db)
     cfg = cfg_for_tests(tmp_path)
     monkeypatch.setattr(rv, "load_config", lambda: cfg)
@@ -189,7 +189,7 @@ def test_email_approval_needs_second_confirmation(client, db, fake, tmp_path, mo
     assert "jobs@acme.example" in r["confirm"] and r["confirm_email"] is True
     sent.assert_not_called()
     assert db.job(jid)["state"] == "needs_review"
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     asked = []
     monkeypatch.setattr(confirm, "ask", lambda q, d="": asked.append((q, d)) or True)
     r = c.post(f"/api/jobs/{jid}/approve", json={"confirm_email": True}).json()
@@ -258,7 +258,7 @@ def test_answer_saved_to_bank(client, db, fake, tmp_path, monkeypatch):
 # ---------- IMAP parsing ----------
 
 def test_imap_meta_from_raw():
-    from jobhunter.mailimap import meta_from_raw
+    from lock_and_land.mailimap import meta_from_raw
     raw = (b"From: =?utf-8?q?Ana_L=C3=B3pez?= <ana@recruit.example>\r\nSubject: Oportunidad IT\r\n"
            b"Message-ID: <abc@x>\r\nDate: Fri, 20 Nov 2026 10:00:00 +0100\r\nContent-Type: text/plain; charset=utf-8\r\n"
            b"\r\nHola Alex")
@@ -279,14 +279,14 @@ def test_interrupted_generation_is_requeued(db):
 
 
 def test_recheck_sends_overclaims_back(db, fake, tmp_path, monkeypatch):
-    from jobhunter import __main__ as cli
+    from lock_and_land import __main__ as cli
     jid = ready(db, fake, tmp_path)
     app = db.application(jid)
     bad = json.loads(app["letter_json"])
     bad["p1"][1]["text"] = "I led the Microsoft Intune and Windows Autopilot rollout for ~90 Windows devices."
     text = app["letter_text"].replace("I led delivery of the", "I led the")
     db.update_application(app["id"], letter_json=bad, letter_text=text)
-    monkeypatch.setattr("jobhunter.db.DB", lambda *a, **k: db)
+    monkeypatch.setattr("lock_and_land.db.DB", lambda *a, **k: db)
     cli.recheck(cfg_for_tests(tmp_path))
     assert db.job(jid)["state"] == "scored"
     assert "overstates" in db.events(jid)[-1]["reason"]

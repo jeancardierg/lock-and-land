@@ -3,8 +3,8 @@ import json
 
 import yaml
 
-from jobhunter import connections as C
-from jobhunter.desktop import window
+from lock_and_land import connections as C
+from lock_and_land.desktop import window
 
 
 def test_window_manager_reuses_running_window(tmp_path, monkeypatch):
@@ -33,7 +33,7 @@ def test_window_off_opens_nothing(tmp_path, monkeypatch):
 
 
 def test_adzuna_is_optional_and_toggle_writes_config(monkeypatch, tmp_path):
-    from jobhunter import criteria
+    from lock_and_land import criteria
     cfg = tmp_path / "config.yaml"
     cfg.write_text(yaml.safe_dump({"sources": {"adzuna": {"enabled": True, "countries": ["es"]}}}), encoding="utf-8")
     monkeypatch.setattr(criteria, "config_path", lambda: cfg)

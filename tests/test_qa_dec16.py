@@ -12,15 +12,15 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEW = ROOT / "jobhunter" / "review"
+REVIEW = ROOT / "lock_and_land" / "review"
 
 
 # ---------------------------------------------------------------- S6, S18: native boxes open in front of the window
 
 def _win_capture(monkeypatch):
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     got = {}
-    monkeypatch.setenv("JOBHUNTER_DESKTOP", "1")
+    monkeypatch.setenv("LOCK_AND_LAND_DESKTOP", "1")
     monkeypatch.setattr(confirm, "_plat", lambda: "win32")
     monkeypatch.setattr(confirm, "active", lambda: True)
     monkeypatch.setattr(confirm, "WINDOW_PID", lambda: 4242)
@@ -57,16 +57,16 @@ def test_s18_box_stands_alone_when_no_window_is_open(monkeypatch):
 
 
 def test_s6_tray_tells_confirm_the_window_process():
-    src = (ROOT / "jobhunter" / "desktop" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "desktop" / "app.py").read_text(encoding="utf-8")
     assert "confirm.WINDOW_PID = self.win.pid" in src
-    from jobhunter.desktop.window import WindowManager
+    from lock_and_land.desktop.window import WindowManager
     wm = WindowManager(Path("."))
     assert wm.pid() is None
 
 
 def test_s6_window_lets_the_tray_take_the_foreground(monkeypatch, tmp_path):
     """The window is the foreground app when you click: it must hand the foreground on to the tray's box."""
-    from jobhunter.desktop import ipc, window
+    from lock_and_land.desktop import ipc, window
     calls = []
     monkeypatch.setattr(window, "allow_tray_front", lambda: calls.append("allow") or True)
     monkeypatch.setattr(ipc, "call", lambda *a, **k: {"ok": True, "status": 200, "headers": {}, "body": ""})
@@ -80,7 +80,7 @@ def test_s6_window_lets_the_tray_take_the_foreground(monkeypatch, tmp_path):
 
 
 def test_s6_mac_dialog_activates_first(monkeypatch):
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     scripts = []
     monkeypatch.setattr(confirm, "_plat", lambda: "darwin")
     monkeypatch.setattr(confirm, "_linux", lambda: False)
@@ -97,7 +97,7 @@ def test_s6_mac_dialog_activates_first(monkeypatch):
 def test_s6_timeout_says_so(monkeypatch):
     from fastapi import HTTPException
 
-    from jobhunter.desktop import confirm
+    from lock_and_land.desktop import confirm
     clock = iter([0.0, 500.0])
     monkeypatch.setattr(confirm, "ask", lambda *a, **k: False)
     import time as _time
@@ -123,14 +123,14 @@ def test_s19_no_page_uses_the_browser_confirm_box():
 
 def test_s19_cv_fill_question_comes_first():
     html = (REVIEW / "setup.html").read_text(encoding="utf-8")
-    assert "jhAsk('⟦Replace them with what the CV says?⟧',{detail:msg,yes:'⟦Replace⟧',no:'⟦Keep mine⟧'" in html
+    assert "llAsk('⟦Replace them with what the CV says?⟧',{detail:msg,yes:'⟦Replace⟧',no:'⟦Keep mine⟧'" in html
 
 
 def test_t12_every_page_has_the_app_question_box():
-    from jobhunter.review import pages
+    from lock_and_land.review import pages
     pages.theme_block.cache_clear()
     for name in ("connections.html", "index.html", "setup.html", "report.html"):
-        assert "window.jhAsk=" in pages.render(name, "en"), name
+        assert "window.llAsk=" in pages.render(name, "en"), name
 
 
 # ---------------------------------------------------------------- S1: reopen right after Minimise to tray
@@ -152,7 +152,7 @@ class _Proc:
 
 
 def test_s1_reopen_while_the_old_window_is_closing_opens_a_new_one(tmp_path, monkeypatch):
-    from jobhunter.desktop.window import WindowManager
+    from lock_and_land.desktop.window import WindowManager
     wm = WindowManager(tmp_path)
     spawned = []
     monkeypatch.setattr(wm, "_spawn", lambda p: (spawned.append(p), wm.cmd.unlink(missing_ok=True)))
@@ -165,7 +165,7 @@ def test_s1_reopen_while_the_old_window_is_closing_opens_a_new_one(tmp_path, mon
 def test_s1_live_window_takes_the_request_and_nothing_new_starts(tmp_path, monkeypatch):
     import threading
 
-    from jobhunter.desktop.window import WindowManager, take
+    from lock_and_land.desktop.window import WindowManager, take
     wm = WindowManager(tmp_path)
     spawned = []
     monkeypatch.setattr(wm, "_spawn", lambda p: spawned.append(p))
@@ -178,7 +178,7 @@ def test_s1_live_window_takes_the_request_and_nothing_new_starts(tmp_path, monke
 
 
 def test_s1_closing_window_stops_reading_requests(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     b = window.Bridge(tmp_path)
     b._closing_ok = True
     cmd = tmp_path / "window.cmd"
@@ -191,7 +191,7 @@ def test_s1_closing_window_stops_reading_requests(tmp_path):
 
 
 def test_s1_remembered_tray_close_marks_the_window_closing(tmp_path):
-    from jobhunter.desktop import window
+    from lock_and_land.desktop import window
     window.write_pref(tmp_path, window.CLOSE_KEY, "tray")
     b = window.Bridge(tmp_path)
     assert b._on_closing() is True and b._closing_ok is True
@@ -200,8 +200,8 @@ def test_s1_remembered_tray_close_marks_the_window_closing(tmp_path):
 # ---------------------------------------------------------------- S7: Ollama back on at launch
 
 def test_s7_launch_starts_a_local_ollama_that_is_not_running(monkeypatch):
-    from jobhunter import llm, tasks
-    from jobhunter.desktop.app import Tray
+    from lock_and_land import llm, tasks
+    from lock_and_land.desktop.app import Tray
     started = []
     monkeypatch.setattr(llm, "reachable", lambda cfg: False)
     monkeypatch.setattr(tasks, "_autostart_ollama", lambda cfg: started.append(1) or True)
@@ -212,8 +212,8 @@ def test_s7_launch_starts_a_local_ollama_that_is_not_running(monkeypatch):
 
 
 def test_s7_launch_leaves_a_running_ollama_alone(monkeypatch):
-    from jobhunter import llm, tasks
-    from jobhunter.desktop.app import Tray
+    from lock_and_land import llm, tasks
+    from lock_and_land.desktop.app import Tray
     monkeypatch.setattr(llm, "reachable", lambda cfg: True)
     monkeypatch.setattr(tasks, "_autostart_ollama", lambda cfg: pytest.fail("already running"))
     t = Tray()
@@ -222,22 +222,22 @@ def test_s7_launch_leaves_a_running_ollama_alone(monkeypatch):
 
 
 def test_s7_tray_starts_the_ollama_check_at_launch():
-    src = (ROOT / "jobhunter" / "desktop" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "desktop" / "app.py").read_text(encoding="utf-8")
     assert 'target=self._start_ollama, name="ollama-start"' in src
 
 
 # ---------------------------------------------------------------- T1: never left running as administrator
 
 def test_t1_elevated_start_hands_over_to_explorer(tmp_path):
-    from jobhunter.desktop import elevation
+    from lock_and_land.desktop import elevation
     spawned = []
-    assert elevation.relaunch_unelevated("C:/app/jobhunter.exe", tmp_path / "m", admin=lambda: True,
+    assert elevation.relaunch_unelevated("C:/app/LockAndLand.exe", tmp_path / "m", admin=lambda: True,
                                          spawn=spawned.append) is True
-    assert spawned == [["C:/app/jobhunter.exe"]]
+    assert spawned == [["C:/app/LockAndLand.exe"]]
 
 
 def test_t1_no_loop_when_explorer_is_elevated_too(tmp_path):
-    from jobhunter.desktop import elevation
+    from lock_and_land.desktop import elevation
     m = tmp_path / "m"
     assert elevation.relaunch_unelevated("x", m, admin=lambda: True, spawn=lambda a: None) is True
     assert elevation.relaunch_unelevated("x", m, admin=lambda: True,
@@ -245,20 +245,20 @@ def test_t1_no_loop_when_explorer_is_elevated_too(tmp_path):
 
 
 def test_t1_normal_user_start_carries_on(tmp_path):
-    from jobhunter.desktop import elevation
+    from lock_and_land.desktop import elevation
     assert elevation.relaunch_unelevated("x", tmp_path / "m", admin=lambda: False,
                                          spawn=lambda a: pytest.fail("not elevated")) is False
 
 
 def test_t1_installer_starts_the_app_as_the_signed_in_user():
-    iss = (ROOT / "packaging" / "jobhunter.iss").read_text(encoding="utf-8")
+    iss = (ROOT / "packaging" / "lock-and-land.iss").read_text(encoding="utf-8")
     run = iss[iss.index("[Run]"):iss.index("[UninstallRun]")]
     lines = [ln for ln in run.splitlines() if ln.startswith("Filename:")]
     assert lines and all("runasoriginaluser" in ln for ln in lines)
 
 
 def test_t1_app_start_checks_for_admin_rights():
-    src = (ROOT / "jobhunter" / "desktop" / "app.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "desktop" / "app.py").read_text(encoding="utf-8")
     assert "elevation.relaunch_unelevated(sys.executable)" in src
 
 
@@ -293,12 +293,12 @@ def test_t2_browser_all_jobs_hides_the_action_bar_at_once(window):
 
 def test_s19_browser_app_question_box_answers(window):
     out = window.run("/configuration", """
-      await until(() => window.jhAsk);
-      const p1 = page.evaluate(() => jhAsk('Q?', {yes: 'Go'}));
-      await until(() => document.querySelector('#jh-ask-yes')); await page.click('#jh-ask-yes');
-      const p2 = page.evaluate(() => jhAsk('Q?'));
-      await until(() => document.querySelector('#jh-ask-no')); await page.keyboard.press('Escape');
-      return { yes: await p1, esc: await p2, left: await page.evaluate(() => !!document.querySelector('#jh-ask')) };""")
+      await until(() => window.llAsk);
+      const p1 = page.evaluate(() => llAsk('Q?', {yes: 'Go'}));
+      await until(() => document.querySelector('#ll-ask-yes')); await page.click('#ll-ask-yes');
+      const p2 = page.evaluate(() => llAsk('Q?'));
+      await until(() => document.querySelector('#ll-ask-no')); await page.keyboard.press('Escape');
+      return { yes: await p1, esc: await p2, left: await page.evaluate(() => !!document.querySelector('#ll-ask')) };""")
     assert out["yes"] is True and out["esc"] is False and out["left"] is False, out
 
 
@@ -308,10 +308,10 @@ def test_t3_browser_leaving_job_criteria_with_changes_asks(window):
     out = window.run("/setup", """
       await until(() => document.querySelector('#roles') && typeof SNAP0 !== 'undefined' && SNAP0 !== null);
       await page.fill('#roles', 'Endpoint Engineer\\nSomething new');
-      await page.evaluate(() => { jhGo('/'); });
-      await until(() => document.querySelector('#jh-ask'));
-      const q = await page.evaluate(() => document.querySelector('#jh-ask-q').textContent);
-      await page.click('#jh-ask-no'); await wait(400);
+      await page.evaluate(() => { llGo('/'); });
+      await until(() => document.querySelector('#ll-ask'));
+      const q = await page.evaluate(() => document.querySelector('#ll-ask-q').textContent);
+      await page.click('#ll-ask-no'); await wait(400);
       return { q, still: await page.evaluate(() => !!document.querySelector('#roles')),
                value: await page.inputValue('#roles') };""")
     assert "Save your changes" in out["q"], out
@@ -330,18 +330,18 @@ def test_t3_browser_leaving_without_changes_does_not_ask(window):
 
 @pytest.mark.parametrize("v", [1796097326, "1796097326", 1796097326000, "1796097326000"])
 def test_t5_unix_time_becomes_a_date(v):
-    from jobhunter.sources.base import iso_date
+    from lock_and_land.sources.base import iso_date
     assert iso_date(v).startswith("2026-12-01")
 
 
 def test_t5_dates_are_left_alone():
-    from jobhunter.sources.base import iso_date
+    from lock_and_land.sources.base import iso_date
     assert iso_date("2026-12-05T10:00:00Z") == "2026-12-05T10:00:00Z" and iso_date(None) == ""
 
 
 def test_t5_stored_and_listed_as_a_date(tmp_path):
-    from jobhunter.db import DB
-    from jobhunter.review.app import iso_date
+    from lock_and_land.db import DB
+    from lock_and_land.review.app import iso_date
     db = DB(tmp_path / "d.db")
     db.upsert_job({"source": "x", "external_id": "1", "title": "Senior Infrastructure Solutions Engineer",
                    "company": "planetlabs", "url": "https://x", "posted_at": 1796097326})
@@ -352,11 +352,11 @@ def test_t5_stored_and_listed_as_a_date(tmp_path):
 # ---------------------------------------------------------------- T6, T11: one header, one row
 
 def test_t6_every_page_has_the_same_tabs():
-    from jobhunter.review import pages
+    from lock_and_land.review import pages
     want = [label for _k, _h, label in pages.NAV_ITEMS]
     for name in ("index.html", "connections.html", "setup.html", "report.html"):
         raw = (REVIEW / name).read_text(encoding="utf-8")
-        assert re.search(r"<!--jh:nav:\w+-->", raw), name
+        assert re.search(r"<!--ll:nav:\w+-->", raw), name
         html = pages.render(name, "en")
         navs = re.findall(r'<nav class="jhnav".*?</nav>', html, re.S)
         assert len(navs) == 1, name
@@ -365,7 +365,7 @@ def test_t6_every_page_has_the_same_tabs():
 
 
 def test_t6_current_page_is_marked():
-    from jobhunter.review import pages
+    from lock_and_land.review import pages
     html = pages.render("setup.html", "en")
     assert '<a id="t-setup" href="/setup" class="on" aria-current="page">Job criteria</a>' in html
     assert '<button id="t-all" data-click="tab"' in pages.render("index.html", "en")
@@ -373,9 +373,9 @@ def test_t6_current_page_is_marked():
 
 @pytest.mark.parametrize("path", ["/", "/setup", "/configuration", "/report"])
 def test_t11_browser_spanish_header_is_one_row_at_the_default_size(window, path):
-    window.prefs["jh_lang"] = "es"
+    window.prefs["ll_lang"] = "es"
     set_es = window.env["prefs"]
-    set_es.write_text(json.dumps({"jh_lang": "es"}), encoding="utf-8")
+    set_es.write_text(json.dumps({"ll_lang": "es"}), encoding="utf-8")
     out = window.run(path, """
       await page.setViewportSize({ width: 1266, height: 853 }); await wait(600);
       return await page.evaluate(() => { const h = document.querySelector('body>header'), n = h.querySelector('nav.jhnav');
@@ -425,23 +425,23 @@ def test_t8_browser_report_says_the_title_is_missing_at_once(window):
 # ---------------------------------------------------------------- S9: fit scores tell jobs apart
 
 def test_s9_partial_must_haves_never_score_100():
-    from jobhunter.scoring import calibrate
+    from lock_and_land.scoring import calibrate
     assert calibrate(100, 10, 0.67, ["Ping Identity"], "mid", ["mid"]) < 85  # Joko: 67% of must-haves
 
 
 def test_s9_senior_role_for_a_mid_level_search_is_a_stretch():
-    from jobhunter.scoring import calibrate
+    from lock_and_land.scoring import calibrate
     assert calibrate(100, 10, 1.0, [], "senior", ["mid"]) <= 88
     assert calibrate(100, 10, 1.0, [], "lead", ["mid"]) <= 76
 
 
 def test_s9_a_real_fit_can_still_score_100():
-    from jobhunter.scoring import calibrate
+    from lock_and_land.scoring import calibrate
     assert calibrate(98, 4, 1.0, [], "mid", ["mid"]) >= 95
 
 
 def test_s9_top_fourteen_spread_out():
-    from jobhunter.scoring import calibrate, title_level
+    from lock_and_land.scoring import calibrate, title_level
     jobs = [("Senior IAM Engineer", 0.8, ["SailPoint"]), ("Client Platform Engineer", 0.75, ["macOS"]),
             ("Senior Identity Engineer", 1.0, []), ("Ping Identity Consultant", 0.6, ["Ping"]),
             ("IT Operations Manager", 0.67, ["budget"]), ("Técnico N3 Intune con Inglés Alto", 1.0, []),
@@ -453,14 +453,14 @@ def test_s9_top_fourteen_spread_out():
 
 
 def test_s9_title_level():
-    from jobhunter.scoring import title_level
+    from lock_and_land.scoring import title_level
     assert title_level("Senior IAM Engineer") == "senior" and title_level("IT Operations Manager") == "lead"
     assert title_level("Técnico N3 Intune") == "senior" and title_level("Endpoint Engineer") == "unknown"
 
 
 def test_s9_stored_scores_are_recalibrated_once(tmp_path):
-    from jobhunter import pipeline
-    from jobhunter.db import DB
+    from lock_and_land import pipeline
+    from lock_and_land.db import DB
     db = DB(tmp_path / "d.db")
     db.upsert_job({"source": "x", "external_id": "1", "title": "Senior IAM Engineer", "company": "Wave", "url": "https://x",
                    "description": "Remote EU"})
@@ -475,55 +475,55 @@ def test_s9_stored_scores_are_recalibrated_once(tmp_path):
 
 
 def test_s9_pipeline_scores_through_calibrate():
-    src = (ROOT / "jobhunter" / "pipeline.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "pipeline.py").read_text(encoding="utf-8")
     assert "final = scoring.calibrate(" in src
-    assert "pipeline.recalibrate_scores(db, cfg)" in (ROOT / "jobhunter" / "tasks.py").read_text(encoding="utf-8")
+    assert "pipeline.recalibrate_scores(db, cfg)" in (ROOT / "lock_and_land" / "tasks.py").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- T9, S10: the AI's notes
 
 def test_t9_notes_say_you_not_the_candidate():
-    from jobhunter.scoring import you_voice
+    from lock_and_land.scoring import you_voice
     assert you_voice("Candidate has extensive experience with Okta") == "You have extensive experience with Okta"
     assert you_voice("The candidate's Intune work matches") == "Your Intune work matches"
     assert you_voice("Strong match for the candidate") == "Strong match for you"
 
 
 def test_t9_stored_notes_are_shown_as_you():
-    from jobhunter.review.app import _voiced
+    from lock_and_land.review.app import _voiced
     assert _voiced({"reasons": ["Candidate has Okta"], "red_flags": ["The candidate lacks Ping"]}) == \
         {"reasons": ["You have Okta"], "red_flags": ["You lack Ping"]}
 
 
 def test_t9_checker_line_is_translated_with_a_real_plural():
-    from jobhunter.i18n.display import tx
+    from lock_and_land.i18n.display import tx
     assert tx("the checker removed 1 sentence(s) that the facts don't support", "es") == \
         "el verificador quitó 1 frase que tus datos no respaldan"
     assert tx("the checker removed 2 sentences that the facts don't support", "es").endswith("2 frases que tus datos no respaldan")
-    src = (ROOT / "jobhunter" / "grounding.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "grounding.py").read_text(encoding="utf-8")
     assert "sentence(s)" not in src
 
 
 def test_t9_score_prompt_asks_for_you():
-    from jobhunter.scoring import system_prompt
+    from lock_and_land.scoring import system_prompt
     assert "never \"the\ncandidate\"" in system_prompt({})
 
 
 def _prof():
-    from jobhunter import master
+    from lock_and_land import master
     return master.load()
 
 
 def test_s10_language_you_speak_is_not_a_gap():
-    from jobhunter.scoring import language_met
+    from lock_and_land.scoring import language_met
     p = _prof()  # the sample profile: English and Spanish native
     assert language_met("High English level (B2/C1)", p) and language_met("Nivel alto de inglés", p)
     assert not language_met("Fluent German", p) and not language_met("Microsoft Intune", p)
 
 
 def test_s10_retrieval_does_not_list_english_as_missing(monkeypatch):
-    from jobhunter import grounding
-    from jobhunter.schemas import JobFacts
+    from lock_and_land import grounding
+    from lock_and_land.schemas import JobFacts
 
     class Store:
         def search(self, reqs, docs, k=3):
@@ -534,7 +534,7 @@ def test_s10_retrieval_does_not_list_english_as_missing(monkeypatch):
 
 
 def test_s10_reasons_naming_a_tool_you_never_used_are_dropped():
-    from jobhunter.scoring import check_notes
+    from lock_and_land.scoring import check_notes
     p = _prof()
     out = check_notes(["Candidate's skills in SailPoint IdentityIQ match", "You rolled out Okta SSO"], p, "reasons")
     assert out == ["You rolled out Okta SSO"]
@@ -545,8 +545,8 @@ def test_s10_reasons_naming_a_tool_you_never_used_are_dropped():
 # ---------------------------------------------------------------- S11: letters only claim what the facts back
 
 def test_s11_broad_expertise_claims_need_the_facts():
-    from jobhunter import validate
-    from jobhunter.schemas import Sentence
+    from lock_and_land import validate
+    from lock_and_land.schemas import Sentence
     p = _prof()
     for text in ("I led delivery of the Microsoft Intune rollout, demonstrating my advanced knowledge of security frameworks.",
                  "I led delivery of the Microsoft Intune rollout and autonomously led incident response for critical systems."):
@@ -558,8 +558,8 @@ def test_s11_broad_expertise_claims_need_the_facts():
 
 
 def test_s11_doubted_sentences_are_taken_out_before_review():
-    from jobhunter import grounding, validate
-    from jobhunter.schemas import Letter
+    from lock_and_land import grounding, validate
+    from lock_and_land.schemas import Letter
     p = _prof()
     letter = Letter.model_validate({"subject": "s", "p1": [{"kind": "motivation", "text": "I would like to apply for this role.", "fact_ids": []}],
         "p2": [{"kind": "claim", "text": "I led delivery of the Microsoft Intune and Windows Autopilot rollout for ~90 Windows devices.", "fact_ids": ["F-INTUNE-01"]},
@@ -586,8 +586,8 @@ def test_s11_approve_asks_first_when_the_checker_doubts_a_sentence(app_env):
 # ---------------------------------------------------------------- S12: letters open on why, at full length
 
 def test_s12_a_letter_that_starts_with_a_cv_bullet_gets_an_opening():
-    from jobhunter import grounding
-    from jobhunter.schemas import Letter
+    from lock_and_land import grounding
+    from lock_and_land.schemas import Letter
     letter = Letter.model_validate({"subject": "s", "p1": [{"kind": "claim", "text": "I rolled out Okta SSO and MFA company-wide.", "fact_ids": ["F-OKTA-01"]}],
                                     "p2": [], "p3": []})
     grounding.ensure_opening(letter, {"company": "IRIUM"}, "es")
@@ -595,11 +595,11 @@ def test_s12_a_letter_that_starts_with_a_cv_bullet_gets_an_opening():
 
 
 def test_s12_short_letter_is_written_again(monkeypatch):
-    from jobhunter import grounding
-    from jobhunter.schemas import Letter
+    from lock_and_land import grounding
+    from lock_and_land.schemas import Letter
     short = Letter.model_validate({"subject": "s", "p1": [{"kind": "motivation", "text": "Hi.", "fact_ids": []}], "p2": [], "p3": []})
     assert grounding.too_short(short, (150, 240))
-    src = (ROOT / "jobhunter" / "grounding.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "grounding.py").read_text(encoding="utf-8")
     assert "if rep.ok and not short:" in src
 
 
@@ -617,7 +617,7 @@ Skills: Okta, Microsoft Intune, Jamf
 
 
 def test_s17_cv_fill_keeps_only_job_titles(monkeypatch):
-    from jobhunter import cv_criteria, llm
+    from lock_and_land import cv_criteria, llm
     monkeypatch.setattr(llm, "ollama_ok", lambda cfg: True)
     monkeypatch.setattr(llm, "structured", lambda *a, **k: {
         "full_name": "Sam Example", "current_title": "IT Helpdesk Technician",
@@ -633,14 +633,14 @@ def test_s17_cv_fill_keeps_only_job_titles(monkeypatch):
 
 
 def test_s17_current_job_is_never_the_main_target_by_default(monkeypatch):
-    from jobhunter import cv_criteria, llm
+    from lock_and_land import cv_criteria, llm
     monkeypatch.setattr(llm, "ollama_ok", lambda cfg: False)
     v = cv_criteria.extract(JEAN_LIKE_CV, {})["values"]
     assert v["primary"] == ""
 
 
 def test_s17_clean_role():
-    from jobhunter.cv_criteria import clean_role
+    from lock_and_land.cv_criteria import clean_role
     assert clean_role("IT Support Professional, ERNI (Swiss software engineering), Barcelona") == "IT Support Professional"
     assert clean_role("Barcelona", ["Barcelona"]) == "" and clean_role("Titan OS") == ""
     assert clean_role("Técnico de sistemas, NTT Europe") == "Técnico de sistemas"
@@ -675,7 +675,7 @@ def test_s15_tracker_shows_the_applied_date():
 # ---------------------------------------------------------------- S20, S2: All jobs left open
 
 def test_s20_unchanged_job_list_is_not_rebuilt(app_env, monkeypatch):
-    from jobhunter.review import app as rv
+    from lock_and_land.review import app as rv
     rv._JOBS_CACHE.clear()
     add_job(app_env["db"], 1)
     built = []
@@ -698,7 +698,7 @@ def test_s20_all_jobs_stops_refreshing_when_idle():
 # ---------------------------------------------------------------- S21: the recruiter check has a time limit
 
 def test_s21_recruiter_check_stops_when_its_time_is_up(monkeypatch):
-    from jobhunter import recruiters
+    from lock_and_land import recruiters
     t = {"now": 0.0}
     done = []
 
@@ -716,7 +716,7 @@ def test_s21_recruiter_check_stops_when_its_time_is_up(monkeypatch):
 
 
 def test_s21_background_run_uses_the_limit():
-    src = (ROOT / "jobhunter" / "tasks.py").read_text(encoding="utf-8")
+    src = (ROOT / "lock_and_land" / "tasks.py").read_text(encoding="utf-8")
     assert "budget_s=recruiters.BUDGET_S" in src
 
 
@@ -766,9 +766,9 @@ def test_t12_file_picker_dropdowns_and_numbers_use_the_app_style():
 # ---------------------------------------------------------------- S8: Quit doesn't sit for minutes on a question
 
 def test_s8_close_ollama_question_waits_at_most_45_seconds(monkeypatch):
-    from jobhunter import hardware
-    from jobhunter.desktop import confirm
-    from jobhunter.desktop.app import Tray
+    from lock_and_land import hardware
+    from lock_and_land.desktop import confirm
+    from lock_and_land.desktop.app import Tray
     got = {}
     monkeypatch.setattr(hardware, "ollama_running", lambda host, timeout=1.5: True)
     monkeypatch.setattr(confirm, "choose", lambda q, d="", yes="Yes", no="No", timeout_s=120: got.update(t=timeout_s) or False)
@@ -781,7 +781,7 @@ def test_s8_close_ollama_question_waits_at_most_45_seconds(monkeypatch):
 def test_s22_clean_role_no_slow_regex_on_long_spaces():
     """CodeQL py/polynomial-redos: clean_role must stay fast on many spaces."""
     import time
-    from jobhunter import cv_criteria
+    from lock_and_land import cv_criteria
     assert r"\s*" not in cv_criteria.ROLE_CUT.pattern
     t = time.monotonic()
     cv_criteria.clean_role("Engineer" + " " * 50000 + "x")
