@@ -49,9 +49,9 @@ def _usable_queue(path) -> None:
         ok = c.execute("PRAGMA quick_check").fetchone()[0] == "ok"
         c.close()
     except Exception as e:
-        if "keychain" in str(e).lower() or "DB_KEY" in str(e):
-            return  # a missing key is not corruption: leave it for the recovery-key flow
-        ok = False
+        if isinstance(e, RuntimeError) and "cannot be opened" not in str(e):
+            return  # no key at all (keychain unavailable): not the queue's fault
+        ok = False  # damaged, or written with another key: it only held pending work
     if not ok:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         for side in ("", "-wal", "-shm"):
