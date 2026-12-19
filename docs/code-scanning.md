@@ -110,8 +110,8 @@ Alert 106 (py/sql-injection, `sqldb._keyed`) came from PR 53, which moved `PRAGM
 `sqldb.opens` also calls with the key from `restore_key`. That key was already filtered to 64 hex digits (the
 dismissed alert 31). The check now sits in `sqldb._hex_key`, used by `PRAGMA key` and `ATTACH ... KEY` alike, so no
 caller can put anything but 64 lower-case hex digits into the SQL text. Regression test:
-`test_db_key_pragma_refuses_non_hex_key`. If CodeQL does not take the regex check as a sanitizer and keeps 106 open,
-it is dismissed as a false positive with a link to this section.
+`test_db_key_pragma_refuses_non_hex_key`. CodeQL does not count the regex check alone as a safeguard, so the key is
+also rebuilt from its number (`int(key, 16)`) before it goes into the SQL text, which closes 106 without a dismissal.
 
 Expect this again after any change that moves these lines: a "new" alert at a place listed on this page is the
 same flow with a new fingerprint, not new code.
