@@ -744,23 +744,59 @@ def recovery_key() -> str:
     return "-".join(k[i:i + 8] for i in range(0, len(k), 8))
 
 
+SET_ASIDE = "set-aside-"   # data/set-aside-<time>/: databases the key in the keychain can't open
+
+
+def _set_aside(data: Path) -> Path:
+    """Move every database (queues, vectors, backups included) into data/set-aside-<time>/. Kept, never deleted."""
+    dest = data / (SET_ASIDE + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    dest.mkdir()
+    for f in [*data.glob("*.db*"), data / "backups"]:
+        if f.exists():
+            shutil.move(str(f), str(dest / f.name))
+    return dest
+
+
+def fit_data_to_key() -> Path | None:
+    """On start, before anything opens a database: data/ whose main database the key can't open (left by Delete
+    everything in builds before 0.7.1, or a lost keychain entry) used to stop the app at every start. Set it aside so
+    the app starts fresh, and bring back a set-aside folder the key does open (after Restore the recovery key)."""
+    if not sqldb.enabled():
+        return None
+    key = sqldb.db_key()
+    db = db_file(DATA)
+    if db.exists() and (sqldb.is_plain(db) or sqldb.opens(db, key)):
+        return None
+    stale = db.exists() or any(not sqldb.is_plain(f) and not sqldb.opens(f, key) for f in DATA.glob("*.db"))
+    moved = _set_aside(DATA) if stale else None
+    if moved:
+        log.warning("data/%s: the database key can't open these databases; set aside, starting fresh", moved.name)
+    back = next((d for d in sorted(DATA.glob(SET_ASIDE + "*"), reverse=True)
+                 if d != moved and db_file(d).exists() and sqldb.opens(db_file(d), key)), None)
+    if back:
+        for f in back.iterdir():
+            shutil.move(str(f), str(DATA / f.name))
+        back.rmdir()
+        log.warning("data/%s opens with the restored key: brought back", back.name)
+    return moved
+
+
 def restore_key(text: str) -> dict:
     k = "".join(c for c in text.lower() if c in "0123456789abcdef")
     if len(k) != 64:
         raise ValueError("A recovery key has 64 hex characters")
     db = db_file(DATA)
-    if db.exists() and not sqldb.is_plain(db):
-        c = sqldb.sqlite.connect(str(db))
-        c.execute(f"PRAGMA key = \"x'{k}'\"")
-        try:
-            c.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        except sqldb.DatabaseError as e:
-            raise ValueError("That key does not open data/lock-and-land.db") from e
-        finally:
-            c.close()
+    later = False   # the key opens data set aside at an earlier start: the next start brings it back
+    if db.exists() and not sqldb.is_plain(db) and not sqldb.opens(db, k):
+        later = any(db_file(d).exists() and sqldb.opens(db_file(d), k) for d in DATA.glob(SET_ASIDE + "*"))
+        if not later:
+            raise ValueError("That key does not open data/lock-and-land.db")
     secrets.set("DB_KEY", k)
     from . import audit
     audit.event("database key replaced from a recovery key")
+    if later and RESTART_HOOK:
+        threading.Timer(1.0, RESTART_HOOK).start()
+        return {"ok": True, "restarting": True}
     return {"ok": True}
 
 

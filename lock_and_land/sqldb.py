@@ -103,6 +103,19 @@ def encrypt_file(path: Path, key: str | None = None) -> dict:
     return {"path": str(path), "tables": len(after), "rows": sum(after.values())}
 
 
+def opens(path: Path, key: str) -> bool:
+    """Does this encrypted database open with this key?"""
+    c = sqlite.connect(str(path), timeout=10)
+    try:
+        _keyed(c, key)
+        c.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        return True
+    except DatabaseError:
+        return False
+    finally:
+        c.close()
+
+
 def connect(path: str | Path, **kw):
     """sqlite3.connect() with the keychain key. Same arguments as sqlite3.connect."""
     path = str(path)

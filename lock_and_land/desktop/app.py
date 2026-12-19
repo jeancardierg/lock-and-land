@@ -238,6 +238,10 @@ class Tray:
         if secrets.backend_name().startswith("unavailable"):
             _fatal("No OS keychain is available, so Lock & Land can't store sign-ins safely.\n" + secrets.backend_name())
             return 2
+        try:  # databases the key can't open: set aside, so the app starts instead of failing every time
+            connections.fit_data_to_key()
+        except Exception as e:
+            log.exception("set aside unreadable data: %s", e)
         cfg = load_config()
         try:  # after an update: count this start, or hand over to a rollback (lock_and_land/updater_install.py)
             from lock_and_land import updater_install
