@@ -241,3 +241,20 @@ def test_backup_restore_opens_only_the_listed_file_name(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="fails the database check"):
         backup.request_restore(_LooksLikeListed("../../outside.db"))
     assert opened == [str(tmp_path / listed)]  # the name from the list, never the caller's text
+
+
+def test_db_key_pragma_refuses_non_hex_key():
+    """Alert 106 (19 Dec 2026): the key goes into PRAGMA key / ATTACH ... KEY as text (SQLCipher can't bind it).
+    Only restore_key filtered it, so a caller of sqldb.opens/_keyed could put a quote into the SQL."""
+    from lock_and_land import sqldb
+    ran = []
+
+    class Conn:
+        def execute(self, sql, *a):
+            ran.append(sql)
+    for bad in ("ab'; ATTACH 'x' AS y; --", "A" * 64, "0" * 63, ""):
+        with pytest.raises(ValueError):
+            sqldb._keyed(Conn(), bad)
+    assert ran == []
+    sqldb._keyed(Conn(), "0f" * 32)
+    assert ran == [f"PRAGMA key = \"x'{'0f' * 32}'\""]

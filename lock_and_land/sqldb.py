@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 
 from .errors import one_line
@@ -56,8 +57,15 @@ def db_key(create: bool = True) -> str:
     return k
 
 
+def _hex_key(key: str) -> str:
+    """SQLCipher can't bind the key in PRAGMA key / ATTACH ... KEY, so it goes into the SQL text: allow 64 hex only."""
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("A database key has 64 lower-case hex characters")
+    return f"{int(key, 16):064x}"   # rebuilt from a number, so only hex digits can reach the SQL text
+
+
 def _keyed(conn, key: str) -> None:
-    conn.execute(f"PRAGMA key = \"x'{key}'\"")
+    conn.execute(f"PRAGMA key = \"x'{_hex_key(key)}'\"")
 
 
 def is_plain(path: Path) -> bool:
@@ -84,7 +92,7 @@ def encrypt_file(path: Path, key: str | None = None) -> dict:
     src.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     before = _counts(src)
     uv = src.execute("PRAGMA user_version").fetchone()[0]
-    src.execute(f"ATTACH DATABASE ? AS enc KEY \"x'{key}'\"", (str(tmp),))
+    src.execute(f"ATTACH DATABASE ? AS enc KEY \"x'{_hex_key(key)}'\"", (str(tmp),))
     src.execute("SELECT sqlcipher_export('enc')")
     src.execute(f"PRAGMA enc.user_version = {int(uv)}")
     src.execute("DETACH DATABASE enc")

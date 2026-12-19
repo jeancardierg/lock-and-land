@@ -87,3 +87,31 @@ flows already reviewed above, with the module path and file names changed:
 | py/clear-text-storage-sensitive-data (1) | `notify.py` `_record` | `notify._record` above (bot token removed) |
 
 `legacy.py` and its old-name handling are deleted in 0.7.3, which removes the 2 `legacy.py` alerts for good.
+
+## 19 Dec 2026 (main bffe1ce): 22 more rename re-fingerprints dismissed, alert 106 fixed in code
+
+The PR 51 section above lists 9 alerts, but the same scan reopened 22 more under new numbers. When the files moved
+to `lock_and_land/`, GitHub marked the old dismissed alerts "fixed" and opened new ones for the
+same flows. Each was checked again against the code and dismissed as a false positive (same reasons as above):
+
+| Alerts | Rule | Where | Old alert |
+|---|---|---|---|
+| 83 | py/path-injection | `backup.py` export | 34 |
+| 84 | py/path-injection | `criteria.py` CV file | 39 |
+| 85-87 | py/path-injection | `review/connections.py` static files | 35-37 |
+| 88-89 | py/path-injection | `connections.py` import of an older install | 41-42 |
+| 90 | py/path-injection | `home_folder.py` | 71 |
+| 91-93 | py/path-injection | `desktop/move.py` | 45, 72, 73 |
+| 94-100 | py/path-injection | `secrets.py` wiping old plain secret files | 47-53 |
+| 101 | py/command-line-injection | `desktop/confirm.py` | 30 |
+| 102-104 | py/clear-text-logging-sensitive-data | `__main__.py` | 7-9 |
+
+Alert 106 (py/sql-injection, `sqldb._keyed`) came from PR 53, which moved `PRAGMA key` into a shared helper that
+`sqldb.opens` also calls with the key from `restore_key`. That key was already filtered to 64 hex digits (the
+dismissed alert 31). The check now sits in `sqldb._hex_key`, used by `PRAGMA key` and `ATTACH ... KEY` alike, so no
+caller can put anything but 64 lower-case hex digits into the SQL text. Regression test:
+`test_db_key_pragma_refuses_non_hex_key`. CodeQL does not count the regex check alone as a safeguard, so the key is
+also rebuilt from its number (`int(key, 16)`) before it goes into the SQL text, which closes 106 without a dismissal.
+
+Expect this again after any change that moves these lines: a "new" alert at a place listed on this page is the
+same flow with a new fingerprint, not new code.
