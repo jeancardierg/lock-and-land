@@ -40,6 +40,14 @@ class MemoryKeyring(KeyringBackend):
 
 keyring.set_keyring(MemoryKeyring())
 
+# Tests never show real Windows notifications: the update tests popped "Lock & Land was updated to 0.9.0" on Phoenix.
+import sys  # noqa: E402
+import types  # noqa: E402
+
+_toasts = types.SimpleNamespace(sent=[])
+_toasts.notify = lambda *a, **k: _toasts.sent.append(a)
+sys.modules["win11toast"] = _toasts
+
 
 # Tests never reach the internet (compliance audit 12 Dec 2026, finding 14): a test that forgets to fake a job site,
 # map tiles or an update check fails here instead of quietly sending a request from CI or the developer's PC.
