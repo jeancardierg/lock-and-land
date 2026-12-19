@@ -63,6 +63,17 @@ def test_queue_written_with_another_key_is_set_aside(data):
     assert not q.exists() and list(data.glob("queue_main.db.corrupt-*"))
 
 
+def test_tests_never_show_real_windows_notifications(monkeypatch):
+    """Phoenix 19 Dec 01:16: the test run showed "Lock & Land was updated to 0.9.0" (the tests' made-up version)."""
+    import sys
+
+    from lock_and_land import notify
+    monkeypatch.setattr(notify.sys, "platform", "win32")
+    fake = sys.modules["win11toast"]
+    assert not hasattr(fake, "__file__")   # the stand-in from conftest.py, not the real package
+    assert notify.toast("Lock & Land was updated to 0.9.0", "test") and fake.sent[-1][0].endswith("0.9.0")
+
+
 def test_start_checks_the_key_before_anything_opens_a_database():
     src = (ROOT / "lock_and_land" / "desktop" / "app.py").read_text(encoding="utf-8")
     assert src.index("fit_data_to_key()") < src.index("self._rename_leftovers()") < src.index("self._start_workers()")
