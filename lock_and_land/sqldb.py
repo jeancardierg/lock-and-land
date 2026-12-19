@@ -61,7 +61,7 @@ def _hex_key(key: str) -> str:
     """SQLCipher can't bind the key in PRAGMA key / ATTACH ... KEY, so it goes into the SQL text: allow 64 hex only."""
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key):
         raise ValueError("A database key has 64 lower-case hex characters")
-    return key
+    return f"{int(key, 16):064x}"   # rebuilt from a number, so only hex digits can reach the SQL text
 
 
 def _keyed(conn, key: str) -> None:
