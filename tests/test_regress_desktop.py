@@ -500,3 +500,25 @@ def test_ipc_server_restart_and_stale_key(tmp_path):
         assert ipc.call(tmp_path, {"op": "ping"}, wait=2, timeout=5)["ok"]
     finally:
         s2.close()
+
+
+def test_window_request_survives_access_denied_on_windows(tmp_path, monkeypatch):
+    """0.7.1 RC (18 Dec 2026, CI on Windows): a tray click that asked the open window to show a page failed with
+    PermissionError [WinError 5] when window.cmd was swapped in while the window was taking it. The swap is now
+    tried again, and the request still arrives."""
+    from lock_and_land.desktop import window
+    real = window.os.replace
+    fails = {"n": 3}
+
+    def flaky(src, dst):
+        if str(dst).endswith("window.cmd") and fails["n"]:
+            fails["n"] -= 1
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(window.os, "replace", flaky)
+    cmd = tmp_path / "window.cmd"
+    window.post(cmd, {"path": "/config"})
+    monkeypatch.setattr(window.os, "replace", real)
+    assert [r["path"] for r in window.take(cmd)] == ["/config"]
+    assert fails["n"] == 0
