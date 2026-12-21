@@ -8,21 +8,21 @@ packaging==26.4            # version comparison for update checks
 pyyaml==6.0.4
 python-dotenv==1.2.4
 beautifulsoup4==4.15.0
-soupsieve==4.1.4          # pulled in by beautifulsoup4; pinned for the 2.x CSS-selector ReDoS fixes (GHSA-mmhr-3c5m-f64f, GHSA-7g44-g9rc-x53w, GHSA-6655-6qjp-jx7x); needs Python 3.11.5+
+soupsieve==4.1.5          # pulled in by beautifulsoup4; pinned for the 2.x CSS-selector ReDoS fixes (GHSA-mmhr-3c5m-f64f, GHSA-7g44-g9rc-x53w, GHSA-6655-6qjp-jx7x); needs Python 3.11.5+
 python-docx==1.2.0
-google-api-python-client==2.203.0
+google-api-python-client==2.204.1
 google-auth-oauthlib==1.5.0
 google-auth-httplib2==0.4.4
 pytest==9.2.0
-pypdf==7.3.0
+pypdf==7.3.1
 fpdf2==2.9.0             # tailored CV PDFs (pure Python)
 # Local queues, review page, grounding
 pydantic==2.14.4
 numpy==2.4.6
-huey==3.5.4
-fastapi==0.165.2
+huey==3.5.5
+fastapi==0.168.0
 opentelemetry-api==1.46.1   # pulled in by fastapi; 1.46.0 broke every request (TypeError). fastapi 0.165.2 is the first that works with 1.46 logging. Move together with fastapi.
-httpx2==2.18.0          # FastAPI TestClient in tests (Starlette 1.x deprecates plain httpx for this)
+httpx2==2.18.1          # FastAPI TestClient in tests (Starlette 1.x deprecates plain httpx for this)
 win11toast==0.36.3; sys_platform == "win32"
 # v0.4 desktop app: keychain, encrypted database, tray (see requirements-app.txt for the packaged build)
 keyring==25.7.0
